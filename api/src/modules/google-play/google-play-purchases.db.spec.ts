@@ -222,4 +222,101 @@ run('Google Play purchase credit, against a real database', () => {
       }),
     ).toBe(1);
   });
+  it.each([false, true])(
+    'recovers a lost consumption response (already consumed at Play: %s)',
+    async (consumedAtPlay) => {
+      const token = `interrupted-${randomUUID()}`;
+      const receipt = order(token);
+      const initial = { ...productPurchase, orderId: receipt.orderId };
+      const recovered = consumedAtPlay
+        ? {
+            ...initial,
+            productLineItem: [
+              {
+                productId: 'coins.db.test',
+                productOfferDetails: {
+                  quantity: 1,
+                  refundableQuantity: 1,
+                  consumptionState: 'CONSUMPTION_STATE_CONSUMED',
+                },
+              },
+            ],
+          }
+        : initial;
+      const play = {
+        isConfigured: jest.fn().mockReturnValue(true),
+        getProductPurchase: jest
+          .fn()
+          .mockResolvedValueOnce(initial)
+          .mockResolvedValue(recovered),
+        getOrder: jest.fn().mockResolvedValue(receipt),
+        consume: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('connection interrupted'))
+          .mockResolvedValue(undefined),
+      };
+      const startService = () =>
+        new GooglePlayPurchasesService(
+          prisma as PrismaService,
+          new LedgerService(prisma as PrismaService),
+          play as unknown as GooglePlayDeveloperApiProvider,
+        );
+      const first = await startService().verify(userId, 'coins.db.test', token);
+      expect(first).toMatchObject({
+        consumed: false,
+        status: 'VERIFIED',
+        coinsGranted: 40,
+      });
+      const purchase = await prisma.googlePlayPurchase.findUniqueOrThrow({
+        where: { id: first.purchaseId },
+      });
+      expect(purchase.status).toBe('VERIFIED');
+      expect(
+        await prisma.coinEntry.findUniqueOrThrow({
+          where: { key: purchase.coinEntryKey },
+        }),
+      ).toMatchObject({ userId, amount: 40, kind: 'PURCHASE_GRANT' });
+
+      const retry = await startService().verify(userId, 'coins.db.test', token);
+      expect(retry).toMatchObject({
+        purchaseId: first.purchaseId,
+        consumed: true,
+        status: 'CONSUMED',
+        duplicate: true,
+      });
+      expect(play.consume).toHaveBeenCalledTimes(consumedAtPlay ? 1 : 2);
+      expect(
+        await prisma.googlePlayPurchase.count({
+          where: { orderId: receipt.orderId, status: 'CONSUMED' },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.coinEntry.count({ where: { key: purchase.coinEntryKey } }),
+      ).toBe(1);
+      expect(
+        await prisma.ledgerTransaction.count({
+          where: {
+            sourceId: purchase.id,
+            eventType: 'GOOGLE_PLAY_COIN_PURCHASE',
+          },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.financialSourceRecord.count({
+          where: {
+            sourceId: purchase.id,
+            eventType: 'GOOGLE_PLAY_COIN_PURCHASE_VERIFIED',
+          },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.financialAuditEvent.count({
+          where: {
+            subjectId: purchase.id,
+            eventType: 'GOOGLE_PLAY_COIN_PURCHASE_CONSUMED',
+          },
+        }),
+      ).toBe(1);
+    },
+  );
 });
