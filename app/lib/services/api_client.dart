@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/supabase_config.dart';
 import '../models/account_standing.dart';
 import 'app_log.dart';
 
@@ -16,7 +17,7 @@ class ApiClient {
   ApiClient() {
     dio = Dio(
       BaseOptions(
-        baseUrl: 'https://kyron-47r6.onrender.com',
+        baseUrl: SupabaseConfig.apiOrigin,
         // Long enough to survive a cold start. The API is on a Render plan
         // that sleeps after a spell of inactivity, and the first request
         // afterwards waits for the container to come up rather than for the
