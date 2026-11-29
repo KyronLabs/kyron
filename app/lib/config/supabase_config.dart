@@ -19,9 +19,16 @@
 class SupabaseConfig {
   const SupabaseConfig._();
 
+  static const defaultApiOrigin = 'https://kyron-47r6.onrender.com';
+  static const defaultAuthOrigin = 'https://zgzvclssemsyctstwgod.supabase.co';
+  static const apiOrigin = String.fromEnvironment(
+    'KYRON_API_ORIGIN',
+    defaultValue: defaultApiOrigin,
+  );
+
   static const String url = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://zgzvclssemsyctstwgod.supabase.co',
+    defaultValue: defaultAuthOrigin,
   );
 
   static const String anonKey = String.fromEnvironment(
@@ -57,6 +64,24 @@ class SupabaseConfig {
   /// overrides the defaults above with nothing. Supabase.initialize accepts an
   /// empty key happily and fails later, on the first request.
   static void assertConfigured() {
+    final api = Uri.tryParse(apiOrigin);
+    if (api == null ||
+        api.scheme != 'https' ||
+        api.host.isEmpty ||
+        api.userInfo.isNotEmpty ||
+        (api.path.isNotEmpty && api.path != '/') ||
+        api.hasQuery ||
+        api.hasFragment) {
+      throw StateError('KYRON_API_ORIGIN must be an HTTPS origin.');
+    }
+    if (api.host != Uri.parse(defaultApiOrigin).host &&
+        (Uri.tryParse(url)?.host == Uri.parse(defaultAuthOrigin).host ||
+            !const bool.hasEnvironment('SUPABASE_ANON_KEY'))) {
+      throw StateError(
+        'An isolated API requires a separate SUPABASE_URL and an explicit '
+        'SUPABASE_ANON_KEY.',
+      );
+    }
     if (url.trim().isEmpty) {
       throw StateError(
         'SUPABASE_URL is empty. Pass it with '
