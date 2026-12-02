@@ -63,7 +63,8 @@ class SupabaseConfig {
   /// overrides the defaults above with nothing. Supabase.initialize accepts an
   /// empty key happily and fails later, on the first request.
   static void assertConfigured() {
-    if (apiOrigin != defaultApiOrigin || url != defaultAuthOrigin ||
+    if (apiOrigin != defaultApiOrigin ||
+        url != defaultAuthOrigin ||
         anonKey != 'sb_publishable_uWasnSApj_YZS8biPYR5-Q_ifjty8Vf') {
       throw StateError('This client requires the Kyron Play test environment.');
     }
