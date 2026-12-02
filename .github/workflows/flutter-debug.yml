@@ -2,7 +2,7 @@ name: Development Build
 
 on:
   push:
-    branches: [main]
+    branches: [kyron-play-test]
     paths:
       - 'app/**'
       - '.github/workflows/flutter-debug.yml'
@@ -90,12 +90,12 @@ jobs:
   android:
     name: Build, validate and publish the development APKs
     needs: version
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/kyron-play-test'
     # Avoid an unreviewed Android host-image upgrade via ubuntu-latest.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
-      contents: write
+      contents: read
     env:
       KYRON_BUILD_NUMBER: ${{ needs.version.outputs.build }}
     defaults:
@@ -258,7 +258,6 @@ jobs:
           # publishable key is safe to commit -- what was not safe was the
           # wrong project's key being committed, which is why the app now
           # refuses to launch rather than reach a Supabase it was not meant to.
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -288,7 +287,6 @@ jobs:
             echo "::group::Building $stage APKs"
             scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
                 --build-number "$KYRON_BUILD_NUMBER" \
-                ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
                 ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
             echo "$stage completed in $((SECONDS-stage_started)) seconds."
             echo "::endgroup::"
@@ -368,40 +366,10 @@ jobs:
       # Tagged and titled with the build number, which is the commit count
       # (scripts/build-number.sh), so the number on the release page is the
       # one in the files and in Play's version code.
-      - name: Publish development release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - name: Upload validated Play test APKs
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: debug-${{ needs.version.outputs.version }}-${{ needs.version.outputs.build }}
-          target_commitish: ${{ github.sha }}
-          name: Kyron ${{ needs.version.outputs.version }} development build ${{ needs.version.outputs.build }}
-          body: |
-            ${{ needs.version.outputs.notes }}
-
-            ---
-
-            A development Android build off `main`, not a versioned release. It is
-            compiled in release mode; only the signature is a development one.
-
-            **Android** — take `arm64-v8a` unless you know otherwise; it fits
-            essentially every phone sold since about 2015. `universal` works
-            anywhere and is roughly twice the size. `x86_64` is for emulators.
-            Every APK here is the same build and carries the same version, so
-            it does not matter which you try first.
-
-            **Google Play** — only versioned releases contain the Play bundle
-            and can be sent to Play testing.
-
-            **Signing-key change:** uninstall any Kyron development build
-            signed with the retired development certificate before installing
-            this one. Do not uninstall the Play Store app merely to update it;
-            use the Play Store for that. Development builds use a different
-            signing certificate and must be downloaded from official releases.
-
-            If those six words still appear on a clean phone, the download was
-            interrupted — check the file is the full size shown here and try
-            again on a stable connection.
-          prerelease: true
-          make_latest: false
-          generate_release_notes: false
-          fail_on_unmatched_files: true
-          files: debug-artifacts/*.apk
+          name: kyron-play-test-${{ github.sha }}
+          path: debug-artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 7
