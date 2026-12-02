@@ -19,8 +19,8 @@
 class SupabaseConfig {
   const SupabaseConfig._();
 
-  static const defaultApiOrigin = 'https://kyron-47r6.onrender.com';
-  static const defaultAuthOrigin = 'https://zgzvclssemsyctstwgod.supabase.co';
+  static const defaultApiOrigin = 'https://kyron-play-test-api.onrender.com';
+  static const defaultAuthOrigin = 'https://pefbjatktmznwajqehtm.supabase.co';
   static const apiOrigin = String.fromEnvironment(
     'KYRON_API_ORIGIN',
     defaultValue: defaultApiOrigin,
@@ -33,8 +33,7 @@ class SupabaseConfig {
 
   static const String anonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue:
-        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpnenZjbHNzZW1zeWN0c3R3Z29kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxNTkyODgsImV4cCI6MjA3OTczNTI4OH0.Yq-yTerb4EI4Qi-jpgKYZHtIUik5PkLxArxqK_cngOE',
+    defaultValue: 'sb_publishable_uWasnSApj_YZS8biPYR5-Q_ifjty8Vf',
   );
 
   /// Where Supabase sends someone after they tap a link in one of its emails.
@@ -64,6 +63,10 @@ class SupabaseConfig {
   /// overrides the defaults above with nothing. Supabase.initialize accepts an
   /// empty key happily and fails later, on the first request.
   static void assertConfigured() {
+    if (apiOrigin != defaultApiOrigin || url != defaultAuthOrigin ||
+        anonKey != 'sb_publishable_uWasnSApj_YZS8biPYR5-Q_ifjty8Vf') {
+      throw StateError('This client requires the Kyron Play test environment.');
+    }
     final api = Uri.tryParse(apiOrigin);
     if (api == null ||
         api.scheme != 'https' ||
