@@ -22,10 +22,15 @@ jobs:
       - name: Checkout the proposed merge
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge and both parents. The first parent is the exact base
+          # The merge ref and branch history. The first parent is the exact base
           # used for the merge ref, even if the target branch moves later.
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check production and test branch boundaries
+        if: github.base_ref == 'main'
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+        run: bash scripts/check-production-merge.sh
       - name: Classify changed paths
         id: paths
         shell: bash
