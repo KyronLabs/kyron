@@ -1,0 +1,261 @@
+name: Play test APKs
+
+on:
+  push:
+    branches: [kyron-play-test]
+    paths:
+      - 'app/**'
+      - '.github/workflows/play-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Read the version and describe the build
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.build.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+
+          fetch-depth: 0
+
+      - name: Read app version
+        id: version
+        working-directory: app
+        run: |
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Number the build
+        id: build
+        run: echo "build=$(scripts/build-number.sh)" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Build and verify Play test APKs
+    needs: version
+    if: github.ref == 'refs/heads/kyron-play-test'
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      KYRON_BUILD_NUMBER: ${{ needs.version.outputs.build }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check development signing inputs
+        env:
+          DEV_KEYSTORE: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          DEV_STORE_PASSWORD: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
+          DEV_KEY_PASSWORD: ${{ secrets.ANDROID_DEV_KEY_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.ANDROID_DEV_KEY_ALIAS }}
+          DEV_CERT_SHA256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "$DEV_KEYSTORE" ]] || missing+=(ANDROID_DEV_KEYSTORE_BASE64)
+          [[ -n "$DEV_STORE_PASSWORD" ]] || missing+=(ANDROID_DEV_KEYSTORE_PASSWORD)
+          [[ -n "$DEV_KEY_PASSWORD" ]] || missing+=(ANDROID_DEV_KEY_PASSWORD)
+          [[ -n "$DEV_KEY_ALIAS" ]] || missing+=(ANDROID_DEV_KEY_ALIAS)
+          [[ -n "$DEV_CERT_SHA256" ]] || missing+=(ANDROID_DEV_CERT_SHA256)
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing development signing settings: %s. See app/android/dev-signing/README.md.\n' "${missing[*]}"
+            exit 1
+          fi
+          if [[ ! "$DEV_CERT_SHA256" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+            echo "::error::ANDROID_DEV_CERT_SHA256 must be 64 hexadecimal characters."
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle.properties
+            app/android/gradle/wrapper/gradle-wrapper.properties
+            app/pubspec.lock
+
+      - name: Configure Android CI resource budget
+        working-directory: .
+        run: scripts/android-ci.sh configure
+
+      - name: Install the NDK
+        working-directory: .
+        run: scripts/install-ndk.sh
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+          pub-cache: false
+
+      - name: Install dependencies
+        env:
+          DESIGN_SYSTEM_READ_TOKEN: ${{ secrets.DESIGN_SYSTEM_READ_TOKEN }}
+        run: bash ../scripts/flutter-pub-get-ci.sh
+
+      - name: Write the signing key
+        working-directory: .
+        env:
+          DEV_KEYSTORE: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          DEV_STORE_PASSWORD: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
+          DEV_KEY_PASSWORD: ${{ secrets.ANDROID_DEV_KEY_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.ANDROID_DEV_KEY_ALIAS }}
+          DEV_CERT_SHA256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$DEV_KEYSTORE" ] || [ -z "$DEV_STORE_PASSWORD" ] || [ -z "$DEV_KEY_PASSWORD" ] || [ -z "$DEV_KEY_ALIAS" ]; then
+            echo "::error::Configure a new private development keystore and all four development signing secrets."
+            exit 1
+          fi
+          pin=$(printf '%s' "$DEV_CERT_SHA256" | tr '[:upper:]' '[:lower:]')
+          if [[ ! "$pin" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Configure ANDROID_DEV_CERT_SHA256 with the new certificate fingerprint."
+            exit 1
+          fi
+          legacy=$(tr -d '[:space:]' < app/android/dev-signing/fingerprint.txt)
+          if [ "$pin" = "$legacy" ]; then
+            echo "::error::The retired development signing certificate cannot sign official builds."
+            exit 1
+          fi
+
+          for value in "$DEV_STORE_PASSWORD" "$DEV_KEY_PASSWORD" "$DEV_KEY_ALIAS"; do
+            if [[ ! "$value" =~ ^[A-Za-z0-9_-]{6,128}$ ]]; then
+              echo "::error::Use 6-128 safe ASCII characters for signing properties."
+              exit 1
+            fi
+          done
+          printf '%s' "$DEV_KEYSTORE" | base64 --decode > app/android/dev-keystore.jks
+          actual=$(keytool -exportcert -keystore app/android/dev-keystore.jks \
+            -alias "$DEV_KEY_ALIAS" -storepass:env DEV_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          if [ "$actual" != "$pin" ]; then
+            echo "::error::Development keystore certificate does not match the configured fingerprint."
+            exit 1
+          fi
+          cat > app/android/key.properties <<EOF
+          storePassword=$DEV_STORE_PASSWORD
+          keyPassword=$DEV_KEY_PASSWORD
+          keyAlias=$DEV_KEY_ALIAS
+          storeFile=../dev-keystore.jks
+          EOF
+          echo "KYRON_DEV_CERT_SHA256=$pin" >> "$GITHUB_ENV"
+          echo "KYRON_SIGNED=yes" >> "$GITHUB_ENV"
+          echo "Private development signing configured."
+
+      - name: Build every APK
+        working-directory: .
+        env:
+
+          GIPHY_API_KEY: ''
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p debug-artifacts
+          stem="kyron-${VERSION}+${KYRON_BUILD_NUMBER}-dev"
+          out=app/build/app/outputs/flutter-apk
+          stage=initialization
+          started=$SECONDS
+          interrupted=no
+          report_interruption() {
+            local signal=$1
+            local code=143
+            if [ "$signal" = INT ]; then code=130; fi
+            interrupted=yes
+            echo "::error::Android build received $signal during ${stage:-unknown} after $((SECONDS-started)) seconds (exit $code)."
+            exit "$code"
+          }
+          trap 'report_interruption TERM' TERM
+          trap 'report_interruption INT' INT
+          trap 'status=$?; if [ "$status" -ne 0 ] && [ "$interrupted" != yes ]; then echo "::error::Android build failed during ${stage:-unknown} (exit ${status}) after $((SECONDS-started)) seconds."; fi' EXIT
+
+          build() {
+            stage=$1
+            shift
+            local stage_started=$SECONDS
+            echo "::group::Building $stage APKs"
+            scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
+                --build-number "$KYRON_BUILD_NUMBER" \
+                ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
+            echo "$stage completed in $((SECONDS-stage_started)) seconds."
+            echo "::endgroup::"
+          }
+
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            rm -f "$out/app-$abi-release.apk"
+          done
+          build split --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true
+          stage=collect-splits
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -f "$out/app-$abi-release.apk" || { echo "Missing $abi APK."; exit 1; }
+            mv "$out/app-$abi-release.apk" "debug-artifacts/${stem}-$abi.apk"
+          done
+
+          rm -f "$out/app-release.apk"
+          build universal
+          stage=collect-universal
+          test -f "$out/app-release.apk" || { echo "Missing universal APK."; exit 1; }
+          mv "$out/app-release.apk" "debug-artifacts/${stem}-universal.apk"
+          stage=artifact-validation
+          test "$(find debug-artifacts -maxdepth 1 -name '*.apk' -type f | wc -l)" -eq 4
+          ls -lh debug-artifacts
+          stage=complete
+          echo "All four APK variants completed in $((SECONDS-started)) seconds."
+
+      - name: Check the APKs are installable
+        working-directory: .
+        run: |
+          set -euo pipefail
+          scripts/check-apks.sh --build "$KYRON_BUILD_NUMBER" --pin "$KYRON_DEV_CERT_SHA256" debug-artifacts/*.apk
+
+      - name: Verify the complete development release file set
+        working-directory: .
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          stem="kyron-${VERSION}+${KYRON_BUILD_NUMBER}-dev"
+          test -s "debug-artifacts/${stem}-arm64-v8a.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            test -s "debug-artifacts/${stem}-$abi.apk"
+          done
+          test "$(find debug-artifacts -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          test "$(find debug-artifacts -maxdepth 1 -type f | wc -l)" -eq 4
+
+      - name: Remove temporary signing material
+        working-directory: .
+        if: always()
+        run: rm -f app/android/key.properties app/android/dev-keystore.jks app/android/app/google-services.json
+
+      - name: Upload validated Play test APKs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kyron-play-test-${{ github.sha }}
+          path: debug-artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 7
