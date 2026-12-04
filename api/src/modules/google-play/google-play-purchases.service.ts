@@ -173,6 +173,7 @@ export class GooglePlayPurchasesService {
     const packageName =
       process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() || DEFAULT_PACKAGE_NAME;
     const enabled =
+      process.env.GOOGLE_PLAY_TEST_USER_ID === userId &&
       process.env.GOOGLE_PLAY_NEW_SALES_PAUSED !== 'true' &&
       process.env.GOOGLE_PLAY_PURCHASES_ENABLED === 'true' &&
       packageName.length <= 255 &&
@@ -201,7 +202,10 @@ export class GooglePlayPurchasesService {
     consumed: boolean;
     duplicate: boolean;
   }> {
-    if (process.env.GOOGLE_PLAY_PURCHASES_ENABLED !== 'true') {
+    if (
+      process.env.GOOGLE_PLAY_PURCHASES_ENABLED !== 'true' ||
+      process.env.GOOGLE_PLAY_TEST_USER_ID !== userId
+    ) {
       throw new ServiceUnavailableException(
         'Google Play coin purchases are not enabled.',
       );
@@ -250,6 +254,11 @@ export class GooglePlayPurchasesService {
     }
 
     const purchase = await this.googlePlay.getProductPurchase(purchaseToken);
+    if (purchase.testPurchaseContext?.fopType !== 'TEST') {
+      throw new BadRequestException(
+        'Kyron Play Test requires a Google Play test card.',
+      );
+    }
     if (
       purchase.purchaseStateContext?.purchaseState !== 'PURCHASED' ||
       purchase.obfuscatedExternalAccountId !== accountObfuscationId(userId)
