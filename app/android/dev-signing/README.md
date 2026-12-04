@@ -19,7 +19,8 @@ keytool -exportcert -keystore kyron-development-new.jks -alias kyron-dev \
   | sha256sum
 ```
 
-Use strong passwords of 6-128 ASCII letters, digits, underscores or hyphens
+Use 6-128 ASCII letters, digits, underscores or hyphens for the alias.
+Use 6-128 printable ASCII characters without whitespace for passwords
 (at least 24 randomly generated characters recommended). Keytool prompts
 for the passwords. Configure the four repository secrets directly through
 GitHub Settings > Secrets and variables > Actions, not through a message,
