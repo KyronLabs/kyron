@@ -473,7 +473,7 @@ class _UnknownRoute extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            name == null
+            name == null || name!.contains('?') || name!.contains('#')
                 ? 'That screen does not exist.'
                 : 'No screen is registered for "$name".',
             textAlign: TextAlign.center,
