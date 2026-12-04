@@ -87,7 +87,9 @@ jobs:
             fi
             if [[ "$value" =~ [[:space:]] ]]; then
               reject "$name" "contains whitespace. Check for copied spaces or line breaks."
-            elif [[ "$value" =~ [^A-Za-z0-9_-] ]]; then
+            elif [[ "$value" =~ [^[:graph:]] ]]; then
+              reject "$name" "must contain printable ASCII characters."
+            elif [[ "$name" == ANDROID_DEV_KEY_ALIAS && "$value" =~ [^A-Za-z0-9_-] ]]; then
               reject "$name" "contains unsupported characters. Allowed: letters, digits, underscore and hyphen."
             fi
           }
@@ -165,12 +167,24 @@ jobs:
             echo "::error::Development keystore certificate does not match the configured fingerprint."
             exit 1
           fi
-          cat > app/android/key.properties <<EOF
-          storePassword=$DEV_STORE_PASSWORD
-          keyPassword=$DEV_KEY_PASSWORD
-          keyAlias=$DEV_KEY_ALIAS
-          storeFile=../dev-keystore.jks
-          EOF
+          cat > "$RUNNER_TEMP/SigningProperties.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.util.Properties;
+
+          class SigningProperties {
+            public static void main(String[] args) throws Exception {
+              var properties = new Properties();
+              properties.setProperty("storePassword", System.getenv("DEV_STORE_PASSWORD"));
+              properties.setProperty("keyPassword", System.getenv("DEV_KEY_PASSWORD"));
+              properties.setProperty("keyAlias", System.getenv("DEV_KEY_ALIAS"));
+              properties.setProperty("storeFile", "../dev-keystore.jks");
+              try (var out = Files.newOutputStream(Path.of(args[0]))) {
+                properties.store(out, null);
+              }
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/SigningProperties.java" app/android/key.properties
           echo "KYRON_DEV_CERT_SHA256=$pin" >> "$GITHUB_ENV"
           echo "KYRON_SIGNED=yes" >> "$GITHUB_ENV"
           echo "Private development signing configured."
