@@ -22,6 +22,7 @@ const purchased: GooglePlayProductPurchaseV2 = {
   purchaseCompletionTime: '2026-11-23T12:00:00Z',
   obfuscatedExternalAccountId: obfuscatedId,
   acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
+  testPurchaseContext: { fopType: 'TEST' },
   purchaseStateContext: { purchaseState: 'PURCHASED' },
   productLineItem: [
     {
@@ -123,6 +124,7 @@ describe('GooglePlayPurchasesService', () => {
 
   beforeEach(() => {
     createdPurchaseData = null;
+    process.env.GOOGLE_PLAY_TEST_USER_ID = userId;
     process.env.GOOGLE_PLAY_PURCHASES_ENABLED = 'true';
     process.env.GOOGLE_PLAY_PACKAGE_NAME = 'so.kyron.app';
     process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON.stringify({
@@ -194,6 +196,33 @@ describe('GooglePlayPurchasesService', () => {
     process.env = { ...originalEnv };
     jest.clearAllMocks();
   });
+
+  it('closes sales when the tester is absent or does not match', async () => {
+    delete process.env.GOOGLE_PLAY_TEST_USER_ID;
+    expect(service.catalogue(userId).enabled).toBe(false);
+    process.env.GOOGLE_PLAY_TEST_USER_ID = 'another-user';
+    expect(service.catalogue(userId).enabled).toBe(false);
+    await expect(
+      service.verify(userId, 'coins.test.small', purchaseToken),
+    ).rejects.toThrow();
+    expect(googlePlay.getProductPurchase).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, {}, { fopType: 'FOP_TYPE_UNSPECIFIED' }])(
+    'rejects purchases without a verified test card (%j)',
+    async (testPurchaseContext) => {
+      googlePlay.getProductPurchase.mockResolvedValue({
+        ...purchased,
+        testPurchaseContext,
+      });
+      await expect(
+        service.verify(userId, 'coins.test.small', purchaseToken),
+      ).rejects.toThrow('test card');
+      expect(tx.coinEntry.create).not.toHaveBeenCalled();
+      expect(ledger.postInTransaction).not.toHaveBeenCalled();
+      expect(googlePlay.consume).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps the catalogue empty when the purchase feature flag is closed', () => {
     process.env.GOOGLE_PLAY_PURCHASES_ENABLED = 'false';
