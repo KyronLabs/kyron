@@ -69,6 +69,7 @@ run('Google Play purchase credit, against a real database', () => {
       },
     });
 
+    process.env.GOOGLE_PLAY_TEST_USER_ID = userId;
     process.env.GOOGLE_PLAY_PURCHASES_ENABLED = 'true';
     process.env.GOOGLE_PLAY_PACKAGE_NAME = 'so.kyron.app';
     process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON.stringify({
@@ -88,6 +89,7 @@ run('Google Play purchase credit, against a real database', () => {
       purchaseCompletionTime: '2026-11-23T12:00:00Z',
       obfuscatedExternalAccountId: accountId(userId),
       acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
+      testPurchaseContext: { fopType: 'TEST' },
       purchaseStateContext: { purchaseState: 'PURCHASED' },
       productLineItem: [
         {
