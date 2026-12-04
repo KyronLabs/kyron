@@ -70,20 +70,33 @@ jobs:
           DEV_CERT_SHA256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          missing=()
-          [[ -n "$DEV_KEYSTORE" ]] || missing+=(ANDROID_DEV_KEYSTORE_BASE64)
-          [[ -n "$DEV_STORE_PASSWORD" ]] || missing+=(ANDROID_DEV_KEYSTORE_PASSWORD)
-          [[ -n "$DEV_KEY_PASSWORD" ]] || missing+=(ANDROID_DEV_KEY_PASSWORD)
-          [[ -n "$DEV_KEY_ALIAS" ]] || missing+=(ANDROID_DEV_KEY_ALIAS)
-          [[ -n "$DEV_CERT_SHA256" ]] || missing+=(ANDROID_DEV_CERT_SHA256)
-          if (( ${#missing[@]} > 0 )); then
-            printf '::error::Missing development signing settings: %s. See app/android/dev-signing/README.md.\n' "${missing[*]}"
-            exit 1
-          fi
-          if [[ ! "$DEV_CERT_SHA256" =~ ^[0-9A-Fa-f]{64}$ ]]; then
-            echo "::error::ANDROID_DEV_CERT_SHA256 must be 64 hexadecimal characters."
-            exit 1
-          fi
+          export LC_ALL=C
+          invalid=0
+          reject() {
+            printf '::error::%s %s\n' "$1" "$2"
+            invalid=1
+          }
+          check_property() {
+            local name="$1" value="$2"
+            if [[ -z "$value" ]]; then
+              reject "$name" "is missing or empty."
+              return
+            fi
+            if (( ${#value} < 6 || ${#value} > 128 )); then
+              reject "$name" "must contain 6-128 ASCII characters."
+            fi
+            if [[ "$value" =~ [[:space:]] ]]; then
+              reject "$name" "contains whitespace. Check for copied spaces or line breaks."
+            elif [[ "$value" =~ [^A-Za-z0-9_-] ]]; then
+              reject "$name" "contains unsupported characters. Allowed: letters, digits, underscore and hyphen."
+            fi
+          }
+          [[ -n "$DEV_KEYSTORE" ]] || reject ANDROID_DEV_KEYSTORE_BASE64 "is missing or empty."
+          check_property ANDROID_DEV_KEYSTORE_PASSWORD "$DEV_STORE_PASSWORD"
+          check_property ANDROID_DEV_KEY_PASSWORD "$DEV_KEY_PASSWORD"
+          check_property ANDROID_DEV_KEY_ALIAS "$DEV_KEY_ALIAS"
+          [[ "$DEV_CERT_SHA256" =~ ^[0-9A-Fa-f]{64}$ ]] || reject ANDROID_DEV_CERT_SHA256 "must contain 64 hexadecimal characters."
+          exit "$invalid"
 
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -145,12 +158,6 @@ jobs:
             exit 1
           fi
 
-          for value in "$DEV_STORE_PASSWORD" "$DEV_KEY_PASSWORD" "$DEV_KEY_ALIAS"; do
-            if [[ ! "$value" =~ ^[A-Za-z0-9_-]{6,128}$ ]]; then
-              echo "::error::Use 6-128 safe ASCII characters for signing properties."
-              exit 1
-            fi
-          done
           printf '%s' "$DEV_KEYSTORE" | base64 --decode > app/android/dev-keystore.jks
           actual=$(keytool -exportcert -keystore app/android/dev-keystore.jks \
             -alias "$DEV_KEY_ALIAS" -storepass:env DEV_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
