@@ -39,4 +39,7 @@ else
 fi
 
 echo "[start] starting the API"
+if [ -n "${PLAY_TEST_RECEIPT_CHECK:-}" ]; then
+  node scripts/play-receipt-check.cjs &
+fi
 exec node dist/src/main.js
