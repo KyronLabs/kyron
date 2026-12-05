@@ -10,6 +10,13 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { giftType } from '../gifts/gift-catalogue';
+import { PURCHASE_RECOVERY_SOURCE } from '../financial-ledger/purchased-coin-recovery';
+
+/** The purchase a financial record points at, when it names one. */
+function relatedPurchaseId(relatedIds: Prisma.JsonValue): string | null {
+  const id = (relatedIds as { purchaseId?: unknown } | null)?.purchaseId;
+  return typeof id === 'string' ? id : null;
+}
 
 export type NotificationKind =
   | 'like'
@@ -24,7 +31,11 @@ export type NotificationKind =
   /** What came of something this account reported. */
   | 'report'
   /** Somebody sent a gift to one of this account's posts. */
-  | 'gift';
+  | 'gift'
+  /** The reader bought Kyron coins. */
+  | 'purchase'
+  /** A verified refund took coins back out of the reader's wallet. */
+  | 'refund';
 
 /** The words of an account row are the app's, in the reader's language:
  * this says what happened, not how to say it. */
@@ -92,6 +103,12 @@ export interface NotificationItem {
     emoji: string;
     /** Sent to the reader's reply, which [content] then quotes. */
     onComment: boolean;
+  };
+  /** What moved in the reader's wallet, for a purchase or a refund row. */
+  wallet?: {
+    coins: number;
+    productId: string | null;
+    orderId: string | null;
   };
 }
 
@@ -163,106 +180,160 @@ export class NotificationsService {
       (kind in optIn ? optIn[kind] === true : true) &&
       (!options.kind || options.kind === kind);
 
-    const [likes, comments, reposts, follows, mentions, gifts] =
-      await Promise.all([
-        wanted('like')
-          ? this.prisma.postLike.findMany({
-              where: {
-                createdAt: when,
-                post: { authorId: userId },
-                ...notMine,
-              },
-              orderBy: { createdAt: 'desc' },
-              take: limit,
-              select: {
-                id: true,
-                createdAt: true,
-                postId: true,
-                user: { select: this.actorFields },
-                post: { select: this.postFields },
-              },
-            })
-          : [],
-        wanted('comment')
-          ? this.prisma.comment.findMany({
-              where: {
-                createdAt: when,
-                deletedAt: null,
-                post: { authorId: userId },
-                authorId: { not: userId, notIn: blocked },
-              },
-              orderBy: { createdAt: 'desc' },
-              take: limit,
-              select: {
-                id: true,
-                createdAt: true,
-                postId: true,
-                content: true,
-                author: { select: this.actorFields },
-                post: { select: this.postFields },
-              },
-            })
-          : [],
-        wanted('repost')
-          ? this.prisma.repost.findMany({
-              where: {
-                createdAt: when,
-                post: { authorId: userId },
-                ...notMine,
-              },
-              orderBy: { createdAt: 'desc' },
-              take: limit,
-              select: {
-                id: true,
-                createdAt: true,
-                postId: true,
-                user: { select: this.actorFields },
-                post: { select: this.postFields },
-              },
-            })
-          : [],
-        wanted('follow')
-          ? this.prisma.follow.findMany({
-              where: {
-                createdAt: when,
-                followingId: userId,
-                followerId: { not: userId, notIn: blocked },
-              },
-              orderBy: { createdAt: 'desc' },
-              take: limit,
-              select: {
-                id: true,
-                createdAt: true,
-                follower: { select: this.actorFields },
-              },
-            })
-          : [],
-        wanted('mention') ? this.mentionRows(userId, when, blocked, limit) : [],
-        wanted('gift')
-          ? this.prisma.gift.findMany({
-              where: {
-                createdAt: when,
-                recipientId: userId,
-                // Null once the sender deleted their account: nobody to name.
-                senderId: { not: null, notIn: [userId, ...blocked] },
-              },
-              orderBy: { createdAt: 'desc' },
-              take: limit,
-              select: {
-                id: true,
-                createdAt: true,
-                postId: true,
-                type: true,
-                coins: true,
-                sender: { select: this.actorFields },
-                post: { select: this.postFields },
-                // Set when it went to the reader's reply rather than a post.
-                commentId: true,
-                comment: { select: { content: true } },
-              },
-            })
-          : [],
-      ]);
+    const [
+      likes,
+      comments,
+      reposts,
+      follows,
+      mentions,
+      gifts,
+      purchases,
+      refundRows,
+    ] = await Promise.all([
+      wanted('like')
+        ? this.prisma.postLike.findMany({
+            where: {
+              createdAt: when,
+              post: { authorId: userId },
+              ...notMine,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              postId: true,
+              user: { select: this.actorFields },
+              post: { select: this.postFields },
+            },
+          })
+        : [],
+      wanted('comment')
+        ? this.prisma.comment.findMany({
+            where: {
+              createdAt: when,
+              deletedAt: null,
+              post: { authorId: userId },
+              authorId: { not: userId, notIn: blocked },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              postId: true,
+              content: true,
+              author: { select: this.actorFields },
+              post: { select: this.postFields },
+            },
+          })
+        : [],
+      wanted('repost')
+        ? this.prisma.repost.findMany({
+            where: {
+              createdAt: when,
+              post: { authorId: userId },
+              ...notMine,
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              postId: true,
+              user: { select: this.actorFields },
+              post: { select: this.postFields },
+            },
+          })
+        : [],
+      wanted('follow')
+        ? this.prisma.follow.findMany({
+            where: {
+              createdAt: when,
+              followingId: userId,
+              followerId: { not: userId, notIn: blocked },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              follower: { select: this.actorFields },
+            },
+          })
+        : [],
+      wanted('mention') ? this.mentionRows(userId, when, blocked, limit) : [],
+      wanted('gift')
+        ? this.prisma.gift.findMany({
+            where: {
+              createdAt: when,
+              recipientId: userId,
+              // Null once the sender deleted their account: nobody to name.
+              senderId: { not: null, notIn: [userId, ...blocked] },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              postId: true,
+              type: true,
+              coins: true,
+              sender: { select: this.actorFields },
+              post: { select: this.postFields },
+              // Set when it went to the reader's reply rather than a post.
+              commentId: true,
+              comment: { select: { content: true } },
+            },
+          })
+        : [],
+      wanted('purchase')
+        ? this.prisma.googlePlayPurchase.findMany({
+            where: { userId, createdAt: when },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              createdAt: true,
+              productId: true,
+              orderId: true,
+              coinAmount: true,
+            },
+          })
+        : [],
+      wanted('refund')
+        ? this.prisma.financialSourceRecord.findMany({
+            where: {
+              sourceType: PURCHASE_RECOVERY_SOURCE,
+              beneficiaryId: userId,
+              occurredAt: when,
+            },
+            orderBy: { occurredAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              occurredAt: true,
+              amount: true,
+              relatedIds: true,
+              payload: true,
+            },
+          })
+        : [],
+    ]);
+
+    const refundOrders = refundRows.length
+      ? await this.prisma.googlePlayPurchase.findMany({
+          where: {
+            id: {
+              in: refundRows
+                .map((row) => relatedPurchaseId(row.relatedIds))
+                .filter((id): id is string => id !== null),
+            },
+          },
+          select: { id: true, orderId: true, productId: true },
+        })
+      : [];
+    const orderById = new Map(refundOrders.map((row) => [row.id, row]));
 
     const moderation = await this.moderationRows(userId, when, limit, {
       account: wanted('account'),
@@ -357,6 +428,49 @@ export class NotificationsService {
             ]
           : [],
       ),
+      ...purchases.map((row) => ({
+        actor: null,
+        postId: null,
+        content: null,
+        id: `purchase:${row.id}`,
+        kind: 'purchase' as const,
+        postSnippet: null,
+        postImage: null,
+        createdAt: row.createdAt,
+        unread: this.isUnread(row.createdAt, seenAt),
+        wallet: {
+          coins: row.coinAmount,
+          productId: row.productId,
+          orderId: row.orderId,
+        },
+      })),
+      ...refundRows.map((row) => {
+        const order = (() => {
+          const purchaseId = relatedPurchaseId(row.relatedIds);
+          return purchaseId ? orderById.get(purchaseId) : null;
+        })();
+        return {
+          actor: null,
+          postId: null,
+          content: null,
+          id: `refund:${row.id}`,
+          kind: 'refund' as const,
+          postSnippet: null,
+          postImage: null,
+          createdAt: row.occurredAt,
+          unread: this.isUnread(row.occurredAt, seenAt),
+          wallet: {
+            coins:
+              row.amount?.toNumber() ??
+              Number(
+                (row.payload as { verifiedRefundCoins?: unknown })
+                  ?.verifiedRefundCoins ?? 0,
+              ),
+            productId: order?.productId ?? null,
+            orderId: order?.orderId ?? null,
+          },
+        };
+      }),
       ...moderation.map((row) => ({
         ...row,
         unread: this.isUnread(row.createdAt, seenAt),
@@ -403,42 +517,60 @@ export class NotificationsService {
     const fresh = { createdAt: { gt: since } };
     const notMine = { userId: { not: userId, notIn: blocked } };
 
-    const [likes, comments, reposts, follows, mentions, gifts] =
-      await Promise.all([
-        this.prisma.postLike.count({
-          where: { ...fresh, ...mine, ...notMine },
-        }),
-        this.prisma.comment.count({
-          where: {
-            ...fresh,
-            ...mine,
-            deletedAt: null,
-            authorId: { not: userId, notIn: blocked },
-          },
-        }),
-        this.prisma.repost.count({ where: { ...fresh, ...mine, ...notMine } }),
-        this.prisma.follow.count({
-          where: {
-            ...fresh,
-            followingId: userId,
-            followerId: { not: userId, notIn: blocked },
-          },
-        }),
-        options.mentions
-          ? this.prisma.mention.count({
-              where: { ...fresh, ...this.liveMention(userId, blocked) },
-            })
-          : 0,
-        options.gifts
-          ? this.prisma.gift.count({
-              where: {
-                ...fresh,
-                recipientId: userId,
-                senderId: { not: null, notIn: [userId, ...blocked] },
-              },
-            })
-          : 0,
-      ]);
+    const [
+      likes,
+      comments,
+      reposts,
+      follows,
+      mentions,
+      gifts,
+      purchases,
+      refunds,
+    ] = await Promise.all([
+      this.prisma.postLike.count({
+        where: { ...fresh, ...mine, ...notMine },
+      }),
+      this.prisma.comment.count({
+        where: {
+          ...fresh,
+          ...mine,
+          deletedAt: null,
+          authorId: { not: userId, notIn: blocked },
+        },
+      }),
+      this.prisma.repost.count({ where: { ...fresh, ...mine, ...notMine } }),
+      this.prisma.follow.count({
+        where: {
+          ...fresh,
+          followingId: userId,
+          followerId: { not: userId, notIn: blocked },
+        },
+      }),
+      options.mentions
+        ? this.prisma.mention.count({
+            where: { ...fresh, ...this.liveMention(userId, blocked) },
+          })
+        : 0,
+      options.gifts
+        ? this.prisma.gift.count({
+            where: {
+              ...fresh,
+              recipientId: userId,
+              senderId: { not: null, notIn: [userId, ...blocked] },
+            },
+          })
+        : 0,
+      this.prisma.googlePlayPurchase.count({
+        where: { userId, createdAt: fresh.createdAt },
+      }),
+      this.prisma.financialSourceRecord.count({
+        where: {
+          sourceType: PURCHASE_RECOVERY_SOURCE,
+          beneficiaryId: userId,
+          occurredAt: fresh.createdAt,
+        },
+      }),
+    ]);
 
     const moderation = options.moderation
       ? (
@@ -451,7 +583,15 @@ export class NotificationsService {
 
     return {
       count:
-        likes + comments + reposts + follows + mentions + gifts + moderation,
+        likes +
+        comments +
+        reposts +
+        follows +
+        mentions +
+        gifts +
+        purchases +
+        refunds +
+        moderation,
     };
   }
 

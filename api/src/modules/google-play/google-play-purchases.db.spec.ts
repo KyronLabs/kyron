@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LedgerService } from '../financial-ledger/ledger.service';
+import type { DeliveryService } from '../push/delivery.service';
 import {
   GooglePlayDeveloperApiProvider,
   type GooglePlayOrder,
@@ -130,6 +131,7 @@ run('Google Play purchase credit, against a real database', () => {
       prisma as PrismaService,
       new LedgerService(prisma as PrismaService),
       provider as unknown as GooglePlayDeveloperApiProvider,
+      { tell: jest.fn() } as unknown as DeliveryService,
     );
   });
 
@@ -260,6 +262,7 @@ run('Google Play purchase credit, against a real database', () => {
           prisma as PrismaService,
           new LedgerService(prisma as PrismaService),
           play as unknown as GooglePlayDeveloperApiProvider,
+          { tell: jest.fn() } as unknown as DeliveryService,
         );
       const first = await startService().verify(userId, 'coins.db.test', token);
       expect(first).toMatchObject({

@@ -21,6 +21,8 @@ enum NotificationType {
   account,
   report,
   gift,
+  purchase,
+  refund,
 }
 
 /// What the team decided, as a row says it. The words are the app's, in the
@@ -154,6 +156,9 @@ class NotificationModel {
   /// Which gift, for a [NotificationType.gift] row.
   final GiftNote? gift;
 
+  /// What moved in the wallet, for a purchase or a refund row.
+  final WalletNoticeRow? wallet;
+
   const NotificationModel({
     required this.id,
     required this.type,
@@ -168,6 +173,7 @@ class NotificationModel {
     this.account,
     this.report,
     this.gift,
+    this.wallet,
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -182,6 +188,8 @@ class NotificationModel {
         'account' => NotificationType.account,
         'report' => NotificationType.report,
         'gift' => NotificationType.gift,
+        'purchase' => NotificationType.purchase,
+        'refund' => NotificationType.refund,
         _ => NotificationType.like,
       },
       actor: json['actor'] is Map<String, dynamic>
@@ -195,6 +203,9 @@ class NotificationModel {
           : null,
       gift: json['gift'] is Map<String, dynamic>
           ? GiftNote.fromJson(json['gift'] as Map<String, dynamic>)
+          : null,
+      wallet: json['wallet'] is Map<String, dynamic>
+          ? WalletNoticeRow.fromJson(json['wallet'] as Map<String, dynamic>)
           : null,
       postId: json['postId'] as String?,
       commentId: (json['commentId'] as String?)?.trim().isEmpty ?? true
@@ -230,9 +241,33 @@ class NotificationModel {
     return 'Older';
   }
 
-  /// Kyron's, not a person's.
+  /// Kyron's, not a person's. So are the wallet rows: no one did them but
+  /// the reader's own purchase, or a verified refund.
   bool get fromKyron =>
-      type == NotificationType.account || type == NotificationType.report;
+      type == NotificationType.account ||
+      type == NotificationType.report ||
+      type == NotificationType.purchase ||
+      type == NotificationType.refund;
+}
+
+/// What moved in the reader's wallet, for a purchase or a refund row.
+class WalletNoticeRow {
+  final int coins;
+  final String? productId;
+  final String? orderId;
+
+  const WalletNoticeRow({
+    required this.coins,
+    this.productId,
+    this.orderId,
+  });
+
+  factory WalletNoticeRow.fromJson(Map<String, dynamic> json) =>
+      WalletNoticeRow(
+        coins: (json['coins'] as num?)?.toInt() ?? 0,
+        productId: json['productId'] as String?,
+        orderId: json['orderId'] as String?,
+      );
 }
 
 /// One page of them.

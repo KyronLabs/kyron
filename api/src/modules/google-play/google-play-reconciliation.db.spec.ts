@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { listPurchasedCoinNotices } from '../financial-ledger/purchased-coin-recovery';
 import { LedgerService } from '../financial-ledger/ledger.service';
+import type { DeliveryService } from '../push/delivery.service';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
   GooglePlayDeveloperApiProvider,
@@ -97,6 +98,7 @@ run('Google Play refund evidence against Postgres', () => {
       prisma as PrismaService,
       provider as unknown as GooglePlayDeveloperApiProvider,
       new LedgerService(prisma as PrismaService),
+      { tell: jest.fn() } as unknown as DeliveryService,
     );
     await prisma.googlePlayPurchase.create({
       data: {

@@ -144,13 +144,19 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
 
   void _open(NotificationModel row) {
     // Kyron's rows: what was decided is under Account status, and what came
-    // of a report is with the rest of the reader's reports.
+    // of a report is with the rest of the reader's reports. The wallet rows
+    // open the wallet, where the balance and the adjustments live.
     if (row.type == NotificationType.account) {
       Navigator.pushNamed(context, Routes.accountStatus);
       return;
     }
     if (row.type == NotificationType.report) {
       Navigator.pushNamed(context, Routes.yourReports);
+      return;
+    }
+    if (row.type == NotificationType.purchase ||
+        row.type == NotificationType.refund) {
+      Navigator.pushNamed(context, Routes.wallet);
       return;
     }
     // A reply, or something in one: that reply, with its conversation.
@@ -214,6 +220,8 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
         NotificationType.account ||
         NotificationType.report ||
         NotificationType.gift ||
+        NotificationType.purchase ||
+        NotificationType.refund ||
         null =>
           EmptyState(
             art: EmptyArt.caughtUp,

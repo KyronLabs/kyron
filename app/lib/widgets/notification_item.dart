@@ -70,6 +70,10 @@ class _NotificationItemState extends State<NotificationItem> {
         NotificationType.account => Iconsax.shield_tick_copy,
         NotificationType.report => Iconsax.flag_copy,
         NotificationType.gift => Iconsax.gift_copy,
+        // Wallet rows render as Kyron's own and never reach this badge,
+        // but the switch must still name them.
+        NotificationType.purchase => Iconsax.coin_1,
+        NotificationType.refund => Iconsax.minus_cirlce_copy,
       };
 
   Color _badgeColor(ColorScheme scheme) => switch (notification.type) {
@@ -357,7 +361,12 @@ class _FromKyron extends StatelessWidget {
               radius: 22,
               backgroundColor: scheme.primary.withValues(alpha: 0.12),
               child: Icon(
-                report ? Iconsax.flag_copy : Iconsax.shield_tick_copy,
+                switch (notification.type) {
+                  NotificationType.report => Iconsax.flag_copy,
+                  NotificationType.purchase => Iconsax.coin_1,
+                  NotificationType.refund => Iconsax.minus_cirlce_copy,
+                  _ => Iconsax.shield_tick_copy,
+                },
                 size: 20,
                 color: scheme.primary,
               ),

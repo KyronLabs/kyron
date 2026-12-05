@@ -8,6 +8,7 @@ import { CoinKind, type GooglePlayPurchase, type Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LedgerService } from '../financial-ledger/ledger.service';
+import { DeliveryService } from '../push/delivery.service';
 import {
   netPurchasedCoinRecovery,
   PURCHASE_RECOVERY_CORRECTION,
@@ -142,6 +143,7 @@ export class GooglePlayReconciliationService {
     private readonly prisma: PrismaService,
     private readonly googlePlay: GooglePlayDeveloperApiProvider,
     private readonly ledger: LedgerService,
+    private readonly delivery: DeliveryService,
   ) {}
 
   async listChargebackEvidence(after?: string) {
@@ -512,13 +514,13 @@ export class GooglePlayReconciliationService {
     };
   }
 
-  recoverVerifiedRefund(
+  async recoverVerifiedRefund(
     purchaseId: string,
     actorId: string,
     requestId: string,
   ) {
     this.requireRecoveryEnabled();
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const purchase = await this.lockRecoveryWallet(tx, purchaseId);
       const sourceId = `${purchaseId}:${requestId}`;
       const replay = await tx.financialSourceRecord.findUnique({
@@ -622,6 +624,24 @@ export class GooglePlayReconciliationService {
       });
       return { recoveryId: recovery.id, noticeId: recovery.id, ...payload };
     });
+    // A replay returns the same recoveryId without moving coins again; only
+    // a fresh claw-back tells the wallet something it did not know.
+    const recoveredCoins = Number(
+      (result as { recoveredCoins?: unknown }).recoveredCoins ?? 0,
+    );
+    if (recoveredCoins > 0) {
+      const purchase = await this.prisma.googlePlayPurchase.findUnique({
+        where: { id: purchaseId },
+        select: { userId: true },
+      });
+      if (purchase) {
+        this.delivery.tell(purchase.userId, {
+          type: 'notification.new',
+          kind: 'refund',
+        });
+      }
+    }
+    return result;
   }
 
   correctRefundRecovery(

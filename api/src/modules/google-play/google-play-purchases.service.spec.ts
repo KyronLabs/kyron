@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { LedgerService } from '../financial-ledger/ledger.service';
+import type { DeliveryService } from '../push/delivery.service';
 import {
   GooglePlayDeveloperApiProvider,
   type GooglePlayOrder,
@@ -187,6 +188,7 @@ describe('GooglePlayPurchasesService', () => {
       prisma as unknown as PrismaService,
       ledger as unknown as LedgerService,
       googlePlay as unknown as GooglePlayDeveloperApiProvider,
+      { tell: jest.fn() } as unknown as DeliveryService,
     );
   });
 
