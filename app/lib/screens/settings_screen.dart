@@ -21,6 +21,7 @@ import 'dart:async';
 
 import '../widgets/kyron_app_bar.dart';
 
+import '../config/supabase_config.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/localized_settings.dart';
 
@@ -477,6 +478,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'Who you have muted or blocked',
               ),
             ),
+            if (SupabaseConfig.apiOrigin ==
+                'https://kyron-play-test-api.onrender.com')
+              _settingsRow(
+                icon: Iconsax.wallet_copy,
+                label: AppLocalizations.of(context)
+                    .ui('ui_wallet_title', 'Wallet'),
+                trailing: const Icon(Iconsax.arrow_right_3_copy, size: 20),
+                onTap: () => Navigator.pushNamed(context, Routes.wallet),
+              ),
             _settingsRow(
               icon: Iconsax.shield_tick_copy,
               label: AppLocalizations.of(context)
