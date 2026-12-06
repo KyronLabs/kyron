@@ -37,16 +37,25 @@ class WalletTransactionDetailScreen extends StatelessWidget {
 
     final label = switch (row.kind) {
       'PURCHASE_GRANT' => strings.ui(
-          'ui_wallet_detail_purchase_title', 'Coins purchased'),
-      'RECOVERY' => strings.ui('ui_wallet_detail_recovery_title',
-          'Refund — coins removed'),
-      'CORRECTION' =>
-        strings.ui('ui_wallet_detail_correction_title', 'Coins restored'),
-      'PURCHASE_SPEND' || 'REWARD_SPEND' || 'SPEND' =>
+          'ui_wallet_detail_purchase_title',
+          'Coins purchased',
+        ),
+      'RECOVERY' => strings.ui(
+          'ui_wallet_detail_recovery_title',
+          'Refund — coins removed',
+        ),
+      'CORRECTION' => strings.ui(
+          'ui_wallet_detail_correction_title',
+          'Coins restored',
+        ),
+      'PURCHASE_SPEND' ||
+      'REWARD_SPEND' ||
+      'SPEND' =>
         strings.ui('ui_wallet_detail_spend_title', 'Gift sent'),
-      'PURCHASE_EARN' ||
-      'REWARD_EARN' =>
-        strings.ui('ui_wallet_detail_earning_title', 'Gift earnings'),
+      'PURCHASE_EARN' || 'REWARD_EARN' => strings.ui(
+          'ui_wallet_detail_earning_title',
+          'Gift earnings',
+        ),
       _ => strings.ui('ui_wallet_coin_entry', 'Coin adjustment'),
     };
 
@@ -67,10 +76,9 @@ class WalletTransactionDetailScreen extends StatelessWidget {
           const SizedBox(height: SpacingTokens.space4),
           Text(
             DateFormat.yMMMd(locale).add_jm().format(row.time),
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: scheme.onSurface.withValues(alpha: 0.6)),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurface.withValues(alpha: 0.6),
+                ),
           ),
           const Hairline(),
           if (row.productId != null)
@@ -89,34 +97,40 @@ class WalletTransactionDetailScreen extends StatelessWidget {
               label: strings.ui('ui_wallet_detail_status', 'Order status'),
               value: switch (row.purchaseStatus!) {
                 'CONSUMED' => strings.ui(
-                    'ui_wallet_detail_status_consumed', 'Completed'),
+                    'ui_wallet_detail_status_consumed',
+                    'Completed',
+                  ),
                 'REFUNDED' => strings.ui(
-                    'ui_wallet_detail_status_refunded', 'Refunded'),
-                'VOIDED' =>
-                  strings.ui('ui_wallet_detail_status_voided', 'Cancelled'),
-                _ => strings.ui(
-                    'ui_wallet_detail_status_verified', 'Verified'),
+                    'ui_wallet_detail_status_refunded',
+                    'Refunded',
+                  ),
+                'VOIDED' => strings.ui(
+                    'ui_wallet_detail_status_voided',
+                    'Cancelled',
+                  ),
+                _ => strings.ui('ui_wallet_detail_status_verified', 'Verified'),
               },
             ),
           if (row.verifiedRefundCoins != null)
             _Row(
               label: strings
-                  .ui(
-                    'ui_wallet_verified_refund',
-                    r'Verified refund: $coins',
-                  )
+                  .ui('ui_wallet_verified_refund', r'Verified refund: $coins')
                   .replaceAll(
                     r'$coins',
-                    NumberFormat.decimalPattern(locale)
-                        .format(row.verifiedRefundCoins!),
+                    NumberFormat.decimalPattern(
+                      locale,
+                    ).format(row.verifiedRefundCoins!),
                   ),
-              value: NumberFormat.decimalPattern(locale)
-                  .format(row.verifiedRefundCoins!),
+              value: NumberFormat.decimalPattern(
+                locale,
+              ).format(row.verifiedRefundCoins!),
             ),
           if (isAdjustment && row.adjustmentId != null)
             _Row(
-              label:
-                  strings.ui('ui_wallet_notice_reference', 'Adjustment reference'),
+              label: strings.ui(
+                'ui_wallet_notice_reference',
+                'Adjustment reference',
+              ),
               value: row.adjustmentId!,
               copyable: true,
             ),
@@ -144,8 +158,10 @@ class WalletTransactionDetailScreen extends StatelessWidget {
                   if (context.mounted && !opened) {
                     Toast.show(
                       context,
-                      strings.ui('ui_wallet_detail_refund_failed',
-                          'No app on this device opened Google Play.'),
+                      strings.ui(
+                        'ui_wallet_detail_refund_failed',
+                        'No app on this device opened Google Play.',
+                      ),
                     );
                   }
                 },
@@ -159,10 +175,9 @@ class WalletTransactionDetailScreen extends StatelessWidget {
                   'ui_wallet_detail_recovery_explainer',
                   'A verified refund from Google Play. The coins this purchase added were removed from the wallet; the money is returned by Google Play, not by Kyron.',
                 ),
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: scheme.onSurface.withValues(alpha: 0.6)),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.6),
+                    ),
               ),
             ),
             ActionButton(
@@ -200,10 +215,10 @@ class _Row extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5)),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
+                ),
           ),
           const SizedBox(height: SpacingTokens.space2),
           body,

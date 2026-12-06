@@ -36,8 +36,7 @@ class GiftsRepository {
     final rows = result.data;
     if (rows == null) throw const FormatException('Missing transactions');
     return rows
-        .map((row) =>
-            WalletTransaction.fromJson(row as Map<String, dynamic>))
+        .map((row) => WalletTransaction.fromJson(row as Map<String, dynamic>))
         .toList();
   }
 
