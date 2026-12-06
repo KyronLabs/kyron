@@ -123,7 +123,16 @@ export class FinancialOperationsController {
     );
   }
 
-  /** Read-only eligibility assessment; never prepares or submits a payout. */
+  /**
+   * Submits an approved withdrawal to the payout provider. Requires the
+   * dual-control approval recorded on the withdrawal and the payout
+   * submission policy to be enabled server-side.
+   */
+  @Post('creator-withdrawals/:id/submit')
+  submitWithdrawal(@Param('id', ParseUUIDPipe) withdrawalId: string) {
+    return this.withdrawals.submitApproved(withdrawalId);
+  }
+
   /** Commits a payout destination verified off platform with the provider. */
   @Post('creators/:creatorId/destinations')
   recordDestination(
