@@ -247,8 +247,8 @@ class _WalletTransactionDetailScreenState
         (BigInt.parse(nanos) + BigInt.from(5000000)) ~/ BigInt.from(10000000);
     final sign = cents < BigInt.zero ? '-' : '';
     if (cents < BigInt.zero) cents = -cents;
-    final whole = cents ~/ BigInt.from(100);
-    final minor = (cents % BigInt.from(100)).toString().padLeft(2, '0');
+    final whole = (cents ~/ BigInt.from(100)).toInt();
+    final minor = (cents % BigInt.from(100)).toInt().toString().padLeft(2, '0');
     return '$sign$currency ${NumberFormat.decimalPattern(locale).format(whole)}.$minor';
   }
 }
