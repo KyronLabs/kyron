@@ -59,8 +59,14 @@ describe('FinancialOperationsController', () => {
     requestManualReview.mockResolvedValue({ status: 'REVIEW_REQUESTED' });
     resolveManualReview.mockResolvedValue({ status: 'RESOLVED' });
     reprocessUnmatchedProviderEvent.mockResolvedValue({ status: 'PAID' });
-    requestApproval.mockResolvedValue({ status: 'REQUESTED' });
-    approve.mockResolvedValue({ status: 'APPROVED' });
+    requestApproval.mockResolvedValue({
+      status: 'REQUESTED',
+      fiatAmountMinor: 850n,
+    });
+    approve.mockResolvedValue({
+      status: 'APPROVED',
+      fiatAmountMinor: 850n,
+    });
     getSubmissionReadinessForOperator.mockResolvedValue({
       ready: false,
       blockers: [],
