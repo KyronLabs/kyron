@@ -5,9 +5,12 @@ name: Google Play void recovery
 # explicitly), then KYRON_PLAY_TEST_API_URL -- the testing programme's
 # temporary variable, which must be deleted before the production financial
 # launch so the cron falls back to production.
+#
+# The sweep is event-driven: RTDN refund deliveries start the worker batch
+# themselves, and an external cron (cron-job.org) pokes these endpoints on
+# a fixed cadence. GitHub's scheduled workflows fire only a few times a day
+# on this repo, so only manual dispatch remains here.
 on:
-  schedule:
-    - cron: '11,41 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -92,6 +95,12 @@ jobs:
             status=$(jq -er '.status' <<< "$result")
             case "$status" in
               DRAINED)
+                if [ "$(jq -er '.recoveryFailed // 0' <<< "$result")" -gt 0 ]; then
+                  jq -e '{recovered, recoveryFailed}' <<< "$result"
+                  echo "::warning::Recovery sweep could not complete for some purchases; the next run retries."
+                elif [ "$(jq -er '.recovered // 0' <<< "$result")" -gt 0 ]; then
+                  jq -e '{recovered, recoveryFailed}' <<< "$result"
+                fi
                 echo "No currently due refund receipts."
                 exit 0
                 ;;
@@ -101,6 +110,9 @@ jobs:
                 if [ "$(jq -er '.failed' <<< "$result")" -gt 0 ]; then
                   echo "::error::A worker error occurred. Leases/backoff preserve retryability."
                   exit 1
+                fi
+                if [ "$(jq -er '.recoveryFailed // 0' <<< "$result")" -gt 0 ]; then
+                  echo "::warning::Recovery sweep could not complete for some purchases; the next run retries."
                 fi
                 ;;
               *)
