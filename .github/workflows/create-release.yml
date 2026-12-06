@@ -2,7 +2,11 @@ name: Create Versioned Release
 
 on:
   push:
-    branches: [main]
+    # Both release lines cut versions the same way: a merge that bumps
+    # app/pubspec.yaml. Versions share one namespace of tags, so whoever cuts
+    # next takes the next free number; the "already tagged" guard below skips
+    # a collision safely rather than failing a merge.
+    branches: [main, kyron-play-test]
     paths:
       - app/pubspec.yaml
       - .github/workflows/create-release.yml
@@ -21,10 +25,10 @@ concurrency:
 jobs:
   tag:
     name: Validate the merged version, tag and dispatch
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/kyron-play-test'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout the release line
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}

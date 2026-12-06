@@ -43,6 +43,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.build.outputs.build }}
+      play-track: ${{ steps.lineage.outputs.track }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +56,26 @@ jobs:
         id: build
         working-directory: .
         run: echo "build=$(scripts/build-number.sh)" >> "$GITHUB_OUTPUT"
+
+      # The repository carries two release lines, told apart by what the app
+      # defaults to. The testing line (kyron-play-test) pins the app's default
+      # API host to the isolated test server; main carries the production
+      # default. So the commit under the tag decides the track: a testing-line
+      # release goes to internal testing, where its testers are. A main-lineage
+      # release stops at the GitHub release -- putting one on a testing track
+      # would hand testers the production backend, and reaching production is
+      # a decision made in Play Console, which scripts/play-upload.py keeps
+      # out of CI's hands by refusing the production track.
+      - name: Decide the Play track from the lineage
+        id: lineage
+        working-directory: .
+        run: |
+          if git show "$GITHUB_SHA:app/lib/config/supabase_config.dart" \
+              | grep -q "kyron-play-test-api"; then
+            echo "track=internal" >> "$GITHUB_OUTPUT"
+          else
+            echo "track=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -350,12 +371,16 @@ jobs:
   # downloading it from here and uploading it to Play Console by hand. Only
   # an app's very first bundle has to go through Play Console.
   #
-  # Which track is the PLAY_TRACK repository variable (Settings -> Secrets
-  # and variables -> Actions -> Variables), in Play's own names: alpha is
-  # "Closed testing - Alpha", where Kyron's testers are; internal and beta
-  # are internal and open testing. Unset, it is alpha. It was internal at
-  # first, and 0.1.5 reached a track nobody was testing on. Closed and open
-  # testing releases are reviewed by Google before testers get them.
+  # Which track follows from which line of the repository the release was cut
+  # from, decided in the checks job by what the app's defaults point at. A
+  # testing-line release (cut from kyron-play-test, whose app defaults to the
+  # isolated test server) goes to internal testing, so its testers never
+  # touch production data. A main-lineage release carries the production
+  # default and stops at the GitHub release: promoting it to any track, up to
+  # and including production, is decided by a person in Play Console -- and
+  # scripts/play-upload.py refuses the production track to keep that decision
+  # out of CI's hands. Closed and open testing releases are reviewed by
+  # Google before testers get them; internal testing is not.
   #
   # Releases only, deliberately. Development builds never receive the
   # Play upload key and do not produce a bundle. What reaches testers is
@@ -376,14 +401,17 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KYRON_BUILD_NUMBER: ${{ needs.checks.outputs.build }}
-      PLAY_TRACK: ${{ vars.PLAY_TRACK || 'alpha' }}
+      PLAY_TRACK: ${{ needs.checks.outputs.play-track }}
     steps:
       - name: Check Play is set up here
         id: ready
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
-          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+          if [ -z "$PLAY_TRACK" ]; then
+            echo "::notice::A main-lineage release stops here, at the GitHub release. Putting it on a Play track is decided in Play Console."
+            echo "send=no" >> "$GITHUB_OUTPUT"
+          elif [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
             echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret, so this bundle was not sent to Play. README.md, Google Play, says how to set it up."
             echo "send=no" >> "$GITHUB_OUTPUT"
           else
