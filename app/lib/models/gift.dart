@@ -86,6 +86,71 @@ class WalletRecoveryNotice {
       );
 }
 
+/// One row of the wallet's transaction history: a coin entry, or a wallet
+/// adjustment (a verified refund's claw-back, or its correction) folded in as
+/// a row of its own.
+class WalletTransaction {
+  final String id;
+  final String kind;
+
+  /// Signed: grants and restorations positive, spends and recoveries
+  /// negative.
+  final int amount;
+  final DateTime time;
+
+  /// The gift that spent or earned these coins, when there was one.
+  final String? giftId;
+
+  /// The Google Play order, on a coin purchase or on the adjustment that
+  /// clawed one back.
+  final String? orderId;
+  final String? productId;
+
+  /// The purchase record's state, on a purchase row: VERIFIED, CONSUMED,
+  /// VOIDED or REFUNDED.
+  final String? purchaseStatus;
+
+  /// The reader-facing refund policy, on a purchase row: false once any of
+  /// the account's coins have been used after the purchase, or once the
+  /// order was refunded or recovered. Null on every other row.
+  final bool? refundable;
+
+  /// The wallet adjustment's own reference, on an adjustment row.
+  final String? adjustmentId;
+
+  /// What Google verified as refunded, on a recovery row.
+  final int? verifiedRefundCoins;
+
+  const WalletTransaction({
+    required this.id,
+    required this.kind,
+    required this.amount,
+    required this.time,
+    this.giftId,
+    this.orderId,
+    this.productId,
+    this.purchaseStatus,
+    this.refundable,
+    this.adjustmentId,
+    this.verifiedRefundCoins,
+  });
+
+  factory WalletTransaction.fromJson(Map<String, dynamic> json) =>
+      WalletTransaction(
+        id: json['id'] as String,
+        kind: json['kind'] as String,
+        amount: (json['amount'] as num).toInt(),
+        time: DateTime.parse(json['createdAt'] as String).toLocal(),
+        giftId: json['giftId'] as String?,
+        orderId: json['orderId'] as String?,
+        productId: json['productId'] as String?,
+        purchaseStatus: json['purchaseStatus'] as String?,
+        refundable: json['refundable'] as bool?,
+        adjustmentId: json['adjustmentId'] as String?,
+        verifiedRefundCoins: (json['verifiedRefundCoins'] as num?)?.toInt(),
+      );
+}
+
 /// What the reader has to send gifts with, and what their posts were given.
 ///
 /// Coins are not automatically replenished. New coins are issued through

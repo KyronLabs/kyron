@@ -49,18 +49,21 @@ void main() {
           }
         });
       }
-      final names = await tester.runAsync(() async =>
-          (jsonDecode(await rootBundle.loadString('assets/countries/en.json'))
-                  as Map)
-              .cast<String, String>());
+      final names = await tester.runAsync(
+        () async =>
+            (jsonDecode(await rootBundle.loadString('assets/countries/en.json'))
+                    as Map)
+                .cast<String, String>(),
+      );
       final gifts = _Gifts();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             countryNamesProvider('en').overrideWith((ref) async => names!),
             walletCurrencyProvider.overrideWith((ref) async => 'AUTO'),
-            walletPriceProvider
-                .overrideWith((ref) async => (currency: 'GHS', perCoin: 0.05)),
+            walletPriceProvider.overrideWith(
+              (ref) async => (currency: 'GHS', perCoin: 0.05),
+            ),
             currentAuthUserProvider.overrideWith(
               (ref) => User(id: 'creator', email: 'creator@example.test'),
             ),
@@ -68,7 +71,9 @@ void main() {
           ],
           child: MaterialApp(
             builder: (context, child) => RepaintBoundary(
-                key: const ValueKey('wallet-preview-root'), child: child),
+              key: const ValueKey('wallet-preview-root'),
+              child: child,
+            ),
             debugShowCheckedModeBanner: false,
             theme: dark ? KyronTheme.darkTheme : KyronTheme.lightTheme,
             home: const WalletScreen(),
@@ -100,17 +105,20 @@ void main() {
 
       if (preview) {
         for (final art in find.byType(Image).evaluate()) {
-          await tester
-              .runAsync(() => precacheImage((art.widget as Image).image, art));
+          await tester.runAsync(
+            () => precacheImage((art.widget as Image).image, art),
+          );
         }
         await tester.pumpAndSettle();
         final boundary = tester.renderObject<RenderRepaintBoundary>(
-            find.byKey(const ValueKey('wallet-preview-root')));
+          find.byKey(const ValueKey('wallet-preview-root')),
+        );
         await tester.runAsync(() async {
           final image = await boundary.toImage(pixelRatio: 2);
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File('wallet-${dark ? 'dark' : 'light'}.png')
-              .writeAsBytes(data!.buffer.asUint8List());
+          await File(
+            'wallet-${dark ? 'dark' : 'light'}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
           image.dispose();
         });
       }
@@ -120,12 +128,14 @@ void main() {
       expect(find.text('Coins FAQ'), findsOneWidget);
       if (preview) {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
-            find.byKey(const ValueKey('wallet-preview-root')));
+          find.byKey(const ValueKey('wallet-preview-root')),
+        );
         await tester.runAsync(() async {
           final image = await boundary.toImage(pixelRatio: 2);
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File('wallet-settings-${dark ? 'dark' : 'light'}.png')
-              .writeAsBytes(data!.buffer.asUint8List());
+          await File(
+            'wallet-settings-${dark ? 'dark' : 'light'}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
           image.dispose();
         });
       }
@@ -134,12 +144,14 @@ void main() {
       expect(find.byType(DraggableScrollableSheet), findsOneWidget);
       if (preview) {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
-            find.byKey(const ValueKey('wallet-preview-root')));
+          find.byKey(const ValueKey('wallet-preview-root')),
+        );
         await tester.runAsync(() async {
           final image = await boundary.toImage(pixelRatio: 2);
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File('wallet-currency-${dark ? 'dark' : 'light'}.png')
-              .writeAsBytes(data!.buffer.asUint8List());
+          await File(
+            'wallet-currency-${dark ? 'dark' : 'light'}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
           image.dispose();
         });
       }
@@ -169,16 +181,17 @@ void main() {
         of: find.text('Buy coins'),
         matching: find.byType(BottomSheet),
       );
-      await tester.tap(find.descendant(
-        of: shop,
-        matching: find.byTooltip('Coin help'),
-      ));
+      await tester.tap(
+        find.descendant(of: shop, matching: find.byTooltip('Coin help')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('How do I buy coins?'), findsOneWidget);
       await tester.tap(find.text('How do I buy coins?'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Choose a coin pack and tap Recharge'),
-          findsOneWidget);
+      expect(
+        find.textContaining('Choose a coin pack and tap Recharge'),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.text('Buy coins'))).pop();
@@ -215,15 +228,11 @@ void main() {
       expect(find.text('0 coins'), findsNWidgets(3));
       expect(find.text('Purchased coins'), findsNothing);
       expect(gifts.reads, hasLength(3));
-      await tester.scrollUntilVisible(
-        find.text('Adjustment reference: test-adjustment'),
-        140,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('25 coins'), findsOneWidget);
-      expect(find.text('Verified refund: 40 coins'), findsOneWidget);
-      expect(find.text('Google Play order: test-order'), findsOneWidget);
-      expect(find.text('Contact support'), findsOneWidget);
+      // Adjustments no longer live on the wallet screen: they are rows of
+      // the transactions history, with their own detail screen.
+      expect(find.text('Recent adjustments'), findsNothing);
+      expect(find.text('Adjustment reference: test-adjustment'), findsNothing);
+      expect(find.text('Verified refund: 40 coins'), findsNothing);
     });
   }
 

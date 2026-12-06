@@ -522,6 +522,13 @@ export class GooglePlayReconciliationService {
     this.requireRecoveryEnabled();
     const result = await this.prisma.$transaction(async (tx) => {
       const purchase = await this.lockRecoveryWallet(tx, purchaseId);
+      // The order is refunded as far as this wallet is concerned: the
+      // verified claw-back is the same fact, so the purchase record stops
+      // reading as a valid consumed receipt (#316).
+      await tx.googlePlayPurchase.update({
+        where: { id: purchaseId },
+        data: { status: 'REFUNDED' },
+      });
       const sourceId = `${purchaseId}:${requestId}`;
       const replay = await tx.financialSourceRecord.findUnique({
         where: {
