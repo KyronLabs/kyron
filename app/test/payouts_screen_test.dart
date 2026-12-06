@@ -15,10 +15,10 @@ import 'package:kyron_app/widgets/action_button.dart';
 /// and the request flow -- which needs a destination to be selectable and
 /// refuses an unreadable amount.
 class _Payouts extends Fake implements PayoutsRepository {
-  _Payouts({this.destinations, this.withdrawals, this.onRequest});
+  _Payouts({this.destinationList, this.withdrawalList, this.onRequest});
 
-  final List<PayoutDestination>? destinations;
-  final List<CreatorWithdrawal>? withdrawals;
+  final List<PayoutDestination>? destinationList;
+  final List<CreatorWithdrawal>? withdrawalList;
   final CreatorWithdrawal? Function(String, int)? onRequest;
 
   final List<({String destinationId, int coinAmount})> requested = [];
@@ -32,18 +32,18 @@ class _Payouts extends Fake implements PayoutsRepository {
           data: {
             'message':
                 'The creator does not have enough available withdrawable '
-                'earnings.',
+                    'earnings.',
           },
         ),
       );
 
   @override
   Future<List<PayoutDestination>> destinations() async =>
-      destinations ?? const [];
+      destinationList ?? const [];
 
   @override
   Future<List<CreatorWithdrawal>> withdrawals() async =>
-      withdrawals ?? const [];
+      withdrawalList ?? const [];
 
   @override
   Future<CreatorWithdrawal> request({
@@ -61,11 +61,11 @@ class _Payouts extends Fake implements PayoutsRepository {
 }
 
 class _Gifts extends Fake implements GiftsRepository {
-  _Gifts(this.wallet);
-  final GiftWallet wallet;
+  _Gifts(this.current);
+  final GiftWallet current;
 
   @override
-  Future<GiftWallet> wallet() async => wallet;
+  Future<GiftWallet> wallet() async => current;
 }
 
 PayoutDestination _destination() => PayoutDestination(
@@ -128,8 +128,8 @@ void main() {
       tester,
       wallet: _wallet(available: 100),
       payouts: _Payouts(
-        destinations: [_destination()],
-        withdrawals: [
+        destinationList: [_destination()],
+        withdrawalList: [
           _withdrawal(status: 'PAID'),
           _withdrawal(status: 'FAILED', failureCode: 'PROVIDER_REJECTED'),
         ],
@@ -148,7 +148,7 @@ void main() {
     await _pump(
       tester,
       wallet: _wallet(available: 0),
-      payouts: _Payouts(withdrawals: []),
+      payouts: _Payouts(withdrawalList: []),
     );
 
     expect(find.textContaining('set up with our team'), findsOneWidget);
@@ -162,8 +162,8 @@ void main() {
     tester,
   ) async {
     final payouts = _Payouts(
-      destinations: [_destination()],
-      withdrawals: [],
+      destinationList: [_destination()],
+      withdrawalList: [],
       onRequest: (destinationId, coinAmount) {
         if (destinationId == 'dest-1' && coinAmount == 100) {
           return _withdrawal();
@@ -188,8 +188,8 @@ void main() {
 
   testWidgets('a refused request says what the server said', (tester) async {
     final payouts = _Payouts(
-      destinations: [_destination()],
-      withdrawals: [],
+      destinationList: [_destination()],
+      withdrawalList: [],
     );
     await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
 
@@ -211,8 +211,8 @@ void main() {
     tester,
   ) async {
     final payouts = _Payouts(
-      destinations: [_destination()],
-      withdrawals: [],
+      destinationList: [_destination()],
+      withdrawalList: [],
     );
     await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
 

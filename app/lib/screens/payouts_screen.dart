@@ -193,9 +193,8 @@ class _PayoutsList extends StatelessWidget {
                   'Request a withdrawal',
                 ),
                 icon: Iconsax.send_2_copy,
-                onPressed: activeDestinations.isEmpty
-                    ? null
-                    : () => _request(context),
+                onPressed:
+                    activeDestinations.isEmpty ? null : () => _request(context),
               ),
               if (activeDestinations.isEmpty) ...[
                 const SizedBox(height: SpacingTokens.space8),
@@ -203,7 +202,7 @@ class _PayoutsList extends StatelessWidget {
                   strings.ui(
                     'ui_payouts_no_destination',
                     'A payout destination is set up with our team before '
-                    'withdrawals can be requested.',
+                        'withdrawals can be requested.',
                   ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -385,10 +384,10 @@ class _RequestWithdrawalSheetState
     });
     try {
       await ref.read(payoutsRepositoryProvider).request(
-        destinationId: destinationId,
-        coinAmount: amount,
-        idempotencyKey: PayoutsRepository.newIdempotencyKey(),
-      );
+            destinationId: destinationId,
+            coinAmount: amount,
+            idempotencyKey: PayoutsRepository.newIdempotencyKey(),
+          );
       if (!mounted) return;
       Navigator.of(context).pop();
       await widget.onRequested();
@@ -427,7 +426,7 @@ class _RequestWithdrawalSheetState
                 strings.ui(
                   'ui_payouts_no_destination',
                   'A payout destination is set up with our team before '
-                  'withdrawals can be requested.',
+                      'withdrawals can be requested.',
                 ),
               )
             else ...[
@@ -459,7 +458,7 @@ class _RequestWithdrawalSheetState
                 strings.ui(
                   'ui_payouts_request_notice',
                   'A withdrawal reserves the coins immediately and is '
-                  'reviewed by our team before the bank transfer.',
+                      'reviewed by our team before the bank transfer.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
