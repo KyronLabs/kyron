@@ -10,6 +10,7 @@ import {
   GooglePlayNotificationAuth,
   GooglePlayNotificationsService,
 } from './google-play-notifications.service';
+import type { GooglePlayRefundWorkerService } from './google-play-refund-worker.service';
 
 const url = process.env.MODERATION_TEST_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -111,5 +112,30 @@ run('Google Play durable notification receipt', () => {
         where: { messageId: deniedId },
       }),
     ).toBe(0);
+  });
+
+  it('a landed refund receipt starts the worker batch itself', async () => {
+    const worker = {
+      runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
+    };
+    const kicking = new GooglePlayNotificationsService(
+      prisma as PrismaService,
+      auth,
+      worker as unknown as GooglePlayRefundWorkerService,
+    );
+    const kickId = `rtdn-kick-${randomUUID()}`;
+    await kicking.ingest('Bearer test', body(kickId));
+    expect(worker.runBatch).toHaveBeenCalledTimes(1);
+
+    const duplicateWorker = {
+      runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
+    };
+    const reKicking = new GooglePlayNotificationsService(
+      prisma as PrismaService,
+      auth,
+      duplicateWorker as unknown as GooglePlayRefundWorkerService,
+    );
+    await reKicking.ingest('Bearer test', body(kickId));
+    expect(duplicateWorker.runBatch).toHaveBeenCalledTimes(1);
   });
 });
