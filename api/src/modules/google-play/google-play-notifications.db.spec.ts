@@ -9,7 +9,6 @@ import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
   GooglePlayNotificationAuth,
   GooglePlayNotificationsService,
-  REFUND_BATCH_KICKOFF_MS,
 } from './google-play-notifications.service';
 import type { GooglePlayRefundWorkerService } from './google-play-refund-worker.service';
 
@@ -116,35 +115,27 @@ run('Google Play durable notification receipt', () => {
   });
 
   it('a landed refund receipt starts the worker batch itself', async () => {
-    jest.useFakeTimers();
-    try {
-      const worker = {
-        runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
-      };
-      const kicking = new GooglePlayNotificationsService(
-        prisma as PrismaService,
-        auth,
-        worker as unknown as GooglePlayRefundWorkerService,
-      );
-      const kickId = `rtdn-kick-${randomUUID()}`;
-      await kicking.ingest('Bearer test', body(kickId));
-      expect(worker.runBatch).not.toHaveBeenCalled();
-      await jest.advanceTimersByTimeAsync(REFUND_BATCH_KICKOFF_MS);
-      expect(worker.runBatch).toHaveBeenCalledTimes(1);
+    const worker = {
+      runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
+    };
+    const kicking = new GooglePlayNotificationsService(
+      prisma as PrismaService,
+      auth,
+      worker as unknown as GooglePlayRefundWorkerService,
+    );
+    const kickId = `rtdn-kick-${randomUUID()}`;
+    await kicking.ingest('Bearer test', body(kickId));
+    expect(worker.runBatch).toHaveBeenCalledTimes(1);
 
-      const duplicateWorker = {
-        runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
-      };
-      const reKicking = new GooglePlayNotificationsService(
-        prisma as PrismaService,
-        auth,
-        duplicateWorker as unknown as GooglePlayRefundWorkerService,
-      );
-      await reKicking.ingest('Bearer test', body(kickId));
-      await jest.advanceTimersByTimeAsync(REFUND_BATCH_KICKOFF_MS);
-      expect(duplicateWorker.runBatch).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
+    const duplicateWorker = {
+      runBatch: jest.fn().mockResolvedValue({ status: 'DRAINED' }),
+    };
+    const reKicking = new GooglePlayNotificationsService(
+      prisma as PrismaService,
+      auth,
+      duplicateWorker as unknown as GooglePlayRefundWorkerService,
+    );
+    await reKicking.ingest('Bearer test', body(kickId));
+    expect(duplicateWorker.runBatch).toHaveBeenCalledTimes(1);
   });
 });

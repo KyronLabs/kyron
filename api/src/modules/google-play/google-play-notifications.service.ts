@@ -263,11 +263,9 @@ export function normalizeGooglePlayPush(body: unknown, settings: PushConfig) {
   };
 }
 
-export const REFUND_BATCH_KICKOFF_MS = 1_000;
-
 @Injectable()
 export class GooglePlayNotificationsService {
-  private kickoffTimer: NodeJS.Timeout | null = null;
+  private kickoffInFlight = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -319,14 +317,16 @@ export class GooglePlayNotificationsService {
   /// backstop for deliveries missed while the service was down.
   private scheduleRefundBatchKickoff() {
     const worker = this.refundWorker;
-    if (!worker || this.kickoffTimer) return;
-    this.kickoffTimer = setTimeout(() => {
-      this.kickoffTimer = null;
-      void worker.runBatch().catch(() => {
+    if (!worker || this.kickoffInFlight) return;
+    this.kickoffInFlight = true;
+    void worker
+      .runBatch()
+      .catch(() => {
         // Best effort: the receipt stays unprocessed and a later
         // delivery or the scheduled worker retries it.
+      })
+      .finally(() => {
+        this.kickoffInFlight = false;
       });
-    }, REFUND_BATCH_KICKOFF_MS);
-    this.kickoffTimer.unref();
   }
 }
