@@ -30,6 +30,8 @@ class PayoutDestination {
     final currency = json['currency'];
     final status = json['status'];
     final createdAt = json['createdAt'];
+    final bankCode = json['bankCode'];
+    final accountLast4 = json['accountLast4'];
     if (id is! String ||
         providerCode is! String ||
         countryCode is! String ||
@@ -43,9 +45,8 @@ class PayoutDestination {
       providerCode: providerCode,
       countryCode: countryCode,
       currency: currency,
-      bankCode: json['bankCode'] is String ? json['bankCode'] as String : null,
-      accountLast4:
-          json['accountLast4'] is String ? json['accountLast4'] as String : null,
+      bankCode: bankCode is String ? bankCode : null,
+      accountLast4: accountLast4 is String ? accountLast4 : null,
       status: status,
       createdAt: DateTime.parse(createdAt),
     );
@@ -78,6 +79,7 @@ class PayoutAttempt {
   factory PayoutAttempt.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
     final status = json['status'];
+    final errorCode = json['providerErrorCode'];
     if (id is! String || status is! String) {
       throw const FormatException('Incomplete payout attempt');
     }
@@ -86,10 +88,7 @@ class PayoutAttempt {
       status: status,
       submittedAt: _date(json['submittedAt']),
       completedAt: _date(json['completedAt']),
-      providerErrorCode:
-          json['providerErrorCode'] is String
-              ? json['providerErrorCode'] as String
-              : null,
+      providerErrorCode: errorCode is String ? errorCode : null,
     );
   }
 }
@@ -129,6 +128,7 @@ class CreatorWithdrawal {
     final currency = json['currency'];
     final fiatAmountMinor = json['fiatAmountMinor'];
     final requestedAt = json['requestedAt'];
+    final failureCode = json['failureCode'];
     if (id is! String ||
         status is! String ||
         coinAmount is! int ||
@@ -147,8 +147,7 @@ class CreatorWithdrawal {
       fiatAmountMinor: fiatAmountMinor,
       requestedAt: DateTime.parse(requestedAt),
       completedAt: _date(json['completedAt']),
-      failureCode:
-          json['failureCode'] is String ? json['failureCode'] as String : null,
+      failureCode: failureCode is String ? failureCode : null,
       destination: destination is Map<String, dynamic>
           ? PayoutDestination.fromJson(destination)
           : null,

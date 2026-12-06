@@ -153,6 +153,10 @@ class _PayoutsList extends StatelessWidget {
     final strings = AppLocalizations.of(context);
     final activeDestinations =
         destinations.where((d) => d.status == 'ACTIVE').toList();
+    final unavailable = strings.ui(
+      'ui_payouts_balance_unavailable',
+      'Unavailable right now',
+    );
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
@@ -162,19 +166,13 @@ class _PayoutsList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                strings.ui(
-                  'ui_payouts_available',
-                  'Available to withdraw',
-                ),
+                strings.ui('ui_payouts_available', 'Available to withdraw'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: SpacingTokens.space4),
               Text(
                 balance == null
-                    ? strings.ui(
-                        'ui_payouts_balance_unavailable',
-                        'Unavailable right now',
-                      )
+                    ? unavailable
                     : _coins(context, balance!.available),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
@@ -195,8 +193,9 @@ class _PayoutsList extends StatelessWidget {
                   'Request a withdrawal',
                 ),
                 icon: Iconsax.send_2_copy,
-                onPressed:
-                    activeDestinations.isEmpty ? null : () => _request(context),
+                onPressed: activeDestinations.isEmpty
+                    ? null
+                    : () => _request(context),
               ),
               if (activeDestinations.isEmpty) ...[
                 const SizedBox(height: SpacingTokens.space8),
@@ -214,9 +213,7 @@ class _PayoutsList extends StatelessWidget {
         ),
         const Hairline(),
         ListTile(
-          title: Text(
-            strings.ui('ui_payouts_history', 'Withdrawal requests'),
-          ),
+          title: Text(strings.ui('ui_payouts_history', 'Withdrawal requests')),
         ),
         if (withdrawals.isEmpty)
           Padding(
@@ -281,10 +278,11 @@ class _WithdrawalTile extends StatelessWidget {
       '≈ $fiat ${strings.ui('ui_payouts_requested', 'requested')}',
     ];
     if (failed && withdrawal.failureCode != null) {
-      lines.add(
-        '${strings.ui('ui_payouts_failed_reason', 'Did not go through')}'
-        ' (${withdrawal.failureCode})',
+      final reason = strings.ui(
+        'ui_payouts_failed_reason',
+        'Did not go through',
       );
+      lines.add('$reason (${withdrawal.failureCode})');
     }
     return ListTile(
       leading: Icon(
@@ -369,13 +367,17 @@ class _RequestWithdrawalSheetState
   }
 
   Future<void> _submit() async {
+    final strings = AppLocalizations.of(context);
     final destinationId = _destinationId ?? widget.destinations.first.id;
     final amount = int.tryParse(_amount.text.trim());
     if (amount == null || amount <= 0) {
-      _say(context, AppLocalizations.of(context).ui(
-        'ui_payouts_invalid_amount',
-        'Enter how many coins to withdraw.',
-      ));
+      _say(
+        context,
+        strings.ui(
+          'ui_payouts_invalid_amount',
+          'Enter how many coins to withdraw.',
+        ),
+      );
       return;
     }
     setState(() {
@@ -383,10 +385,10 @@ class _RequestWithdrawalSheetState
     });
     try {
       await ref.read(payoutsRepositoryProvider).request(
-            destinationId: destinationId,
-            coinAmount: amount,
-            idempotencyKey: PayoutsRepository.newIdempotencyKey(),
-          );
+        destinationId: destinationId,
+        coinAmount: amount,
+        idempotencyKey: PayoutsRepository.newIdempotencyKey(),
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
       await widget.onRequested();
@@ -395,10 +397,7 @@ class _RequestWithdrawalSheetState
       setState(() {
         _busy = false;
       });
-      _say(
-        context,
-        describeApiError(error, sessionIsLive: true),
-      );
+      _say(context, describeApiError(error, sessionIsLive: true));
     }
   }
 
@@ -435,8 +434,7 @@ class _RequestWithdrawalSheetState
               for (final destination in widget.destinations)
                 RadioListTile<String>(
                   value: destination.id,
-                  groupValue:
-                      _destinationId ?? widget.destinations.first.id,
+                  groupValue: _destinationId ?? widget.destinations.first.id,
                   onChanged: (value) => setState(() {
                     _destinationId = value;
                   }),

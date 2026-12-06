@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,8 +19,7 @@ class _Payouts extends Fake implements PayoutsRepository {
 
   final List<PayoutDestination>? destinations;
   final List<CreatorWithdrawal>? withdrawals;
-  final CreatorWithdrawal? Function(String destinationId, int coinAmount)?
-      onRequest;
+  final CreatorWithdrawal? Function(String, int)? onRequest;
 
   final List<({String destinationId, int coinAmount})> requested = [];
 
@@ -32,7 +32,7 @@ class _Payouts extends Fake implements PayoutsRepository {
           data: {
             'message':
                 'The creator does not have enough available withdrawable '
-                    'earnings.',
+                'earnings.',
           },
         ),
       );
@@ -103,7 +103,7 @@ GiftWallet _wallet({int? available}) => GiftWallet(
 Future<void> _pump(
   WidgetTester tester, {
   required PayoutsRepository payouts,
-  GiftWallet wallet,
+  required GiftWallet wallet,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 960);
@@ -121,8 +121,9 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('shows the available balance and the withdrawal history',
-      (tester) async {
+  testWidgets('shows the available balance and the withdrawal history', (
+    tester,
+  ) async {
     await _pump(
       tester,
       wallet: _wallet(available: 100),
@@ -150,35 +151,32 @@ void main() {
       payouts: _Payouts(withdrawals: []),
     );
 
-    expect(
-      find.textContaining('set up with our team'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('set up with our team'), findsOneWidget);
     final button = tester.widget<ActionButton>(
       find.widgetWithText(ActionButton, 'Request a withdrawal'),
     );
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('a request names the destination and the coin amount',
-      (tester) async {
+  testWidgets('a request names the destination and the coin amount', (
+    tester,
+  ) async {
     final payouts = _Payouts(
       destinations: [_destination()],
       withdrawals: [],
-      onRequest: (destinationId, coinAmount) =>
-          destinationId == 'dest-1' && coinAmount == 100
-              ? _withdrawal()
-              : null,
+      onRequest: (destinationId, coinAmount) {
+        if (destinationId == 'dest-1' && coinAmount == 100) {
+          return _withdrawal();
+        }
+        return null;
+      },
     );
     await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
 
     await tester.tap(find.text('Request a withdrawal'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byType(TextField),
-      '100',
-    );
+    await tester.enterText(find.byType(TextField), '100');
     await tester.tap(find.text('Submit request'));
     await tester.pumpAndSettle();
 
@@ -197,10 +195,7 @@ void main() {
 
     await tester.tap(find.text('Request a withdrawal'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField),
-      '100',
-    );
+    await tester.enterText(find.byType(TextField), '100');
     await tester.tap(find.text('Submit request'));
     await tester.pumpAndSettle();
 
@@ -212,8 +207,9 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
   });
 
-  testWidgets('an unreadable amount is refused before any request',
-      (tester) async {
+  testWidgets('an unreadable amount is refused before any request', (
+    tester,
+  ) async {
     final payouts = _Payouts(
       destinations: [_destination()],
       withdrawals: [],
@@ -222,17 +218,11 @@ void main() {
 
     await tester.tap(find.text('Request a withdrawal'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField),
-      'abc',
-    );
+    await tester.enterText(find.byType(TextField), 'abc');
     await tester.tap(find.text('Submit request'));
     await tester.pumpAndSettle();
 
     expect(payouts.requested, isEmpty);
-    expect(
-      find.textContaining('how many coins'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('how many coins'), findsOneWidget);
   });
 }
