@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../models/notification_model.dart';
 import '../utils/notification_text.dart';
 import 'gift_sheet.dart';
+import 'post_action_colors.dart';
 import 'verified_badge.dart';
 
 /// One thing somebody did, as a row.
@@ -80,6 +81,10 @@ class _NotificationItemState extends State<NotificationItem> {
         NotificationType.like => const Color(0xFFE0245E),
         NotificationType.repost => const Color(0xFF17BF63),
         NotificationType.gift => const Color(0xFFFFB800),
+        // Wallet rows speak the post actions' language: money in is the
+        // repost's green, money back out the like's red.
+        NotificationType.purchase => PostActionColors.repost,
+        NotificationType.refund => PostActionColors.like,
         _ => scheme.primary,
       };
 
@@ -343,6 +348,11 @@ class _FromKyron extends StatelessWidget {
       locale: Localizations.maybeLocaleOf(context)?.toLanguageTag(),
     );
     final report = notification.type == NotificationType.report;
+    final rowColor = switch (notification.type) {
+      NotificationType.purchase => PostActionColors.repost,
+      NotificationType.refund => PostActionColors.like,
+      _ => scheme.primary,
+    };
 
     return InkWell(
       key: ValueKey('notification-kyron-${notification.id}'),
@@ -359,7 +369,7 @@ class _FromKyron extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 22,
-              backgroundColor: scheme.primary.withValues(alpha: 0.12),
+              backgroundColor: rowColor.withValues(alpha: 0.12),
               child: Icon(
                 switch (notification.type) {
                   NotificationType.report => Iconsax.flag_copy,
@@ -368,7 +378,7 @@ class _FromKyron extends StatelessWidget {
                   _ => Iconsax.shield_tick_copy,
                 },
                 size: 20,
-                color: scheme.primary,
+                color: rowColor,
               ),
             ),
             const SizedBox(width: SpacingTokens.space12),
