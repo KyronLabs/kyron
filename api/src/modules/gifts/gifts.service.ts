@@ -154,6 +154,10 @@ export class GiftsService {
               orderId: true,
               productId: true,
               status: true,
+              quantity: true,
+              purchaseCurrencyCode: true,
+              grossAmountNanos: true,
+              purchaseTime: true,
             },
           })
         : [];
@@ -194,9 +198,14 @@ export class GiftsService {
             amount: entry.amount,
             createdAt: entry.createdAt,
             giftId: entry.giftId,
+            purchaseId: purchase?.id ?? null,
             orderId: purchase?.orderId ?? null,
             productId: purchase?.productId ?? null,
             purchaseStatus: purchase?.status ?? null,
+            quantity: purchase?.quantity ?? null,
+            currency: purchase?.purchaseCurrencyCode ?? null,
+            totalNanos: purchase?.grossAmountNanos?.toString() ?? null,
+            purchaseTime: purchase?.purchaseTime ?? null,
             refundable:
               entry.kind === CoinKind.PURCHASE_GRANT
                 ? purchase != null &&
@@ -212,9 +221,14 @@ export class GiftsService {
           amount: notice.kind === 'CORRECTION' ? notice.coins : -notice.coins,
           createdAt: notice.occurredAt,
           giftId: null,
+          purchaseId: notice.purchaseId,
           orderId: notice.orderReference,
           productId: null,
           purchaseStatus: null,
+          quantity: null,
+          currency: null,
+          totalNanos: null,
+          purchaseTime: null,
           refundable: null,
           verifiedRefundCoins: notice.verifiedRefundCoins,
         })),

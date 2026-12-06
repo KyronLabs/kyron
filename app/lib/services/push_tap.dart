@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../routes.dart';
 import '../screens/thread_screen.dart' show ThreadArgs;
+import '../screens/wallet_transactions_screen.dart' show WalletTransactionFocus;
 
 /// A notification that was tapped and has not been opened yet.
 ///
@@ -36,6 +37,8 @@ typedef PushDestination = ({String route, Object? arguments});
 ///   verification   (an answer, or a badge lost)   -> Verification
 ///   away, coins    (the scheduled reminders)      -> the app as it opens:
 ///                  the feed is what is new, and gifts are sent from it
+///   wallet         (a purchase, a refund)         -> that wallet row's
+///                  detail screen, over the transaction history
 ///
 /// A like used to carry only its kind, so every activity notification
 /// opened the notifications page and left the reader to find the post.
@@ -75,6 +78,14 @@ PushDestination? pushDestination(Map<String, dynamic> data) {
       return (route: Routes.moderation, arguments: null);
     case 'verification':
       return (route: Routes.verification, arguments: null);
+    case 'wallet':
+      return (
+        route: Routes.walletTransactions,
+        arguments: WalletTransactionFocus(
+          orderId: text('orderId'),
+          purchaseId: text('purchaseId'),
+        ),
+      );
     default:
       // The test notification, and anything a newer server sends that this
       // build does not know: opening the app is all it can mean.

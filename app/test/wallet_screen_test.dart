@@ -86,11 +86,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Could not load this list'), findsOneWidget);
-      final retry = find.byTooltip('Retry');
-      expect(tester.getSize(retry).shortestSide, greaterThanOrEqualTo(44));
 
-      await tester.tap(retry);
+      // The refresh button is gone: a pull is the whole refresh.
+      await tester.fling(
+        find.byType(ListView),
+        const Offset(0, 400),
+        1000,
+      );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(gifts.reads, hasLength(2));
       gifts.reads.last.complete(
         const GiftWallet(
           coins: 1234,
@@ -205,8 +210,13 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byTooltip('Check again'));
+      await tester.fling(
+        find.byType(ListView),
+        const Offset(0, 400),
+        1000,
+      );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('1,234 coins'), findsNothing);
 
       gifts.reads.last.complete(

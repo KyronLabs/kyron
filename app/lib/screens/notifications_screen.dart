@@ -7,6 +7,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 import '../models/notification_model.dart';
+import '../providers/auth_provider.dart';
 import '../providers/notifications_provider.dart';
 import '../routes.dart';
 import '../widgets/empty_state.dart';
@@ -15,6 +16,7 @@ import '../widgets/notification_item.dart';
 import '../widgets/section_tabs.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/kyron_app_bar.dart';
+import 'wallet_transactions_screen.dart';
 
 /// What other people did to your posts and your account.
 ///
@@ -156,7 +158,18 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
     }
     if (row.type == NotificationType.purchase ||
         row.type == NotificationType.refund) {
-      Navigator.pushNamed(context, Routes.wallet);
+      final order = row.wallet?.orderId;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => WalletTransactionsScreen(
+            userId: ref.read(currentAuthUserProvider)?.id ?? '',
+            focus: WalletTransactionFocus(
+              orderId: (order == null || order.isEmpty) ? null : order,
+            ),
+          ),
+        ),
+      );
       return;
     }
     // A reply, or something in one: that reply, with its conversation.

@@ -115,6 +115,22 @@ class WalletTransaction {
   /// order was refunded or recovered. Null on every other row.
   final bool? refundable;
 
+  /// The local purchase record, on a purchase row.
+  final String? purchaseId;
+
+  /// The number of coin packages bought, on a purchase row.
+  final int? quantity;
+
+  /// The three-letter currency the buyer paid in, on a purchase row.
+  final String? currency;
+
+  /// What the buyer paid, including tax, in 10^-9 currency units, on a
+  /// purchase row. A string because it crosses JSON as a BigInt.
+  final String? totalNanos;
+
+  /// When Google recorded the purchase, on a purchase row.
+  final DateTime? purchaseTime;
+
   /// The wallet adjustment's own reference, on an adjustment row.
   final String? adjustmentId;
 
@@ -129,6 +145,11 @@ class WalletTransaction {
     this.giftId,
     this.orderId,
     this.productId,
+    this.purchaseId,
+    this.quantity,
+    this.currency,
+    this.totalNanos,
+    this.purchaseTime,
     this.purchaseStatus,
     this.refundable,
     this.adjustmentId,
@@ -144,6 +165,13 @@ class WalletTransaction {
         giftId: json['giftId'] as String?,
         orderId: json['orderId'] as String?,
         productId: json['productId'] as String?,
+        purchaseId: json['purchaseId'] as String?,
+        quantity: (json['quantity'] as num?)?.toInt(),
+        currency: json['currency'] as String?,
+        totalNanos: json['totalNanos'] as String?,
+        purchaseTime: json['purchaseTime'] == null
+            ? null
+            : DateTime.parse(json['purchaseTime'] as String).toLocal(),
         purchaseStatus: json['purchaseStatus'] as String?,
         refundable: json['refundable'] as bool?,
         adjustmentId: json['adjustmentId'] as String?,
