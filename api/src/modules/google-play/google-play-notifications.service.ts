@@ -9,6 +9,8 @@ import { Prisma } from '@prisma/client';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { GooglePlayRefundWorkerService } from './google-play-refund-worker.service';
+import { REFUND_EVENTS } from './google-play-reconciliation.service';
 import {
   encryptionKey,
   encryptPurchaseToken,
@@ -261,11 +263,16 @@ export function normalizeGooglePlayPush(body: unknown, settings: PushConfig) {
   };
 }
 
+export const REFUND_BATCH_KICKOFF_MS = 1_000;
+
 @Injectable()
 export class GooglePlayNotificationsService {
+  private kickoffTimer: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auth: GooglePlayNotificationAuth,
+    private readonly refundWorker?: GooglePlayRefundWorkerService,
   ) {}
 
   async ingest(authorization: string | undefined, body: unknown) {
@@ -277,6 +284,9 @@ export class GooglePlayNotificationsService {
         data: normalized,
         select: { id: true },
       });
+      if (REFUND_EVENTS.has(normalized.eventType)) {
+        this.scheduleRefundBatchKickoff();
+      }
       return { status: 'RECEIVED' as const, eventId: created.id };
     } catch (error) {
       if (
@@ -290,6 +300,9 @@ export class GooglePlayNotificationsService {
         if (existing) {
           const payload = record(existing.payload);
           if (payload.payloadHash === normalized.payload.payloadHash) {
+            if (REFUND_EVENTS.has(normalized.eventType)) {
+              this.scheduleRefundBatchKickoff();
+            }
             return { status: 'DUPLICATE' as const, eventId: existing.id };
           }
           throw new ConflictException(
@@ -299,5 +312,21 @@ export class GooglePlayNotificationsService {
       }
       throw error;
     }
+  }
+
+  /// The scheduled worker fires only a few times a day on this repo, so a
+  /// landed refund receipt starts the batch itself; the schedule remains the
+  /// backstop for deliveries missed while the service was down.
+  private scheduleRefundBatchKickoff() {
+    const worker = this.refundWorker;
+    if (!worker || this.kickoffTimer) return;
+    this.kickoffTimer = setTimeout(() => {
+      this.kickoffTimer = null;
+      void worker.runBatch().catch(() => {
+        // Best effort: the receipt stays unprocessed and a later
+        // delivery or the scheduled worker retries it.
+      });
+    }, REFUND_BATCH_KICKOFF_MS);
+    this.kickoffTimer.unref();
   }
 }
