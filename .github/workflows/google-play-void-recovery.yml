@@ -1,5 +1,10 @@
 name: Google Play void recovery
 
+# The endpoint this pokes follows the first set variable: KYRON_API_URL wins
+# (the production override, set only when production must be pointed
+# explicitly), then KYRON_PLAY_TEST_API_URL -- the testing programme's
+# temporary variable, which must be deleted before the production financial
+# launch so the cron falls back to production.
 on:
   schedule:
     - cron: '11,41 * * * *'
@@ -21,7 +26,7 @@ jobs:
       - name: Recover bounded pages into the durable inbox
         env:
           RECOVERY_KEY: ${{ secrets.GOOGLE_PLAY_RECOVERY_CRON_KEY }}
-          API_URL: ${{ vars.KYRON_API_URL || 'https://kyron-47r6.onrender.com' }}
+          API_URL: ${{ vars.KYRON_API_URL || vars.KYRON_PLAY_TEST_API_URL || 'https://kyron-47r6.onrender.com' }}
         run: |
           set -euo pipefail
           if [ -z "$RECOVERY_KEY" ]; then
@@ -70,7 +75,7 @@ jobs:
       - name: Verify bounded batches of due refund receipts
         env:
           RECOVERY_KEY: ${{ secrets.GOOGLE_PLAY_RECOVERY_CRON_KEY }}
-          API_URL: ${{ vars.KYRON_API_URL || 'https://kyron-47r6.onrender.com' }}
+          API_URL: ${{ vars.KYRON_API_URL || vars.KYRON_PLAY_TEST_API_URL || 'https://kyron-47r6.onrender.com' }}
         run: |
           set -euo pipefail
           if [ -z "$RECOVERY_KEY" ]; then
