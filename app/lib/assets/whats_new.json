@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.57",
+    "items": [
+      {
+        "title": "Tapping a purchase or refund notification now opens that transaction's detail screen directly, instead of the Wallet.",
+        "detail": ""
+      },
+      {
+        "title": "The transaction detail screen shows the quantity and the total charged including tax for a Play order, with Google's own purchase time.",
+        "detail": ""
+      },
+      {
+        "title": "The Wallet, the Transactions list and the transaction detail screen all refresh with a pull; the Wallet's refresh button is gone.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.56",
     "items": [
       {
@@ -40,23 +57,6 @@
       {
         "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
         "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.52",
-    "items": [
-      {
-        "title": "The wallet shows what is actually available to withdraw.",
-        "detail": "Under qualifying gift earnings, a new balance counts only what remains once payout holds and reservations are taken into account."
-      },
-      {
-        "title": "New coin gifting is paused.",
-        "detail": "The gift sheet says gifting is paused instead of offering coins, and new Google Play purchase offers can be switched off separately while paid orders are still honoured."
-      },
-      {
-        "title": "Legacy complimentary and test coins are retired from the wallet.",
-        "detail": "Balances and transaction history now show only purchased coins and approved rewards; the Wallet row in Settings and the long-press gift shortcut on hearts are gone."
       }
     ]
   }
