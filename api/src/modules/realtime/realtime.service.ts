@@ -60,7 +60,8 @@ export type RealtimeEvent =
   | {
       type: 'notification.new';
       kind: string;
-      actorId: string;
+      /** Who did it. Null for wallet rows, which name nobody. */
+      actorId?: string;
       /** The post it is about, when it is about one. */
       postId?: string;
     }

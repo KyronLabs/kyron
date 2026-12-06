@@ -85,6 +85,8 @@ void main() {
     'ui_wallet_notice_reference',
     'ui_wallet_reward_coins',
     'ui_wallet_legacy_complimentary_coins',
+    'ui_notif_coins_added',
+    'ui_notif_coins_removed',
     'ui_reminders_detail_away',
   };
 

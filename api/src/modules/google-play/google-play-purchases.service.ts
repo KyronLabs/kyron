@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { LedgerService } from '../financial-ledger/ledger.service';
+import { DeliveryService } from '../push/delivery.service';
 import {
   GooglePlayDeveloperApiProvider,
   type GooglePlayOrder,
@@ -200,6 +201,7 @@ export class GooglePlayPurchasesService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
     private readonly googlePlay: GooglePlayDeveloperApiProvider,
+    private readonly delivery: DeliveryService,
   ) {}
 
   catalogue(userId: string): GooglePlayCatalogue {
@@ -454,8 +456,11 @@ export class GooglePlayPurchasesService implements OnModuleInit {
     developerRevenueNanos: bigint | null;
     encryptionKey: Buffer;
   }) {
+    // Only a fresh grant says something: a replay of the same token tells
+    // the wallet nothing it does not already know.
+    let granted = false;
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const purchase = await this.prisma.$transaction(async (tx) => {
         // Serialize purchased credits with gift spending on this wallet.
         const lockedUsers = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id
@@ -611,8 +616,16 @@ export class GooglePlayPurchasesService implements OnModuleInit {
             },
           },
         });
+        granted = true;
         return purchase;
       });
+      if (granted) {
+        this.delivery.tell(input.userId, {
+          type: 'notification.new',
+          kind: 'purchase',
+        });
+      }
+      return purchase;
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

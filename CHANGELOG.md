@@ -20,6 +20,8 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+### Added
+- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
 
 ## [0.1.52] - 2026-11-28
 ### Changed
