@@ -16,7 +16,10 @@ run('Google Play refund worker against Postgres', () => {
   let packageName: string;
   const env = { ...process.env };
   const provider = { isConfigured: jest.fn().mockReturnValue(true) };
-  const reconciliation = { reconcile: jest.fn() };
+  const reconciliation = {
+    reconcile: jest.fn(),
+    recoverVerifiedRefund: jest.fn(),
+  };
 
   beforeAll(() => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
@@ -36,6 +39,8 @@ run('Google Play refund worker against Postgres', () => {
       'base64',
     );
     reconciliation.reconcile.mockReset();
+    reconciliation.recoverVerifiedRefund.mockReset();
+    delete process.env.GOOGLE_PLAY_REFUND_RECOVERY_ENABLED;
   });
 
   afterAll(async () => {
@@ -168,5 +173,80 @@ run('Google Play refund worker against Postgres', () => {
       ServiceUnavailableException,
     );
     expect((await get(event.id)).reconciliationAttemptCount).toBe(0);
+  });
+
+  it('sweeps a verified refund into an automatic system recovery', async () => {
+    const purchaseId = randomUUID();
+    await prisma.financialSourceRecord.create({
+      data: {
+        sourceType: 'GOOGLE_PLAY_REFUND_OBSERVATION',
+        sourceId: randomUUID(),
+        eventType: 'GOOGLE_PLAY_REFUND_OBSERVATION',
+        beneficiaryId: randomUUID(),
+        relatedIds: { purchaseId },
+        payload: {},
+        occurredAt: new Date(),
+      },
+    });
+    process.env.GOOGLE_PLAY_REFUND_RECOVERY_ENABLED = 'true';
+    reconciliation.recoverVerifiedRefund.mockResolvedValue({
+      recoveryId: randomUUID(),
+      recoveredCoins: 1000,
+      shortfallCoins: 0,
+    });
+
+    expect(await worker.runBatch()).toEqual({
+      status: 'DRAINED',
+      recovered: 1,
+      recoveryFailed: 0,
+    });
+    expect(reconciliation.recoverVerifiedRefund).toHaveBeenCalledWith(
+      purchaseId,
+      null,
+      expect.any(String),
+    );
+
+    // A purchase whose recovery already posted stays out of the sweep.
+    reconciliation.recoverVerifiedRefund.mockReset();
+    await prisma.financialSourceRecord.create({
+      data: {
+        sourceType: 'GOOGLE_PLAY_PURCHASE_RECOVERY',
+        sourceId: randomUUID(),
+        eventType: 'GOOGLE_PLAY_PURCHASE_RECOVERY',
+        beneficiaryId: randomUUID(),
+        relatedIds: { purchaseId },
+        amount: 1000,
+        unitCode: 'COIN',
+        payload: {},
+        occurredAt: new Date(),
+      },
+    });
+    expect(await worker.runBatch()).toEqual({ status: 'DRAINED' });
+    expect(reconciliation.recoverVerifiedRefund).not.toHaveBeenCalled();
+  });
+
+  it('a failed sweep attempt stays retryable without failing the batch', async () => {
+    const purchaseId = randomUUID();
+    await prisma.financialSourceRecord.create({
+      data: {
+        sourceType: 'GOOGLE_PLAY_REFUND_OBSERVATION',
+        sourceId: randomUUID(),
+        eventType: 'GOOGLE_PLAY_REFUND_OBSERVATION',
+        beneficiaryId: randomUUID(),
+        relatedIds: { purchaseId },
+        payload: {},
+        occurredAt: new Date(),
+      },
+    });
+    process.env.GOOGLE_PLAY_REFUND_RECOVERY_ENABLED = 'true';
+    reconciliation.recoverVerifiedRefund.mockRejectedValue(
+      new Error('wallet locked'),
+    );
+
+    expect(await worker.runBatch()).toEqual({
+      status: 'DRAINED',
+      recovered: 0,
+      recoveryFailed: 1,
+    });
   });
 });
