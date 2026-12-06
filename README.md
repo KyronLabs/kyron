@@ -253,15 +253,18 @@ versioned releases create an AAB. It is checked before publication
 (`scripts/check-aab.sh`): signed with the upload key and carrying the version
 code derived from the release's build number.
 
-Once it is set up (below), every **versioned release** sends its bundle to
-**Closed testing - Alpha**, where Kyron's testers are, with its changelog
-section as the notes in the listing's default language. Google reviews a
-closed testing release before testers get it -- Play Console → **Publishing
-overview** shows where it is. To send to another track, set the repository
-variable `PLAY_TRACK` (Settings → Secrets and variables → Actions →
-Variables) to Play's name for it: `internal` for internal testing, `beta` for
-open testing. Never production; the script refuses it, and that stays a
-decision made in Play Console. Development builds are not sent and no longer receive the upload key.
+Once it is set up (below), which Play track a **versioned release** goes to
+follows from the line of the repository it was cut from, decided by what the
+app's built-in defaults point at. A release cut from `kyron-play-test` -- whose
+app pins the default API host to the isolated test server -- is sent to
+**internal testing** automatically, so its testers never touch production
+data. A release cut from `main` carries the production default and stops at
+the GitHub release: promoting it to a testing track, or to production, is a
+decision made in Play Console (**Publishing overview** shows where a release
+is). The upload script refuses the `production` track outright, keeping that
+decision out of CI. Closed and open testing releases are reviewed by Google
+before testers get them; internal testing is not. Development builds are not
+sent and no longer receive the upload key.
 Use a versioned release for Play testing, or use the verified development
 APKs for sideload testing. With Play App Signing (the default), Google re-signs
 the AAB with the app signing key. Verify the release upload certificate against
