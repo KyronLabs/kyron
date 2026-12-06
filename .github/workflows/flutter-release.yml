@@ -24,7 +24,7 @@ concurrency:
 
 # The build number is worked out once, in the checks job, and every job after
 # it reads that one answer -- so all Android outputs from one tag carry the
-# same number. It is the tag's commit count, not this
+# same number. It comes from the tag's commit, not this
 # workflow's run number: the development builds count the same way, so a
 # release's bundle and theirs are one rising sequence in Play. Why that matters
 # is in scripts/build-number.sh.
