@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.55] - 2026-12-06
+### Added
+- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
+
 ## [0.1.54] - 2026-12-06
 ### Added
 - Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
@@ -2496,7 +2500,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.54...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.55...HEAD
+[0.1.55]: https://github.com/KyronLabs/kyron/compare/v0.1.54...v0.1.55
 [0.1.54]: https://github.com/KyronLabs/kyron/compare/v0.1.53...v0.1.54
 [0.1.53]: https://github.com/KyronLabs/kyron/compare/v0.1.52...v0.1.53
 [0.1.52]: https://github.com/KyronLabs/kyron/compare/v0.1.51...v0.1.52
