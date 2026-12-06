@@ -31,17 +31,13 @@ class GiftsRepository {
     return GiftWallet.fromJson(wallet);
   }
 
-  Future<List<({String kind, int amount, DateTime time})>>
-      transactions() async {
+  Future<List<WalletTransaction>> transactions() async {
     final result = await _api.dio.get<List<dynamic>>('/wallet/transactions');
     final rows = result.data;
     if (rows == null) throw const FormatException('Missing transactions');
     return rows
-        .map((row) => (
-              kind: row['kind'] as String,
-              amount: row['amount'] as int,
-              time: DateTime.parse(row['createdAt'] as String).toLocal(),
-            ))
+        .map((row) =>
+            WalletTransaction.fromJson(row as Map<String, dynamic>))
         .toList();
   }
 

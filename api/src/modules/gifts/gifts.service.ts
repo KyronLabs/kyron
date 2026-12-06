@@ -116,12 +116,111 @@ export class GiftsService {
     private readonly delivery: DeliveryService,
   ) {}
 
-  transactions(userId: string) {
-    return this.prisma.coinEntry.findMany({
-      where: { userId, kind: { in: activeCoinKinds } },
-      select: { id: true, kind: true, amount: true, createdAt: true },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 50,
+  /**
+   * The reader's transaction history: coin entries with their Play order
+   * where one exists, and the wallet's refund adjustments folded in as rows
+   * of their own (the ledger deliberately appends no negative coin entry for
+   * a recovery, so without these the history would never show one).
+   *
+   * A purchase row carries `refundable` -- the reader-facing refund policy:
+   * coins go to one account, so any use of the account's coins after the
+   * purchase ends its refund eligibility, as does a refund already taken or
+   * a verified recovery. Spends elsewhere in the wallet never restore it.
+   */
+  async transactions(userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const entries = await tx.coinEntry.findMany({
+        where: { userId, kind: { in: activeCoinKinds } },
+        select: {
+          id: true,
+          kind: true,
+          amount: true,
+          createdAt: true,
+          key: true,
+          giftId: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 50,
+      });
+      const purchaseKeys = entries
+        .filter((e) => e.kind === CoinKind.PURCHASE_GRANT && e.key)
+        .map((e) => e.key);
+      const purchases = purchaseKeys.length
+        ? await tx.googlePlayPurchase.findMany({
+            where: { userId, coinEntryKey: { in: purchaseKeys } },
+            select: {
+              id: true,
+              coinEntryKey: true,
+              orderId: true,
+              productId: true,
+              status: true,
+            },
+          })
+        : [];
+      const byEntryKey = new Map(
+        purchases.map((p) => [p.coinEntryKey, p]),
+      );
+      const notices = await listPurchasedCoinNotices(tx, userId);
+      const recoveredPurchaseIds = new Set(
+        notices.map((n) => n.purchaseId).filter((id): id is string => !!id),
+      );
+      const lastSpend = await tx.coinEntry.aggregate({
+        where: {
+          userId,
+          kind: {
+            in: [CoinKind.REWARD_SPEND, CoinKind.PURCHASE_SPEND, CoinKind.SPEND],
+          },
+        },
+        _max: { createdAt: true },
+      });
+      const rows = [
+        ...entries.map((entry) => {
+          const purchase =
+            entry.kind === CoinKind.PURCHASE_GRANT
+              ? (entry.key ? byEntryKey.get(entry.key) : undefined)
+              : undefined;
+          const refunded =
+            purchase?.status === 'REFUNDED' || purchase?.status === 'VOIDED';
+          const spentSince =
+            lastSpend?._max?.createdAt != null &&
+            lastSpend._max.createdAt > entry.createdAt;
+          return {
+            id: entry.id,
+            kind: entry.kind,
+            amount: entry.amount,
+            createdAt: entry.createdAt,
+            giftId: entry.giftId,
+            orderId: purchase?.orderId ?? null,
+            productId: purchase?.productId ?? null,
+            purchaseStatus: purchase?.status ?? null,
+            refundable:
+              entry.kind === CoinKind.PURCHASE_GRANT
+                ? purchase != null &&
+                  !refunded &&
+                  !recoveredPurchaseIds.has(purchase.id) &&
+                  !spentSince
+                : null,
+          };
+        }),
+        ...notices.map((notice) => ({
+          id: notice.id,
+          kind: notice.kind,
+          amount: notice.kind === 'CORRECTION' ? notice.coins : -notice.coins,
+          createdAt: notice.occurredAt,
+          giftId: null,
+          orderId: notice.orderReference,
+          productId: null,
+          purchaseStatus: null,
+          refundable: null,
+          verifiedRefundCoins: notice.verifiedRefundCoins,
+        })),
+      ];
+      rows.sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() ||
+          (a.id < b.id ? 1 : -1),
+      );
+      return rows.slice(0, 50);
     });
   }
 

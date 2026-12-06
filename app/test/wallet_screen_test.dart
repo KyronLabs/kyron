@@ -215,15 +215,12 @@ void main() {
       expect(find.text('0 coins'), findsNWidgets(3));
       expect(find.text('Purchased coins'), findsNothing);
       expect(gifts.reads, hasLength(3));
-      await tester.scrollUntilVisible(
-        find.text('Adjustment reference: test-adjustment'),
-        140,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('25 coins'), findsOneWidget);
-      expect(find.text('Verified refund: 40 coins'), findsOneWidget);
-      expect(find.text('Google Play order: test-order'), findsOneWidget);
-      expect(find.text('Contact support'), findsOneWidget);
+      // Adjustments no longer live on the wallet screen: they are rows of
+      // the transactions history, with their own detail screen.
+      expect(find.text('Recent adjustments'), findsNothing);
+      expect(find.text('Adjustment reference: test-adjustment'),
+          findsNothing);
+      expect(find.text('Verified refund: 40 coins'), findsNothing);
     });
   }
 

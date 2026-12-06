@@ -563,6 +563,92 @@ run('gifts, against a real database', () => {
     expect(senders).toHaveLength(5);
   });
 
+  it('shows purchases with their Play order, folds refund adjustments into the history, and applies the refund policy', async () => {
+    const key = `test-history-grant:${stamp}`;
+    const purchase = await prisma.googlePlayPurchase.create({
+      data: {
+        userId: newcomer,
+        purchaseTokenHash: randomUUID().replaceAll('-', '').repeat(2),
+        encryptedToken: 'test-token',
+        productId: 'coins_1000',
+        orderId: `GPA.HISTORY-${stamp}`,
+        quantity: 1,
+        coinAmount: 1000,
+        purchaseTime: WEDNESDAY,
+        acknowledgementState: 1,
+        coinEntryKey: key,
+      },
+    });
+    await prisma.coinEntry.create({
+      data: {
+        userId: newcomer,
+        kind: 'PURCHASE_GRANT',
+        amount: 1000,
+        key,
+        createdAt: WEDNESDAY,
+      },
+    });
+
+    // Untouched: the order is refundable under the reader-facing policy.
+    let history = await gifts.transactions(newcomer);
+    let purchaseRow = history.find((row) => row.kind === 'PURCHASE_GRANT');
+    expect(purchaseRow).toMatchObject({
+      orderId: `GPA.HISTORY-${stamp}`,
+      productId: 'coins_1000',
+      purchaseStatus: 'CONSUMED',
+      refundable: true,
+    });
+
+    // Coins from the account were used after the purchase: no refund, even
+    // though this order's own coins were not the ones spent.
+    await prisma.coinEntry.create({
+      data: {
+        userId: newcomer,
+        kind: 'REWARD_SPEND',
+        amount: -5,
+        key: `test-history-spend:${stamp}`,
+        createdAt: new Date(WEDNESDAY.getTime() + 1),
+      },
+    });
+    history = await gifts.transactions(newcomer);
+    purchaseRow = history.find((row) => row.kind === 'PURCHASE_GRANT');
+    expect(purchaseRow).toMatchObject({ refundable: false });
+
+    // A verified recovery folds in as a row of its own, with the order and
+    // the adjustment reference, and the purchase reads as refunded.
+    const recovery = await prisma.financialSourceRecord.create({
+      data: {
+        sourceType: 'GOOGLE_PLAY_PURCHASE_RECOVERY',
+        sourceId: `${purchase.id}:history-test`,
+        eventType: 'GOOGLE_PLAY_PURCHASE_RECOVERY',
+        beneficiaryId: newcomer,
+        relatedIds: { purchaseId: purchase.id },
+        amount: 1000,
+        unitCode: 'COIN',
+        payload: { verifiedRefundCoins: 1000, recoveredCoins: 1000 },
+        occurredAt: NEXT_TUESDAY,
+      },
+    });
+    await prisma.googlePlayPurchase.update({
+      where: { id: purchase.id },
+      data: { status: 'REFUNDED' },
+    });
+
+    history = await gifts.transactions(newcomer);
+    expect(history[0]).toMatchObject({
+      id: recovery.id,
+      kind: 'RECOVERY',
+      amount: -1000,
+      orderId: `GPA.HISTORY-${stamp}`,
+      verifiedRefundCoins: 1000,
+    });
+    purchaseRow = history.find((row) => row.kind === 'PURCHASE_GRANT');
+    expect(purchaseRow).toMatchObject({
+      purchaseStatus: 'REFUNDED',
+      refundable: false,
+    });
+  });
+
   describe('to a comment', () => {
     const feed = () =>
       new FeedService(
