@@ -516,7 +516,7 @@ export class GooglePlayReconciliationService {
 
   async recoverVerifiedRefund(
     purchaseId: string,
-    actorId: string,
+    actorId: string | null,
     requestId: string,
   ) {
     this.requireRecoveryEnabled();
@@ -656,7 +656,7 @@ export class GooglePlayReconciliationService {
   correctRefundRecovery(
     purchaseId: string,
     recoveryId: string,
-    actorId: string,
+    actorId: string | null,
   ) {
     this.requireRecoveryEnabled();
     return this.prisma.$transaction(async (tx) => {
@@ -759,7 +759,7 @@ export class GooglePlayReconciliationService {
       sourceId: string;
       purchaseId: string;
       userId: string;
-      actorId: string;
+      actorId: string | null;
       coins: number;
       originalPostingId: string;
     },
@@ -805,7 +805,7 @@ export class GooglePlayReconciliationService {
       sourceId: string;
       purchaseId: string;
       userId: string;
-      actorId: string;
+      actorId: string | null;
       coins: number;
       payload: Prisma.InputJsonObject;
     },

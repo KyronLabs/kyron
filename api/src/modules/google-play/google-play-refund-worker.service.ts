@@ -125,7 +125,12 @@ export class GooglePlayRefundWorkerService {
         WHERE notice.id = due.id
         RETURNING notice.id, notice."reconciliationAttemptCount"
       `;
-      if (!receipts.length) return { status: 'DRAINED' as const };
+      if (!receipts.length) {
+        return {
+          status: 'DRAINED' as const,
+          ...this.sweepSummary(await this.recoverOutstanding()),
+        };
+      }
 
       const outcomes = await Promise.allSettled(
         receipts.map((receipt) => this.verify(receipt, leaseId)),
@@ -146,13 +151,69 @@ export class GooglePlayRefundWorkerService {
           summary[outcome.value]++;
         }
       }
-      return summary;
+      return {
+        ...summary,
+        ...this.sweepSummary(await this.recoverOutstanding()),
+      };
     } catch {
       // Provider bodies and database arguments may contain sensitive data.
       throw new ServiceUnavailableException(
         'Google Play refund verification failed.',
       );
     }
+  }
+
+  /// Verified refunds move the wallet as a system action, without waiting
+  /// for an operator: the evidence is Google's own answer about the order,
+  /// the reversal only claws back provably unspent coins, and what cannot
+  /// be covered is recorded as a shortfall rather than guessed. A purchase
+  /// whose recovery needs review (a correction, a chargeback referral)
+  /// stays out of the sweep and keeps its operator path.
+  private async recoverOutstanding() {
+    if (process.env.GOOGLE_PLAY_REFUND_RECOVERY_ENABLED !== 'true') {
+      return { recovered: 0, recoveryFailed: 0 };
+    }
+    const rows = await this.prisma.$queryRaw<{ purchaseId: string }[]>`
+      SELECT DISTINCT evidence."relatedIds"->>'purchaseId' AS "purchaseId"
+      FROM "FinancialSourceRecord" evidence
+      WHERE evidence."sourceType" = 'GOOGLE_PLAY_REFUND_OBSERVATION'
+        AND evidence."relatedIds"->>'purchaseId' IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "FinancialSourceRecord" recovery
+          WHERE recovery."sourceType" = 'GOOGLE_PLAY_PURCHASE_RECOVERY'
+            AND recovery."relatedIds"->>'purchaseId' =
+                evidence."relatedIds"->>'purchaseId'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "FinancialSourceRecord" correction
+          WHERE correction."sourceType" =
+                'GOOGLE_PLAY_PURCHASE_RECOVERY_CORRECTION'
+            AND correction."relatedIds"->>'purchaseId' =
+                evidence."relatedIds"->>'purchaseId'
+        )
+      LIMIT ${BATCH}
+    `;
+    let recovered = 0;
+    let recoveryFailed = 0;
+    for (const { purchaseId } of rows) {
+      try {
+        await this.reconciliation.recoverVerifiedRefund(
+          purchaseId,
+          null,
+          randomUUID(),
+        );
+        recovered++;
+      } catch {
+        // A failure stays retryable: the evidence remains unrecovered, so
+        // the next run's sweep picks the purchase up again.
+        recoveryFailed++;
+      }
+    }
+    return { recovered, recoveryFailed };
+  }
+
+  private sweepSummary(sweep: { recovered: number; recoveryFailed: number }) {
+    return sweep.recovered || sweep.recoveryFailed ? sweep : {};
   }
 
   private async verify(receipt: ClaimedReceipt, leaseId: string) {
