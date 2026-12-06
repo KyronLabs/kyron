@@ -1,0 +1,165 @@
+// lib/models/payout.dart
+
+/// A payout destination staff recorded with the provider. Creators cannot
+/// create these themselves; they only appear here as verified facts.
+class PayoutDestination {
+  final String id;
+  final String providerCode;
+  final String countryCode;
+  final String currency;
+  final String? bankCode;
+  final String? accountLast4;
+  final String status;
+  final DateTime createdAt;
+
+  const PayoutDestination({
+    required this.id,
+    required this.providerCode,
+    required this.countryCode,
+    required this.currency,
+    this.bankCode,
+    this.accountLast4,
+    required this.status,
+    required this.createdAt,
+  });
+
+  factory PayoutDestination.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final providerCode = json['providerCode'];
+    final countryCode = json['countryCode'];
+    final currency = json['currency'];
+    final status = json['status'];
+    final createdAt = json['createdAt'];
+    final bankCode = json['bankCode'];
+    final accountLast4 = json['accountLast4'];
+    if (id is! String ||
+        providerCode is! String ||
+        countryCode is! String ||
+        currency is! String ||
+        status is! String ||
+        createdAt is! String) {
+      throw const FormatException('Incomplete payout destination');
+    }
+    return PayoutDestination(
+      id: id,
+      providerCode: providerCode,
+      countryCode: countryCode,
+      currency: currency,
+      bankCode: bankCode is String ? bankCode : null,
+      accountLast4: accountLast4 is String ? accountLast4 : null,
+      status: status,
+      createdAt: DateTime.parse(createdAt),
+    );
+  }
+
+  /// What a creator recognises: the country and the last four digits the
+  /// provider recorded, never the raw recipient reference.
+  String get label {
+    final tail = accountLast4;
+    return tail == null ? countryCode : '$countryCode ••$tail';
+  }
+}
+
+/// One provider submission of a withdrawal.
+class PayoutAttempt {
+  final String id;
+  final String status;
+  final DateTime? submittedAt;
+  final DateTime? completedAt;
+  final String? providerErrorCode;
+
+  const PayoutAttempt({
+    required this.id,
+    required this.status,
+    this.submittedAt,
+    this.completedAt,
+    this.providerErrorCode,
+  });
+
+  factory PayoutAttempt.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final status = json['status'];
+    final errorCode = json['providerErrorCode'];
+    if (id is! String || status is! String) {
+      throw const FormatException('Incomplete payout attempt');
+    }
+    return PayoutAttempt(
+      id: id,
+      status: status,
+      submittedAt: _date(json['submittedAt']),
+      completedAt: _date(json['completedAt']),
+      providerErrorCode: errorCode is String ? errorCode : null,
+    );
+  }
+}
+
+/// A creator's withdrawal request and where it ended up. [fiatAmountMinor]
+/// arrives as a string because the server keeps it as an exact integer too
+/// large for a mobile double.
+class CreatorWithdrawal {
+  final String id;
+  final String status;
+  final int coinAmount;
+  final String currency;
+  final String fiatAmountMinor;
+  final DateTime requestedAt;
+  final DateTime? completedAt;
+  final String? failureCode;
+  final PayoutDestination? destination;
+  final List<PayoutAttempt> attempts;
+
+  const CreatorWithdrawal({
+    required this.id,
+    required this.status,
+    required this.coinAmount,
+    required this.currency,
+    required this.fiatAmountMinor,
+    required this.requestedAt,
+    this.completedAt,
+    this.failureCode,
+    this.destination,
+    this.attempts = const [],
+  });
+
+  factory CreatorWithdrawal.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final status = json['status'];
+    final coinAmount = json['coinAmount'];
+    final currency = json['currency'];
+    final fiatAmountMinor = json['fiatAmountMinor'];
+    final requestedAt = json['requestedAt'];
+    final failureCode = json['failureCode'];
+    if (id is! String ||
+        status is! String ||
+        coinAmount is! int ||
+        currency is! String ||
+        fiatAmountMinor is! String ||
+        requestedAt is! String) {
+      throw const FormatException('Incomplete withdrawal');
+    }
+    final destination = json['destination'];
+    final attempts = json['attempts'];
+    return CreatorWithdrawal(
+      id: id,
+      status: status,
+      coinAmount: coinAmount,
+      currency: currency,
+      fiatAmountMinor: fiatAmountMinor,
+      requestedAt: DateTime.parse(requestedAt),
+      completedAt: _date(json['completedAt']),
+      failureCode: failureCode is String ? failureCode : null,
+      destination: destination is Map<String, dynamic>
+          ? PayoutDestination.fromJson(destination)
+          : null,
+      attempts: attempts is List
+          ? attempts
+              .whereType<Map<String, dynamic>>()
+              .map(PayoutAttempt.fromJson)
+              .toList()
+          : const [],
+    );
+  }
+}
+
+DateTime? _date(Object? value) =>
+    value is String ? DateTime.parse(value) : null;

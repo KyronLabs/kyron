@@ -11,7 +11,7 @@ import '../providers/gifts_provider.dart';
 import '../routes.dart';
 import 'wallet_settings_screen.dart';
 import '../widgets/action_button.dart';
-import '../widgets/app_sheet.dart';
+import 'payouts_screen.dart';
 import 'wallet_transactions_screen.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
@@ -140,30 +140,9 @@ class _WalletBalancesState extends ConsumerState<_WalletBalances> {
                               strings.ui('ui_wallet_recharge', 'Recharge'),
                           withdraw:
                               strings.ui('ui_wallet_withdraw', 'Withdraw'),
-                          onWithdraw: () => showAppSheet<void>(
-                              context: context,
-                              builder: (context) => SafeArea(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(
-                                          SpacingTokens.space20),
-                                      child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                                strings.ui(
-                                                    'ui_wallet_bank_withdrawals',
-                                                    'Bank withdrawals'),
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleLarge),
-                                            const SizedBox(
-                                                height: SpacingTokens.space12),
-                                            Text(strings.ui(
-                                                'ui_wallet_withdrawal_availability',
-                                                'Bank withdrawals are not available in the app yet. Qualifying gift earnings are reviewed before payout.')),
-                                          ])))),
+                          onWithdraw: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const PayoutsScreen())),
                           onRecharge: () => openCoinPurchaseSheet(
                             context,
                             userId: widget.userId,
