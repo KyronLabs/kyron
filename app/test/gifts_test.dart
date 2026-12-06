@@ -636,7 +636,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('does not open gifts on a sustained press', (
+    testWidgets('opens the gifts sooner than the platform long press', (
       tester,
     ) async {
       var opened = 0;
@@ -644,7 +644,7 @@ void main() {
 
       // Under the platform's 500ms, past this one's 350.
       await hold(tester, const Duration(milliseconds: 400));
-      expect(opened, 0);
+      expect(opened, 1);
     });
 
     testWidgets('does not open on a slow tap', (tester) async {
