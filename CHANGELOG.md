@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.56] - 2026-12-06
+- The wallet's Transactions list shows Play orders with their status and refund adjustments as rows of their own. Each transaction opens a detail screen with the date, the Play order, the adjustment reference, and the refund standing.
+- A purchase that hasn't been touched can request a refund on Google Play straight from its detail screen; any coin use from the account after the purchase ends its refund eligibility.
+- Wallet notification rows are green for a purchase and red for a refund.
+
 ## [0.1.55] - 2026-12-06
 ### Added
 - Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
@@ -2500,7 +2505,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.55...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.56...HEAD
+[0.1.56]: https://github.com/KyronLabs/kyron/compare/v0.1.55...v0.1.56
 [0.1.55]: https://github.com/KyronLabs/kyron/compare/v0.1.54...v0.1.55
 [0.1.54]: https://github.com/KyronLabs/kyron/compare/v0.1.53...v0.1.54
 [0.1.53]: https://github.com/KyronLabs/kyron/compare/v0.1.52...v0.1.53
