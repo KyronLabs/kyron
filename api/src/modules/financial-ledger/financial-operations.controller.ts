@@ -19,6 +19,7 @@ import {
   RequestPayoutManualReviewDto,
   ResolvePayoutManualReviewDto,
 } from './financial-operations.dto';
+import { RecordPayoutDestinationDto } from './payouts.dto';
 import { CreatorWithdrawalsService } from './creator-withdrawals.service';
 import { PayoutOperationsService } from './payout-operations.service';
 
@@ -123,6 +124,26 @@ export class FinancialOperationsController {
   }
 
   /** Read-only eligibility assessment; never prepares or submits a payout. */
+  /** Commits a payout destination verified off platform with the provider. */
+  @Post('creators/:creatorId/destinations')
+  recordDestination(
+    @Req() request: AuthRequest,
+    @Param('creatorId', ParseUUIDPipe) creatorId: string,
+    @Body() dto: RecordPayoutDestinationDto,
+  ) {
+    return this.withdrawals.recordDestination({
+      creatorId,
+      actorId: request.user.id,
+      requestId: dto.requestId,
+      providerCode: dto.providerCode,
+      providerRecipientRef: dto.providerRecipientRef,
+      countryCode: dto.countryCode,
+      currency: dto.currency,
+      bankCode: dto.bankCode,
+      accountLast4: dto.accountLast4,
+    });
+  }
+
   @Get('creator-withdrawals/:id/submission-readiness')
   submissionReadiness(
     @Req() request: AuthRequest,

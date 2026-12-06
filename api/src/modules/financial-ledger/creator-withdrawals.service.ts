@@ -843,4 +843,143 @@ export class CreatorWithdrawalsService {
 
     return { status: 'SUBMITTED' as const };
   }
+
+  /** Destinations this creator may withdraw to, newest first. */
+  async listDestinations(creatorId: string) {
+    return this.prisma.payoutDestination.findMany({
+      where: { creatorId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        providerCode: true,
+        countryCode: true,
+        currency: true,
+        bankCode: true,
+        accountLast4: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  /** The creator's own withdrawal history, latest requests first. */
+  async listForCreator(creatorId: string) {
+    const rows = await this.prisma.creatorWithdrawal.findMany({
+      where: { creatorId },
+      orderBy: { requestedAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        status: true,
+        coinAmount: true,
+        currency: true,
+        fiatAmountMinor: true,
+        requestedAt: true,
+        completedAt: true,
+        failureCode: true,
+        destination: {
+          select: {
+            id: true,
+            countryCode: true,
+            currency: true,
+            accountLast4: true,
+          },
+        },
+        attempts: {
+          orderBy: { createdAt: 'asc' as const },
+          select: {
+            id: true,
+            status: true,
+            submittedAt: true,
+            completedAt: true,
+            providerErrorCode: true,
+          },
+        },
+      },
+    });
+    return rows.map((row) => ({
+      ...row,
+      fiatAmountMinor: row.fiatAmountMinor.toString(),
+    }));
+  }
+
+  /**
+   * Records a payout destination that staff verified off platform. The
+   * provider recipient reference is created by the payout provider during
+   * that onboarding; this only commits the verified fact to the ledger.
+   */
+  async recordDestination(input: {
+    creatorId: string;
+    actorId: string;
+    requestId: string;
+    providerCode: string;
+    providerRecipientRef: string;
+    countryCode: string;
+    currency: string;
+    bankCode?: string;
+    accountLast4?: string;
+  }) {
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(input.providerCode) ||
+      !input.providerRecipientRef.trim() ||
+      input.providerRecipientRef.length > 255 ||
+      !/^[A-Z]{2}$/.test(input.countryCode) ||
+      !/^[A-Z]{3}$/.test(input.currency) ||
+      (input.bankCode !== undefined && input.bankCode.length > 40) ||
+      (input.accountLast4 !== undefined &&
+        !/^[0-9]{4}$/.test(input.accountLast4))
+    ) {
+      throw new BadRequestException(
+        'The payout destination details are invalid.',
+      );
+    }
+
+    const existing = await this.prisma.payoutDestination.findUnique({
+      where: {
+        providerCode_providerRecipientRef: {
+          providerCode: input.providerCode,
+          providerRecipientRef: input.providerRecipientRef,
+        },
+      },
+    });
+    if (existing) {
+      if (existing.creatorId !== input.creatorId) {
+        throw new ConflictException(
+          'The payout recipient reference belongs to another account.',
+        );
+      }
+      return existing;
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const destination = await tx.payoutDestination.create({
+        data: {
+          creatorId: input.creatorId,
+          providerCode: input.providerCode,
+          providerRecipientRef: input.providerRecipientRef,
+          countryCode: input.countryCode,
+          currency: input.currency,
+          bankCode: input.bankCode,
+          accountLast4: input.accountLast4,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_DESTINATION_RECORDED',
+          subjectType: 'PAYOUT_DESTINATION',
+          subjectId: destination.id,
+          requestId: input.requestId,
+          metadata: {
+            creatorId: input.creatorId,
+            providerCode: input.providerCode,
+            countryCode: input.countryCode,
+            currency: input.currency,
+            accountLast4: input.accountLast4 ?? null,
+          },
+        },
+      });
+      return destination;
+    });
+  }
 }
