@@ -48,17 +48,16 @@ fi
 
 count=$(git rev-list --count HEAD)
 
-# The retired manual test bundles put versionCode 1101509 on Play -- 100000
-# plus 1000000 plus a count of 1509 -- and it is still on testers' phones.
-# A build at or below it neither installs over nor uploads above what is
-# already there. Only a rewritten history counts this low.
-floor=1509
+# The highest number published before the counter switched: development
+# build 119. Only a rewritten history counts this low. The higher floor that
+# matters in Play -- no build below 1001509 may upload, because versionCode
+# 1101509 is already there -- is checked by the one job that uploads to
+# Play, in .github/workflows/flutter-release.yml.
+floor=119
 if [ "$count" -le "$floor" ]; then
-  echo "HEAD has $count commits, which is not above $floor -- the commit" >&2
-  echo "count behind versionCode 1101509, the highest one already on Play" >&2
-  echo "from the retired manual test bundles. Builds numbered this low would" >&2
-  echo "not install over, or upload above, what testers already have. Has" >&2
-  echo "history been rewritten?" >&2
+  echo "HEAD has $count commits, which is not above $floor -- the highest" >&2
+  echo "build number published before the counter switched. Has history been" >&2
+  echo "rewritten?" >&2
   exit 1
 fi
 
