@@ -17,10 +17,15 @@ interface Rows {
   reposts?: unknown[];
   follows?: unknown[];
   gifts?: unknown[];
+  purchases?: unknown[];
+  refunds?: unknown[];
   blocks?: { blockerId: string; blockedId: string }[];
   seenAt?: Date | null;
   counts?: Partial<
-    Record<'like' | 'comment' | 'repost' | 'follow' | 'gift', number>
+    Record<
+      'like' | 'comment' | 'repost' | 'follow' | 'gift' | 'purchase' | 'refund',
+      number
+    >
   >;
 }
 
@@ -63,6 +68,16 @@ function serviceWith(rows: Rows = {}) {
     gift: {
       findMany: jest.fn(capture('gift', rows.gifts ?? [])),
       count: jest.fn().mockResolvedValue(rows.counts?.gift ?? 0),
+    },
+    googlePlayPurchase: {
+      // Also the order lookup behind refund rows; a test with both set
+      // would see the orders overwrite the capture, and reads none.
+      findMany: jest.fn(capture('purchase', rows.purchases ?? [])),
+      count: jest.fn().mockResolvedValue(rows.counts?.purchase ?? 0),
+    },
+    financialSourceRecord: {
+      findMany: jest.fn(capture('refund', rows.refunds ?? [])),
+      count: jest.fn().mockResolvedValue(rows.counts?.refund ?? 0),
     },
   };
 
@@ -111,6 +126,49 @@ describe('NotificationsService', () => {
     expect(items[0].commentId).toBe('c1');
     // A follow is about the account, not about any one post.
     expect(items[2].postId).toBeNull();
+  });
+
+  it('puts a purchase and a refund on the list with what moved', async () => {
+    const { svc, prisma } = serviceWith({
+      purchases: [
+        {
+          id: 'p1',
+          createdAt: at(10),
+          productId: 'coins_500',
+          orderId: 'GPA.3333-2069-3850-37060',
+          coinAmount: 500,
+        },
+      ],
+      refunds: [
+        {
+          id: 'r1',
+          occurredAt: at(5),
+          amount: null,
+          relatedIds: { purchaseId: 'p1' },
+          payload: { verifiedRefundCoins: 500 },
+        },
+      ],
+    });
+    void prisma;
+
+    // The refund's order lookup reads the same purchase rows the purchase
+    // kind does, so the order's id and product name the refund row too.
+    const { items } = await svc.list(ME);
+
+    expect(items.map((row) => row.id)).toEqual(['refund:r1', 'purchase:p1']);
+    expect(items[0].kind).toBe('refund');
+    expect(items[0].wallet).toEqual({
+      coins: 500,
+      productId: 'coins_500',
+      orderId: 'GPA.3333-2069-3850-37060',
+    });
+    expect(items[0].actor).toBeNull();
+    expect(items[1].kind).toBe('purchase');
+    expect(items[1].wallet).toEqual({
+      coins: 500,
+      productId: 'coins_500',
+      orderId: 'GPA.3333-2069-3850-37060',
+    });
   });
 
   it('keeps ids apart when two tables share a row id', async () => {

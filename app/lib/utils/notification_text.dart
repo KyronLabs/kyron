@@ -35,7 +35,11 @@ String notificationAction(
               .replaceAll(r'$gift', gift.name),
         },
       // Never shown after a name: these rows have none.
-      NotificationType.account || NotificationType.report => '',
+      NotificationType.account ||
+      NotificationType.report ||
+      NotificationType.purchase ||
+      NotificationType.refund =>
+        '',
     };
 
 /// A rule, in the reader's language. [ReportReason]'s own labels are
@@ -113,6 +117,25 @@ String reportedThing(AppLocalizations l10n, ReportTarget? target) =>
   NotificationModel row, {
   String? locale,
 }) {
+  final wallet = row.wallet;
+  if (row.type == NotificationType.purchase) {
+    final coins = wallet?.coins ?? 0;
+    const message = r'$coins Kyron Coins were added to your wallet';
+    final added = l10n.ui('ui_notif_coins_added', message);
+    return (
+      headline: added.replaceAll(r'$coins', '$coins'),
+      detail: wallet?.orderId,
+    );
+  }
+  if (row.type == NotificationType.refund) {
+    final coins = wallet?.coins ?? 0;
+    const message = r'$coins coins were removed — Google Play refund';
+    final removed = l10n.ui('ui_notif_coins_removed', message);
+    return (
+      headline: removed.replaceAll(r'$coins', '$coins'),
+      detail: wallet?.orderId,
+    );
+  }
   final account = row.account;
   if (row.type == NotificationType.report) {
     final report = row.report;
