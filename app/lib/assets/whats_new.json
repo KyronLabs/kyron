@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.56",
+    "items": [
+      {
+        "title": "The wallet's Transactions list shows Play orders with their status and refund adjustments as rows of their own.",
+        "detail": "Each transaction opens a detail screen with the date, the Play order, the adjustment reference, and the refund standing."
+      },
+      {
+        "title": "A purchase that hasn't been touched can request a refund on Google Play straight from its detail screen; any coin use from the account after the purchase ends its refund eligibility.",
+        "detail": ""
+      },
+      {
+        "title": "Wallet notification rows are green for a purchase and red for a refund.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.55",
     "items": [
       {
@@ -40,19 +57,6 @@
       {
         "title": "Legacy complimentary and test coins are retired from the wallet.",
         "detail": "Balances and transaction history now show only purchased coins and approved rewards; the Wallet row in Settings and the long-press gift shortcut on hearts are gone."
-      }
-    ]
-  },
-  {
-    "version": "0.1.51",
-    "items": [
-      {
-        "title": "See your balance and recent transactions in the redesigned Wallet.",
-        "detail": "Open Wallet settings to find the Coins FAQ and choose a display currency by country."
-      },
-      {
-        "title": "Browse illustrated coin packs from the gift sheet.",
-        "detail": "Tap the red plus beside your balance to see Google Play prices."
       }
     ]
   }
