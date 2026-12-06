@@ -21,6 +21,9 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.59] - 2026-12-06
+- The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.
+
 ## [0.1.58] - 2026-12-06
 - Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.
 
@@ -2513,7 +2516,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.58...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.59...HEAD
+[0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
 [0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58
 [0.1.57]: https://github.com/KyronLabs/kyron/compare/v0.1.56...v0.1.57
 [0.1.56]: https://github.com/KyronLabs/kyron/compare/v0.1.55...v0.1.56
