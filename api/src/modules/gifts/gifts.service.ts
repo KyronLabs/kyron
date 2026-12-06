@@ -157,9 +157,7 @@ export class GiftsService {
             },
           })
         : [];
-      const byEntryKey = new Map(
-        purchases.map((p) => [p.coinEntryKey, p]),
-      );
+      const byEntryKey = new Map(purchases.map((p) => [p.coinEntryKey, p]));
       const notices = await listPurchasedCoinNotices(tx, userId);
       const recoveredPurchaseIds = new Set(
         notices.map((n) => n.purchaseId).filter((id): id is string => !!id),
@@ -168,7 +166,11 @@ export class GiftsService {
         where: {
           userId,
           kind: {
-            in: [CoinKind.REWARD_SPEND, CoinKind.PURCHASE_SPEND, CoinKind.SPEND],
+            in: [
+              CoinKind.REWARD_SPEND,
+              CoinKind.PURCHASE_SPEND,
+              CoinKind.SPEND,
+            ],
           },
         },
         _max: { createdAt: true },
@@ -177,7 +179,9 @@ export class GiftsService {
         ...entries.map((entry) => {
           const purchase =
             entry.kind === CoinKind.PURCHASE_GRANT
-              ? (entry.key ? byEntryKey.get(entry.key) : undefined)
+              ? entry.key
+                ? byEntryKey.get(entry.key)
+                : undefined
               : undefined;
           const refunded =
             purchase?.status === 'REFUNDED' || purchase?.status === 'VOIDED';

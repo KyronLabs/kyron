@@ -6,7 +6,6 @@ import 'package:kyron_app/models/user.dart';
 import 'package:kyron_app/providers/auth_provider.dart';
 import 'package:kyron_app/providers/gifts_provider.dart';
 import 'package:kyron_app/repositories/gifts_repository.dart';
-import 'package:kyron_app/screens/wallet_transaction_detail_screen.dart';
 import 'package:kyron_app/screens/wallet_transactions_screen.dart';
 
 /// The transaction history: purchases name their Play order, refund
@@ -50,8 +49,9 @@ WalletTransaction _purchase({bool refundable = true, String? status}) =>
     );
 
 void main() {
-  testWidgets('a purchase row names its Play order and opens its detail',
-      (tester) async {
+  testWidgets('a purchase row names its Play order and opens its detail', (
+    tester,
+  ) async {
     _pump(tester, [_purchase()]);
     await tester.pumpAndSettle();
 
@@ -73,24 +73,23 @@ void main() {
     expect(find.text('Request a refund on Google Play'), findsOneWidget);
   });
 
-  testWidgets('a spent purchase explains why it is no longer refundable',
-      (tester) async {
+  testWidgets('a spent purchase explains why it is no longer refundable', (
+    tester,
+  ) async {
     _pump(tester, [_purchase(refundable: false)]);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Purchased coins'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('no longer refundable'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('no longer refundable'), findsOneWidget);
     expect(find.text('Request a refund on Google Play'), findsNothing);
   });
 
-  testWidgets('a refund adjustment is a row with its own detail',
-      (tester) async {
+  testWidgets('a refund adjustment is a row with its own detail', (
+    tester,
+  ) async {
     _pump(tester, [
-      const WalletTransaction(
+      WalletTransaction(
         id: 'recovery:1',
         kind: 'RECOVERY',
         amount: -1000,
@@ -111,8 +110,10 @@ void main() {
     expect(find.text('Refund — coins removed'), findsOneWidget);
     expect(find.text('1,000'), findsOneWidget);
     expect(find.text('d08ca245-cdcd-493c-8d29-d3da032eef7f'), findsOneWidget);
-    expect(find.textContaining('verified refund from Google Play'),
-        findsOneWidget);
+    expect(
+      find.textContaining('verified refund from Google Play'),
+      findsOneWidget,
+    );
     expect(find.text('Contact support'), findsOneWidget);
   });
 }
