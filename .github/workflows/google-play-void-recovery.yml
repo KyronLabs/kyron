@@ -92,6 +92,12 @@ jobs:
             status=$(jq -er '.status' <<< "$result")
             case "$status" in
               DRAINED)
+                if [ "$(jq -er '.recoveryFailed // 0' <<< "$result")" -gt 0 ]; then
+                  jq -e '{recovered, recoveryFailed}' <<< "$result"
+                  echo "::warning::Recovery sweep could not complete for some purchases; the next run retries."
+                elif [ "$(jq -er '.recovered // 0' <<< "$result")" -gt 0 ]; then
+                  jq -e '{recovered, recoveryFailed}' <<< "$result"
+                fi
                 echo "No currently due refund receipts."
                 exit 0
                 ;;
@@ -101,6 +107,9 @@ jobs:
                 if [ "$(jq -er '.failed' <<< "$result")" -gt 0 ]; then
                   echo "::error::A worker error occurred. Leases/backoff preserve retryability."
                   exit 1
+                fi
+                if [ "$(jq -er '.recoveryFailed // 0' <<< "$result")" -gt 0 ]; then
+                  echo "::warning::Recovery sweep could not complete for some purchases; the next run retries."
                 fi
                 ;;
               *)
