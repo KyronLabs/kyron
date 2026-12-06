@@ -576,6 +576,7 @@ run('gifts, against a real database', () => {
         coinAmount: 1000,
         purchaseTime: WEDNESDAY,
         acknowledgementState: 1,
+        status: 'CONSUMED',
         coinEntryKey: key,
       },
     });

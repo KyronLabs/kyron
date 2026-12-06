@@ -19,11 +19,14 @@ class _Gifts extends Fake implements GiftsRepository {
   Future<List<WalletTransaction>> transactions() async => rows;
 }
 
-void _pump(WidgetTester tester, List<WalletTransaction> rows) {
+Future<void> _pump(
+  WidgetTester tester,
+  List<WalletTransaction> rows,
+) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 960);
   addTearDown(tester.view.reset);
-  tester.pumpWidget(
+  await tester.pumpWidget(
     ProviderScope(
       overrides: [
         currentAuthUserProvider.overrideWith(
@@ -52,7 +55,7 @@ void main() {
   testWidgets('a purchase row names its Play order and opens its detail', (
     tester,
   ) async {
-    _pump(tester, [_purchase()]);
+    await _pump(tester, [_purchase()]);
     await tester.pumpAndSettle();
 
     expect(find.text('Purchased coins'), findsOneWidget);
@@ -76,7 +79,7 @@ void main() {
   testWidgets('a spent purchase explains why it is no longer refundable', (
     tester,
   ) async {
-    _pump(tester, [_purchase(refundable: false)]);
+    await _pump(tester, [_purchase(refundable: false)]);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Purchased coins'));
     await tester.pumpAndSettle();
@@ -88,7 +91,7 @@ void main() {
   testWidgets('a refund adjustment is a row with its own detail', (
     tester,
   ) async {
-    _pump(tester, [
+    await _pump(tester, [
       WalletTransaction(
         id: 'recovery:1',
         kind: 'RECOVERY',
