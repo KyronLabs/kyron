@@ -6,6 +6,7 @@ import { FinancialOperationsGuard } from './financial-operations.guard';
 import { LedgerService } from './ledger.service';
 import { CreatorEarningsService } from './creator-earnings.service';
 import { PayoutOperationsService } from './payout-operations.service';
+import { PayoutsController } from './payouts.controller';
 import {
   DisabledPayoutWebhookProvider,
   PayoutReconciliationService,
@@ -21,7 +22,7 @@ import {
 
 @Module({
   imports: [SupabaseTokenModule],
-  controllers: [FinancialOperationsController],
+  controllers: [FinancialOperationsController, PayoutsController],
   providers: [
     LedgerService,
     CreatorEarningsService,
