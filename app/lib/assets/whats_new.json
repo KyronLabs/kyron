@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.58",
+    "items": [
+      {
+        "title": "Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.57",
     "items": [
       {
@@ -44,15 +53,6 @@
   },
   {
     "version": "0.1.54",
-    "items": [
-      {
-        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.53",
     "items": [
       {
         "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",

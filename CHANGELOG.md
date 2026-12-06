@@ -21,6 +21,9 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.58] - 2026-12-06
+- Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.
+
 ## [0.1.57] - 2026-12-06
 - Tapping a purchase or refund notification now opens that transaction's detail screen directly, instead of the Wallet.
 - The transaction detail screen shows the quantity and the total charged including tax for a Play order, with Google's own purchase time.
@@ -2510,7 +2513,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.57...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.58...HEAD
+[0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58
 [0.1.57]: https://github.com/KyronLabs/kyron/compare/v0.1.56...v0.1.57
 [0.1.56]: https://github.com/KyronLabs/kyron/compare/v0.1.55...v0.1.56
 [0.1.55]: https://github.com/KyronLabs/kyron/compare/v0.1.54...v0.1.55
