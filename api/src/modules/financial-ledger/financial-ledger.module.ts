@@ -7,6 +7,12 @@ import { LedgerService } from './ledger.service';
 import { CreatorEarningsService } from './creator-earnings.service';
 import { PayoutOperationsService } from './payout-operations.service';
 import { PayoutsController } from './payouts.controller';
+import { PayoutWebhooksController } from './payout-webhooks.controller';
+import {
+  SandboxBankPayoutProvider,
+  SandboxFxQuoteProvider,
+  SandboxPayoutWebhookProvider,
+} from './payout-sandbox.providers';
 import {
   DisabledPayoutWebhookProvider,
   PayoutReconciliationService,
@@ -22,7 +28,11 @@ import {
 
 @Module({
   imports: [SupabaseTokenModule],
-  controllers: [FinancialOperationsController, PayoutsController],
+  controllers: [
+    FinancialOperationsController,
+    PayoutsController,
+    PayoutWebhooksController,
+  ],
   providers: [
     LedgerService,
     CreatorEarningsService,
@@ -37,8 +47,33 @@ import {
     },
     DisabledFxQuoteProvider,
     DisabledBankPayoutProvider,
-    { provide: FxQuoteProvider, useExisting: DisabledFxQuoteProvider },
-    { provide: BankPayoutProvider, useExisting: DisabledBankPayoutProvider },
+    SandboxFxQuoteProvider,
+    SandboxBankPayoutProvider,
+    SandboxPayoutWebhookProvider,
+    {
+      provide: FxQuoteProvider,
+      useFactory: (
+        sandbox: SandboxFxQuoteProvider,
+        disabled: DisabledFxQuoteProvider,
+      ) => (sandbox.isConfigured() ? sandbox : disabled),
+      inject: [SandboxFxQuoteProvider, DisabledFxQuoteProvider],
+    },
+    {
+      provide: BankPayoutProvider,
+      useFactory: (
+        sandbox: SandboxBankPayoutProvider,
+        disabled: DisabledBankPayoutProvider,
+      ) => (sandbox.isConfigured() ? sandbox : disabled),
+      inject: [SandboxBankPayoutProvider, DisabledBankPayoutProvider],
+    },
+    {
+      provide: PayoutWebhookProvider,
+      useFactory: (
+        sandbox: SandboxPayoutWebhookProvider,
+        disabled: DisabledPayoutWebhookProvider,
+      ) => (sandbox.isConfigured() ? sandbox : disabled),
+      inject: [SandboxPayoutWebhookProvider, DisabledPayoutWebhookProvider],
+    },
   ],
   exports: [
     LedgerService,
