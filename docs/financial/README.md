@@ -50,9 +50,9 @@ Google Play and Kyron's server catalogue.
 
 | Play product ID | Coins | Base price input (GHS, before regional adjustments) |
 | --- | ---: | ---: |
-| `coins_100` | 100 | GH₵5 |
-| `coins_500` | 500 | GH₵25 |
-| `coins_1000` | 1,000 | GH₵50 |
+| `coins_100` | 100 | GH₵6 |
+| `coins_500` | 500 | GH₵30 |
+| `coins_1000` | 1,000 | GH₵60 |
 
 The starter pack covers 20 Sparks at 5 coins each, 10 Roses at 10 coins
 each, or one Rocket at 100 coins. The gift catalogue sets coin costs
