@@ -32,9 +32,8 @@ class WalletScreen extends ConsumerWidget {
 }
 
 class _WalletFrame extends StatelessWidget {
-  const _WalletFrame({required this.body, this.refresh});
+  const _WalletFrame({required this.body});
   final Widget body;
-  final Widget? refresh;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +42,6 @@ class _WalletFrame extends StatelessWidget {
       appBar: KyronAppBar(
           title: Text(strings.ui('ui_wallet_title', 'Wallet')),
           actions: [
-            if (refresh != null) refresh!,
             ActionIconButton(
                 tooltip: strings.ui('ui_wallet_settings', 'Wallet settings'),
                 onPressed: () => Navigator.of(context).push(
@@ -70,7 +68,7 @@ class _WalletBalances extends ConsumerStatefulWidget {
 class _WalletBalancesState extends ConsumerState<_WalletBalances> {
   late Future<GiftWallet> _wallet = ref.read(giftsRepositoryProvider).wallet();
 
-  void _refresh() {
+  Future<void> _refresh() async {
     if (!mounted || ref.read(currentAuthUserProvider)?.id != widget.userId)
       return;
     ref.invalidate(walletPriceProvider);
@@ -78,6 +76,7 @@ class _WalletBalancesState extends ConsumerState<_WalletBalances> {
     setState(() {
       _wallet = next;
     });
+    await next;
   }
 
   @override
@@ -110,140 +109,138 @@ class _WalletBalancesState extends ConsumerState<_WalletBalances> {
         }
 
         final wallet = snapshot.data;
-        final retry = strings.retry;
-        final action = wallet == null ? retry : strings.literalcheckAgain;
         return _WalletFrame(
-            refresh: ActionIconButton(
-                icon: Iconsax.refresh_copy,
-                tooltip: action,
-                size: kMinInteractiveDimension,
-                outlined: false,
-                onPressed: _refresh),
-            body: ListView(
-              children: [
-                if (wallet == null)
-                  Padding(
-                    padding: const EdgeInsets.all(SpacingTokens.space16),
-                    child: Text(
-                      strings.literalcouldNotLoadThisList,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.all(SpacingTokens.space16),
-                    child: _CoinPocket(
-                      label:
-                          strings.ui('ui_wallet_spendable', 'Spendable coins'),
-                      amount: coins(wallet.coins),
-                      estimate: quote != null &&
-                              (currency == 'AUTO' || currency == quote.currency)
-                          ? '${strings.ui('ui_wallet_estimate', 'Estimated purchase value')}  ≈ ${NumberFormat.simpleCurrency(locale: locale, name: quote.currency).format(wallet.coins * quote.perCoin)} ${quote.currency}'
-                          : strings.ui('ui_wallet_estimate_missing',
-                              'Purchase estimate unavailable'),
-                      recharge: strings.ui('ui_wallet_recharge', 'Recharge'),
-                      withdraw: strings.ui('ui_wallet_withdraw', 'Withdraw'),
-                      onWithdraw: () => showAppSheet<void>(
-                          context: context,
-                          builder: (context) => SafeArea(
-                              child: Padding(
-                                  padding: const EdgeInsets.all(
-                                      SpacingTokens.space20),
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                            strings.ui(
-                                                'ui_wallet_bank_withdrawals',
-                                                'Bank withdrawals'),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleLarge),
-                                        const SizedBox(
-                                            height: SpacingTokens.space12),
-                                        Text(strings.ui(
-                                            'ui_wallet_withdrawal_availability',
-                                            'Bank withdrawals are not available in the app yet. Qualifying gift earnings are reviewed before payout.')),
-                                      ])))),
-                      onRecharge: () => openCoinPurchaseSheet(
-                        context,
-                        userId: widget.userId,
-                        coins: coins,
-                        onWalletChanged: _refresh,
+            body: RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    if (wallet == null)
+                      Padding(
+                        padding: const EdgeInsets.all(SpacingTokens.space16),
+                        child: Text(
+                          strings.literalcouldNotLoadThisList,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      )
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.all(SpacingTokens.space16),
+                        child: _CoinPocket(
+                          label: strings.ui(
+                              'ui_wallet_spendable', 'Spendable coins'),
+                          amount: coins(wallet.coins),
+                          estimate: quote != null &&
+                                  (currency == 'AUTO' ||
+                                      currency == quote.currency)
+                              ? '${strings.ui('ui_wallet_estimate', 'Estimated purchase value')}  ≈ ${NumberFormat.simpleCurrency(locale: locale, name: quote.currency).format(wallet.coins * quote.perCoin)} ${quote.currency}'
+                              : strings.ui('ui_wallet_estimate_missing',
+                                  'Purchase estimate unavailable'),
+                          recharge:
+                              strings.ui('ui_wallet_recharge', 'Recharge'),
+                          withdraw:
+                              strings.ui('ui_wallet_withdraw', 'Withdraw'),
+                          onWithdraw: () => showAppSheet<void>(
+                              context: context,
+                              builder: (context) => SafeArea(
+                                  child: Padding(
+                                      padding: const EdgeInsets.all(
+                                          SpacingTokens.space20),
+                                      child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                strings.ui(
+                                                    'ui_wallet_bank_withdrawals',
+                                                    'Bank withdrawals'),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleLarge),
+                                            const SizedBox(
+                                                height: SpacingTokens.space12),
+                                            Text(strings.ui(
+                                                'ui_wallet_withdrawal_availability',
+                                                'Bank withdrawals are not available in the app yet. Qualifying gift earnings are reviewed before payout.')),
+                                          ])))),
+                          onRecharge: () => openCoinPurchaseSheet(
+                            context,
+                            userId: widget.userId,
+                            coins: coins,
+                            onWalletChanged: _refresh,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  ListTile(
-                    title: Text(strings.ui(
-                        'ui_wallet_view_transactions', 'View transactions')),
-                    trailing: const Icon(Iconsax.arrow_right_3_copy),
-                    onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => WalletTransactionsScreen(
-                                userId: widget.userId))),
-                  ),
-                  if (_hasCoinSourceBreakdown(wallet)) ...[
-                    const Hairline(),
-                    _Balance(
-                      strings.ui(
-                          'ui_wallet_purchased_coins', 'Purchased coins'),
-                      coins(wallet.purchased),
-                      detail: true,
-                    ),
-                    const Hairline(),
-                    _Balance(
-                      strings.ui('ui_wallet_reward_coins', 'Reward coins'),
-                      coins(wallet.promotional),
-                      detail: true,
-                    ),
-                    const Hairline(),
-                    _Balance(
-                      strings.ui(
-                        'ui_wallet_legacy_complimentary_coins',
-                        'Legacy complimentary coins',
+                      ListTile(
+                        title: Text(strings.ui('ui_wallet_view_transactions',
+                            'View transactions')),
+                        trailing: const Icon(Iconsax.arrow_right_3_copy),
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => WalletTransactionsScreen(
+                                    userId: widget.userId))),
                       ),
-                      coins(wallet.legacyComplimentary),
-                      detail: true,
-                    ),
+                      if (_hasCoinSourceBreakdown(wallet)) ...[
+                        const Hairline(),
+                        _Balance(
+                          strings.ui(
+                              'ui_wallet_purchased_coins', 'Purchased coins'),
+                          coins(wallet.purchased),
+                          detail: true,
+                        ),
+                        const Hairline(),
+                        _Balance(
+                          strings.ui('ui_wallet_reward_coins', 'Reward coins'),
+                          coins(wallet.promotional),
+                          detail: true,
+                        ),
+                        const Hairline(),
+                        _Balance(
+                          strings.ui(
+                            'ui_wallet_legacy_complimentary_coins',
+                            'Legacy complimentary coins',
+                          ),
+                          coins(wallet.legacyComplimentary),
+                          detail: true,
+                        ),
+                      ],
+                      const Hairline(),
+                      _Balance(
+                        strings.ui('ui_wallet_received', 'Total gift earnings'),
+                        coins(wallet.earned),
+                        prominent: true,
+                      ),
+                      const Hairline(),
+                      _Balance(
+                        strings.ui(
+                          'ui_wallet_qualifying',
+                          'From qualifying gifts, before payout checks',
+                        ),
+                        coins(wallet.withdrawableEarned),
+                      ),
+                      if (wallet.availableEarned != null) ...[
+                        const Hairline(),
+                        _Balance(
+                          strings.ui('ui_wallet_available_earnings',
+                              'Available after payout holds and reservations'),
+                          coins(wallet.availableEarned!),
+                        ),
+                      ],
+                      const Hairline(),
+                      Padding(
+                        padding: const EdgeInsets.all(SpacingTokens.space16),
+                        child: Text(
+                          strings.ui(
+                            'ui_gift_rewards_notice',
+                            'Coins are not automatically replenished. New coins are awarded through Kyron reward programmes.',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ],
-                  const Hairline(),
-                  _Balance(
-                    strings.ui('ui_wallet_received', 'Total gift earnings'),
-                    coins(wallet.earned),
-                    prominent: true,
-                  ),
-                  const Hairline(),
-                  _Balance(
-                    strings.ui(
-                      'ui_wallet_qualifying',
-                      'From qualifying gifts, before payout checks',
-                    ),
-                    coins(wallet.withdrawableEarned),
-                  ),
-                  if (wallet.availableEarned != null) ...[
-                    const Hairline(),
-                    _Balance(
-                      strings.ui('ui_wallet_available_earnings',
-                          'Available after payout holds and reservations'),
-                      coins(wallet.availableEarned!),
-                    ),
-                  ],
-                  const Hairline(),
-                  Padding(
-                    padding: const EdgeInsets.all(SpacingTokens.space16),
-                    child: Text(
-                      strings.ui(
-                        'ui_gift_rewards_notice',
-                        'Coins are not automatically replenished. New coins are awarded through Kyron reward programmes.',
-                      ),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ],
-            ));
+                )));
       },
     );
   }

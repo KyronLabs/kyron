@@ -623,6 +623,8 @@ export class GooglePlayPurchasesService implements OnModuleInit {
         this.delivery.tell(input.userId, {
           type: 'notification.new',
           kind: 'purchase',
+          purchaseId: purchase.id,
+          orderId: input.orderId,
         });
       }
       return purchase;

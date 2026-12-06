@@ -639,12 +639,14 @@ export class GooglePlayReconciliationService {
     if (recoveredCoins > 0) {
       const purchase = await this.prisma.googlePlayPurchase.findUnique({
         where: { id: purchaseId },
-        select: { userId: true },
+        select: { userId: true, orderId: true },
       });
       if (purchase) {
         this.delivery.tell(purchase.userId, {
           type: 'notification.new',
           kind: 'refund',
+          purchaseId: purchaseId,
+          orderId: purchase.orderId ?? undefined,
         });
       }
     }

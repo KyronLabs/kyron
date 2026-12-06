@@ -32,6 +32,7 @@ import 'screens/post_detail_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/wallet_screen.dart';
+import 'screens/wallet_transactions_screen.dart';
 import 'screens/settings_subscreens.dart';
 import 'screens/splash_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -117,6 +118,10 @@ class Routes {
   static const settingsContactSupport = '/settings/contact-support';
   static const settingsFeedback = '/settings/feedback';
   static const wallet = '/settings/wallet';
+
+  /// The wallet's transaction history. Takes an optional
+  /// [WalletTransactionFocus] naming the row to open first.
+  static const walletTransactions = '/settings/wallet/transactions';
   static const accountStatus = '/settings/account-status';
   static const yourReports = '/settings/your-reports';
   static const verification = '/verification';
@@ -286,6 +291,12 @@ class Routes {
 
       case wallet:
         return _page(const WalletScreen());
+
+      case walletTransactions:
+        final focus = settings.arguments;
+        return _page(WalletTransactionsScreen(
+          focus: focus is WalletTransactionFocus ? focus : null,
+        ));
 
       case accountStatus:
         return _page(const AccountStatusScreen());

@@ -107,6 +107,8 @@ void main() {
     'ui_wallet_list_refund',
     'ui_wallet_list_correction',
     'ui_wallet_list_wallet_adjustment',
+    'ui_wallet_detail_quantity',
+    'ui_wallet_detail_total',
     'ui_reminders_detail_away',
   };
 

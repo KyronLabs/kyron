@@ -6,6 +6,7 @@ import 'package:kyron_app/models/user.dart';
 import 'package:kyron_app/providers/auth_provider.dart';
 import 'package:kyron_app/providers/gifts_provider.dart';
 import 'package:kyron_app/repositories/gifts_repository.dart';
+import 'package:kyron_app/screens/wallet_transaction_detail_screen.dart';
 import 'package:kyron_app/screens/wallet_transactions_screen.dart';
 
 /// The transaction history: purchases name their Play order, refund
@@ -21,8 +22,9 @@ class _Gifts extends Fake implements GiftsRepository {
 
 Future<void> _pump(
   WidgetTester tester,
-  List<WalletTransaction> rows,
-) async {
+  List<WalletTransaction> rows, {
+  WalletTransactionFocus? focus,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 960);
   addTearDown(tester.view.reset);
@@ -34,7 +36,9 @@ Future<void> _pump(
         ),
         giftsRepositoryProvider.overrideWithValue(_Gifts(rows)),
       ],
-      child: const MaterialApp(home: WalletTransactionsScreen(userId: 'me')),
+      child: MaterialApp(
+        home: WalletTransactionsScreen(userId: 'me', focus: focus),
+      ),
     ),
   );
 }
@@ -47,6 +51,11 @@ WalletTransaction _purchase({bool refundable = true, String? status}) =>
       time: DateTime(2026, 12, 6, 11, 20),
       orderId: 'GPA.3300-9077-7880-26773',
       productId: 'coins_1000',
+      purchaseId: '3acccb6a-1a18-427f-852b-3ac28f0d0f10',
+      quantity: 1,
+      currency: 'GHS',
+      totalNanos: '60000000000',
+      purchaseTime: DateTime(2026, 12, 6, 11, 19, 53),
       purchaseStatus: status ?? 'CONSUMED',
       refundable: refundable,
     );
@@ -67,6 +76,10 @@ void main() {
 
     expect(find.text('Coins purchased'), findsOneWidget);
     expect(find.text('coins_1000'), findsOneWidget);
+    expect(find.text('Quantity'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Total charged (incl. tax)'), findsOneWidget);
+    expect(find.text('GHS 60.00'), findsOneWidget);
     expect(find.text('GPA.3300-9077-7880-26773'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
     expect(
@@ -118,5 +131,41 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Contact support'), findsOneWidget);
+  });
+
+  testWidgets('a focused order opens its own detail', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      [_purchase(refundable: false)],
+      focus: const WalletTransactionFocus(
+        orderId: 'GPA.3300-9077-7880-26773',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Coins purchased'), findsOneWidget);
+    expect(find.text('coins_1000'), findsOneWidget);
+    expect(find.byType(WalletTransactionDetailScreen), findsOneWidget);
+
+    // Back from the detail returns to the list, not out of the app.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Purchased coins'), findsOneWidget);
+  });
+
+  testWidgets('an unknown focused order just shows the list', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      [_purchase()],
+      focus: const WalletTransactionFocus(orderId: 'GPA.9999-0000-0000-00000'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Purchased coins'), findsOneWidget);
+    expect(find.byType(WalletTransactionDetailScreen), findsNothing);
   });
 }
