@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.54",
+    "items": [
+      {
+        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.53",
     "items": [
       {
@@ -48,23 +57,6 @@
       {
         "title": "Open Coin help from the shop or Wallet for purchase and refund guidance.",
         "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.49",
-    "items": [
-      {
-        "title": "Eligible Android users can buy coin packs from the Wallet with Google Play.",
-        "detail": "Kyron verifies the purchase before updating the balance, and unfinished purchases can be checked again in the Wallet."
-      },
-      {
-        "title": "Reward-funded gifts now generate withdrawable creator earnings on the same terms as purchased-coin gifts.",
-        "detail": "Source remains recorded for reconciliation; grandfathered weekly complimentary gifts retain their legacy treatment."
-      },
-      {
-        "title": "Retire the automatic 100-coin weekly complimentary wallet top-up and its Monday push reminder.",
-        "detail": "Existing unspent grants are preserved as legacy complimentary balances; new coins are issued through approved rewards."
       }
     ]
   }
