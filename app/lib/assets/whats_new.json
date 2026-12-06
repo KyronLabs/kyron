@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.53",
+    "items": [
+      {
+        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.52",
     "items": [
       {
@@ -56,15 +65,6 @@
       {
         "title": "Retire the automatic 100-coin weekly complimentary wallet top-up and its Monday push reminder.",
         "detail": "Existing unspent grants are preserved as legacy complimentary balances; new coins are issued through approved rewards."
-      }
-    ]
-  },
-  {
-    "version": "0.1.48",
-    "items": [
-      {
-        "title": "Bug fixes and performance improvements.",
-        "detail": ""
       }
     ]
   }
