@@ -446,6 +446,15 @@ jobs:
           VERSION: ${{ needs.checks.outputs.version }}
         run: |
           set -euo pipefail
+          # Play refuses any upload whose versionCode is not above everything
+          # it has already accepted for this app: 1101509, from the retired
+          # manual test bundles -- 100000 plus build number 1001509. A build
+          # that low means a rewritten history, and the upload would be
+          # refused later with a message that says less.
+          test "$KYRON_BUILD_NUMBER" -gt 1001509 || {
+            echo "::error::Build number $KYRON_BUILD_NUMBER is not above 1001509, the highest build number Play has already accepted. A rewritten history would explain it."
+            exit 1
+          }
           python3 -m pip install --quiet google-auth requests
           bundle="incoming/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
           test -f "$bundle" || { echo "The android job's artifact has no $bundle."; exit 1; }
