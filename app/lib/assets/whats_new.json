@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.59",
+    "items": [
+      {
+        "title": "The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.58",
     "items": [
       {
@@ -44,15 +53,6 @@
   },
   {
     "version": "0.1.55",
-    "items": [
-      {
-        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.54",
     "items": [
       {
         "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
