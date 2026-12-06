@@ -5,11 +5,6 @@ name: Google Play void recovery
 # explicitly), then KYRON_PLAY_TEST_API_URL -- the testing programme's
 # temporary variable, which must be deleted before the production financial
 # launch so the cron falls back to production.
-#
-# The sweep is event-driven: RTDN refund deliveries start the worker batch
-# themselves, and an external cron (cron-job.org) pokes these endpoints on
-# a fixed cadence. GitHub's scheduled workflows fire only a few times a day
-# on this repo, so only manual dispatch remains here.
 on:
   workflow_dispatch:
 
