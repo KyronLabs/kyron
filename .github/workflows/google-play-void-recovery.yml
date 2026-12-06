@@ -8,6 +8,11 @@ name: Google Play void recovery
 on:
   workflow_dispatch:
 
+# Manual trigger only. The sweep itself is event-driven: RTDN refund
+# deliveries start the worker batch, and an external cron (cron-job.org)
+# pokes the endpoints on a fixed cadence. GitHub's scheduled workflows
+# fire only a few times a day on this repo.
+
 permissions:
   contents: read
 
