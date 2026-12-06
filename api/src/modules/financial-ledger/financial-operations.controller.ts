@@ -97,30 +97,32 @@ export class FinancialOperationsController {
   }
   /** First administrator requests approval; withdrawal state is unchanged. */
   @Post('creator-withdrawals/:id/approval-request')
-  requestWithdrawalApproval(
+  async requestWithdrawalApproval(
     @Req() request: AuthRequest,
     @Param('id', ParseUUIDPipe) withdrawalId: string,
     @Body() dto: CreatorWithdrawalApprovalDto,
   ) {
-    return this.withdrawals.requestApproval({
+    const withdrawal = await this.withdrawals.requestApproval({
       withdrawalId,
       actorId: request.user.id,
       requestId: dto.requestId,
     });
+    return this.serializeWithdrawal(withdrawal);
   }
 
   /** A different AAL2 administrator completes the approval transition. */
   @Post('creator-withdrawals/:id/approve')
-  approveWithdrawal(
+  async approveWithdrawal(
     @Req() request: AuthRequest,
     @Param('id', ParseUUIDPipe) withdrawalId: string,
     @Body() dto: CreatorWithdrawalApprovalDto,
   ) {
-    return this.withdrawals.approve(
+    const withdrawal = await this.withdrawals.approve(
       withdrawalId,
       request.user.id,
       dto.requestId,
     );
+    return this.serializeWithdrawal(withdrawal);
   }
 
   /**
@@ -131,6 +133,14 @@ export class FinancialOperationsController {
   @Post('creator-withdrawals/:id/submit')
   submitWithdrawal(@Param('id', ParseUUIDPipe) withdrawalId: string) {
     return this.withdrawals.submitApproved(withdrawalId);
+  }
+
+  /** BigInt amounts must be strings before Fastify serializes the reply. */
+  private serializeWithdrawal(withdrawal: { fiatAmountMinor: bigint }) {
+    return {
+      ...withdrawal,
+      fiatAmountMinor: withdrawal.fiatAmountMinor.toString(),
+    };
   }
 
   /** Commits a payout destination verified off platform with the provider. */
