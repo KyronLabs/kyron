@@ -3,11 +3,15 @@
     "version": "0.1.60",
     "items": [
       {
-        "title": "Withdrawals now run themselves: a request is priced, approved and paid automatically, and shows up in the Wallet's Transactions list with its own detail screen.",
+        "title": "The Payouts screen loads the withdrawal history again instead of showing a Retry button.",
         "detail": ""
       },
       {
-        "title": "The Payouts screen loads the withdrawal history again instead of showing a Retry button.",
+        "title": "Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.",
+        "detail": ""
+      },
+      {
+        "title": "Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.",
         "detail": ""
       }
     ]
