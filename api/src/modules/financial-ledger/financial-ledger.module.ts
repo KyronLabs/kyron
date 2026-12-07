@@ -15,6 +15,11 @@ import {
   SandboxPayoutWebhookProvider,
 } from './payout-sandbox.providers';
 import {
+  PaystackBankPayoutProvider,
+  PaystackFxQuoteProvider,
+  PaystackPayoutWebhookProvider,
+} from './payout-paystack.providers';
+import {
   DisabledPayoutWebhookProvider,
   PayoutReconciliationService,
   PayoutWebhookProvider,
@@ -53,33 +58,69 @@ import {
     SandboxBankPayoutProvider,
     SandboxPayoutWebhookProvider,
     SandboxAutoSettlement,
+    PaystackFxQuoteProvider,
+    PaystackBankPayoutProvider,
+    PaystackPayoutWebhookProvider,
     {
       provide: PayoutSettlementSink,
       useExisting: SandboxAutoSettlement,
     },
     {
+      // One provider runs at a time: Paystack when its mode and secret key
+      // are configured, the sandbox for test environments, otherwise the
+      // disabled adapters that fail every readiness check.
       provide: FxQuoteProvider,
       useFactory: (
+        paystack: PaystackFxQuoteProvider,
         sandbox: SandboxFxQuoteProvider,
         disabled: DisabledFxQuoteProvider,
-      ) => (sandbox.isConfigured() ? sandbox : disabled),
-      inject: [SandboxFxQuoteProvider, DisabledFxQuoteProvider],
+      ) =>
+        paystack.isConfigured()
+          ? paystack
+          : sandbox.isConfigured()
+            ? sandbox
+            : disabled,
+      inject: [
+        PaystackFxQuoteProvider,
+        SandboxFxQuoteProvider,
+        DisabledFxQuoteProvider,
+      ],
     },
     {
       provide: BankPayoutProvider,
       useFactory: (
+        paystack: PaystackBankPayoutProvider,
         sandbox: SandboxBankPayoutProvider,
         disabled: DisabledBankPayoutProvider,
-      ) => (sandbox.isConfigured() ? sandbox : disabled),
-      inject: [SandboxBankPayoutProvider, DisabledBankPayoutProvider],
+      ) =>
+        paystack.isConfigured()
+          ? paystack
+          : sandbox.isConfigured()
+            ? sandbox
+            : disabled,
+      inject: [
+        PaystackBankPayoutProvider,
+        SandboxBankPayoutProvider,
+        DisabledBankPayoutProvider,
+      ],
     },
     {
       provide: PayoutWebhookProvider,
       useFactory: (
+        paystack: PaystackPayoutWebhookProvider,
         sandbox: SandboxPayoutWebhookProvider,
         disabled: DisabledPayoutWebhookProvider,
-      ) => (sandbox.isConfigured() ? sandbox : disabled),
-      inject: [SandboxPayoutWebhookProvider, DisabledPayoutWebhookProvider],
+      ) =>
+        paystack.isConfigured()
+          ? paystack
+          : sandbox.isConfigured()
+            ? sandbox
+            : disabled,
+      inject: [
+        PaystackPayoutWebhookProvider,
+        SandboxPayoutWebhookProvider,
+        DisabledPayoutWebhookProvider,
+      ],
     },
   ],
   exports: [

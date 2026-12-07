@@ -6,7 +6,9 @@ import {
   Logger,
   Param,
   Post,
+  Req,
 } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import { PayoutReconciliationService } from './payout-reconciliation.service';
 
 /**
@@ -26,12 +28,21 @@ export class PayoutWebhooksController {
   @HttpCode(200)
   async ingest(
     @Param('providerCode') providerCode: string,
+    @Req() request: FastifyRequest,
     @Headers()
     headers: Record<string, string | string[] | undefined>,
     @Body() body: unknown,
   ) {
+    // Signature providers must verify the bytes as they arrived, so the raw
+    // body captured at parse time wins; the re-serialised fallback keeps
+    // hand-built callers working when no raw body was captured.
+    const captured = (request as FastifyRequest & { rawBody?: unknown })
+      .rawBody;
     const rawBody = new Uint8Array(
-      Buffer.from(JSON.stringify(body ?? {}), 'utf8'),
+      Buffer.from(
+        typeof captured === 'string' ? captured : JSON.stringify(body ?? {}),
+        'utf8',
+      ),
     );
     const result = await this.reconciliation.ingest(
       providerCode,
