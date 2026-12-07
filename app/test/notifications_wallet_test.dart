@@ -35,6 +35,32 @@ final _refund = _parse({
   },
 });
 
+final _withdrawalPaid = _parse({
+  'id': 'withdrawal:w1',
+  'kind': 'withdrawal',
+  'actor': null,
+  'withdrawal': {
+    'withdrawalId': 'w1',
+    'coins': 100,
+    'status': 'PAID',
+    'currency': 'USD',
+    'fiatAmountMinor': '850',
+  },
+});
+
+final _withdrawalFailed = _parse({
+  'id': 'withdrawal:w2',
+  'kind': 'withdrawal',
+  'actor': null,
+  'withdrawal': {
+    'withdrawalId': 'w2',
+    'coins': 100,
+    'status': 'FAILED',
+    'currency': 'USD',
+    'fiatAmountMinor': '850',
+  },
+});
+
 Future<void> _row(WidgetTester tester, NotificationModel row) =>
     tester.pumpWidget(
       MaterialApp(
@@ -75,6 +101,30 @@ void main() {
       expect(find.text('100 coins were removed — Google Play refund'),
           findsOneWidget);
       expect(find.text('GPA.3316-8197-7050-71851'), findsOneWidget);
+    });
+  });
+
+  group('a withdrawal row', () {
+    test('reads what the server sent, with nobody named', () {
+      expect(_withdrawalPaid.type, NotificationType.withdrawal);
+      expect(_withdrawalPaid.actor, isNull);
+      expect(_withdrawalPaid.fromKyron, isTrue);
+      expect(_withdrawalPaid.withdrawal!.withdrawalId, 'w1');
+      expect(_withdrawalPaid.withdrawal!.coins, 100);
+      expect(_withdrawalPaid.withdrawal!.failed, isFalse);
+      expect(_withdrawalFailed.withdrawal!.failed, isTrue);
+    });
+
+    testWidgets('says the withdrawal was paid', (tester) async {
+      await _row(tester, _withdrawalPaid);
+      expect(find.text('Your withdrawal of 100 coins was paid'),
+          findsOneWidget);
+    });
+
+    testWidgets('says the withdrawal did not go through', (tester) async {
+      await _row(tester, _withdrawalFailed);
+      expect(find.text('Your withdrawal of 100 coins did not go through'),
+          findsOneWidget);
     });
   });
 }

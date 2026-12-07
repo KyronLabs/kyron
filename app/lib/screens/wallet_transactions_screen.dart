@@ -21,9 +21,10 @@ class WalletTransactionFocus {
   final String? orderId;
   final String? purchaseId;
   final String? adjustmentId;
+  final String? withdrawalId;
 
   const WalletTransactionFocus(
-      {this.orderId, this.purchaseId, this.adjustmentId});
+      {this.orderId, this.purchaseId, this.adjustmentId, this.withdrawalId});
 }
 
 class WalletTransactionsScreen extends ConsumerStatefulWidget {
@@ -68,10 +69,27 @@ class _TransactionsState extends ConsumerState<WalletTransactionsScreen> {
     await _history;
   }
 
-  void _openFocusIfPresent(List<WalletTransaction> rows) {
+  void _openFocusIfPresent(_WalletHistory history) {
     final focus = widget.focus;
     if (focus == null || _focusOpened || !mounted) return;
-    for (final row in rows) {
+    if (focus.withdrawalId != null) {
+      for (final withdrawal in history.withdrawals) {
+        if (withdrawal.id == focus.withdrawalId) {
+          _focusOpened = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    WalletWithdrawalDetailScreen(withdrawal: withdrawal),
+              ),
+            );
+          });
+          return;
+        }
+      }
+    }
+    for (final row in history.rows) {
       final matches =
           (focus.purchaseId != null && row.purchaseId == focus.purchaseId) ||
               (focus.orderId != null && row.orderId == focus.orderId) ||
@@ -127,7 +145,7 @@ class _TransactionsState extends ConsumerState<WalletTransactionsScreen> {
                     ),
                   );
                 final history = snapshot.data!;
-                _openFocusIfPresent(history.rows);
+                _openFocusIfPresent(history);
                 if (history.rows.isEmpty && history.withdrawals.isEmpty)
                   return RefreshIndicator(
                     onRefresh: _refresh,

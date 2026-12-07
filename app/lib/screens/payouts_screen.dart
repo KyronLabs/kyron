@@ -16,6 +16,7 @@ import '../widgets/action_button.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import 'wallet_withdrawal_detail_screen.dart';
 
 /// The creator's payout surface: what is available to withdraw, asking for a
 /// withdrawal, and where past requests ended up. Deliberately one screen.
@@ -266,6 +267,9 @@ class _PayoutsList extends StatelessWidget {
   void _request(BuildContext context) {
     showAppSheet<void>(
       context: context,
+      // The amount field sits above a keyboard that would otherwise
+      // cover the sheet's lower half.
+      isScrollControlled: true,
       builder: (context) => _RequestWithdrawalSheet(
         destinations: _activeDestinations(),
         onRequested: onRefresh,
@@ -328,13 +332,34 @@ class _RequestWithdrawalSheetState
       _busy = true;
     });
     try {
-      await ref.read(payoutsRepositoryProvider).request(
+      final made = await ref.read(payoutsRepositoryProvider).request(
             destinationId: destinationId,
             coinAmount: amount,
             idempotencyKey: PayoutsRepository.newIdempotencyKey(),
           );
+      // The automatic pipeline may finish between the answer and this
+      // read; the row from the list is the one worth showing.
+      var shown = made;
+      try {
+        for (final row in await ref
+            .read(payoutsRepositoryProvider)
+            .withdrawals()) {
+          if (row.id == made.id) {
+            shown = row;
+            break;
+          }
+        }
+      } catch (_) {
+        // The request itself stands; the list will tell its story.
+      }
       if (!mounted) return;
-      Navigator.of(context).pop();
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => WalletWithdrawalDetailScreen(withdrawal: shown),
+        ),
+      );
       await widget.onRequested();
     } catch (error) {
       if (!mounted) return;
@@ -354,72 +379,83 @@ class _RequestWithdrawalSheetState
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(SpacingTokens.space20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              strings.ui('ui_payouts_request_title', 'Request a withdrawal'),
-              style: Theme.of(context).textTheme.titleLarge,
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(SpacingTokens.space20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.ui(
+                    'ui_payouts_request_title',
+                    'Request a withdrawal',
+                  ),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: SpacingTokens.space12),
+                if (widget.destinations.isEmpty)
+                  Text(
+                    strings.ui(
+                      'ui_payouts_no_destination',
+                      'A payout destination is set up with our team before '
+                          'withdrawals can be requested.',
+                    ),
+                  )
+                else ...[
+                  Text(
+                    strings.ui('ui_payouts_pay_to', 'Pay out to'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  for (final destination in widget.destinations)
+                    RadioListTile<String>(
+                      value: destination.id,
+                      groupValue:
+                          _destinationId ?? widget.destinations.first.id,
+                      onChanged: (value) => setState(() {
+                        _destinationId = value;
+                      }),
+                      title: Text(destination.label),
+                      subtitle: Text(
+                        '${destination.providerCode} · ${destination.currency}',
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  TextField(
+                    controller: _amount,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: strings.ui(
+                        'ui_payouts_amount_label',
+                        'Coins to withdraw',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: SpacingTokens.space12),
+                  Text(
+                    strings.ui(
+                      'ui_payouts_request_notice',
+                      'Coins are reserved immediately and the transfer is paid '
+                          'out automatically.',
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: SpacingTokens.space12),
+                  ActionButton(
+                    label: strings.ui('ui_payouts_submit', 'Submit request'),
+                    expand: true,
+                    busy: _busy,
+                    onPressed: _busy ? null : _submit,
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: SpacingTokens.space12),
-            if (widget.destinations.isEmpty)
-              Text(
-                strings.ui(
-                  'ui_payouts_no_destination',
-                  'A payout destination is set up with our team before '
-                      'withdrawals can be requested.',
-                ),
-              )
-            else ...[
-              Text(
-                strings.ui('ui_payouts_pay_to', 'Pay out to'),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              for (final destination in widget.destinations)
-                RadioListTile<String>(
-                  value: destination.id,
-                  groupValue: _destinationId ?? widget.destinations.first.id,
-                  onChanged: (value) => setState(() {
-                    _destinationId = value;
-                  }),
-                  title: Text(destination.label),
-                  subtitle: Text(
-                    '${destination.providerCode} · ${destination.currency}',
-                  ),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              TextField(
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: strings.ui(
-                    'ui_payouts_amount_label',
-                    'Coins to withdraw',
-                  ),
-                ),
-              ),
-              const SizedBox(height: SpacingTokens.space12),
-              Text(
-                strings.ui(
-                  'ui_payouts_request_notice',
-                  'Coins are reserved immediately and the transfer is paid '
-                      'out automatically.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: SpacingTokens.space12),
-              ActionButton(
-                label: strings.ui('ui_payouts_submit', 'Submit request'),
-                expand: true,
-                busy: _busy,
-                onPressed: _busy ? null : _submit,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

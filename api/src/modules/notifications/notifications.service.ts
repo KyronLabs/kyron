@@ -35,7 +35,9 @@ export type NotificationKind =
   /** The reader bought Kyron coins. */
   | 'purchase'
   /** A verified refund took coins back out of the reader's wallet. */
-  | 'refund';
+  | 'refund'
+  /** A withdrawal request of the reader's was paid, or failed. */
+  | 'withdrawal';
 
 /** The words of an account row are the app's, in the reader's language:
  * this says what happened, not how to say it. */
@@ -109,6 +111,14 @@ export interface NotificationItem {
     coins: number;
     productId: string | null;
     orderId: string | null;
+  };
+  /** What came of one of the reader's withdrawal requests. */
+  withdrawal?: {
+    withdrawalId: string;
+    coins: number;
+    status: string;
+    currency: string;
+    fiatAmountMinor: string;
   };
 }
 
@@ -189,6 +199,7 @@ export class NotificationsService {
       gifts,
       purchases,
       refundRows,
+      withdrawalRows,
     ] = await Promise.all([
       wanted('like')
         ? this.prisma.postLike.findMany({
@@ -316,6 +327,25 @@ export class NotificationsService {
               amount: true,
               relatedIds: true,
               payload: true,
+            },
+          })
+        : [],
+      wanted('withdrawal')
+        ? this.prisma.creatorWithdrawal.findMany({
+            where: {
+              creatorId: userId,
+              status: { in: ['PAID', 'FAILED'] },
+              completedAt: when,
+            },
+            orderBy: { completedAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              coinAmount: true,
+              currency: true,
+              fiatAmountMinor: true,
+              status: true,
+              completedAt: true,
             },
           })
         : [],
@@ -471,6 +501,30 @@ export class NotificationsService {
           },
         };
       }),
+      ...withdrawalRows.flatMap((row) =>
+        row.completedAt
+          ? [
+              {
+                actor: null,
+                postId: null,
+                content: null,
+                id: `withdrawal:${row.id}`,
+                kind: 'withdrawal' as const,
+                postSnippet: null,
+                postImage: null,
+                createdAt: row.completedAt,
+                unread: this.isUnread(row.completedAt, seenAt),
+                withdrawal: {
+                  withdrawalId: row.id,
+                  coins: row.coinAmount,
+                  status: row.status,
+                  currency: row.currency,
+                  fiatAmountMinor: row.fiatAmountMinor.toString(),
+                },
+              },
+            ]
+          : [],
+      ),
       ...moderation.map((row) => ({
         ...row,
         unread: this.isUnread(row.createdAt, seenAt),
@@ -526,6 +580,7 @@ export class NotificationsService {
       gifts,
       purchases,
       refunds,
+      withdrawals,
     ] = await Promise.all([
       this.prisma.postLike.count({
         where: { ...fresh, ...mine, ...notMine },
@@ -570,6 +625,13 @@ export class NotificationsService {
           occurredAt: fresh.createdAt,
         },
       }),
+      this.prisma.creatorWithdrawal.count({
+        where: {
+          creatorId: userId,
+          status: { in: ['PAID', 'FAILED'] },
+          completedAt: fresh.createdAt,
+        },
+      }),
     ]);
 
     const moderation = options.moderation
@@ -591,6 +653,7 @@ export class NotificationsService {
         gifts +
         purchases +
         refunds +
+        withdrawals +
         moderation,
     };
   }

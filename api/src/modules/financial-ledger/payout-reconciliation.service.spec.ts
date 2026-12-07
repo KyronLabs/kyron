@@ -5,6 +5,7 @@ import {
   PayoutAttemptStatus,
   PayoutProviderEventOutcome,
 } from '@prisma/client';
+import { RecordingDelivery } from '../push/delivery.test-double';
 import {
   DisabledPayoutWebhookProvider,
   PayoutReconciliationService,
@@ -63,10 +64,12 @@ describe('payout terminal reconciliation locking', () => {
     reservationStatus = CreatorEarningReservationStatus.ACTIVE,
     attemptStatus = PayoutAttemptStatus.SUBMITTED,
     withdrawalStatus = CreatorWithdrawalStatus.PROCESSING,
+    delivery,
   }: {
     reservationStatus?: CreatorEarningReservationStatus;
     attemptStatus?: PayoutAttemptStatus;
     withdrawalStatus?: CreatorWithdrawalStatus;
+    delivery?: RecordingDelivery;
   } = {}) => {
     const event = {
       id: 'event-1',
@@ -80,6 +83,7 @@ describe('payout terminal reconciliation locking', () => {
     };
     const withdrawal = {
       id: 'withdrawal-1',
+      creatorId: 'creator-1',
       reservationId: 'reservation-1',
       fiatAmountMinor: 1000n,
       currency: 'USD',
@@ -127,6 +131,7 @@ describe('payout terminal reconciliation locking', () => {
     const service = new PayoutReconciliationService(
       prisma as never,
       new DisabledPayoutWebhookProvider(),
+      delivery,
     );
 
     return { service, tx, event };
@@ -138,6 +143,7 @@ describe('payout terminal reconciliation locking', () => {
     await expect(service.reconcile(event.id)).resolves.toEqual({
       status: 'PAID',
       withdrawalId: 'withdrawal-1',
+      creatorId: 'creator-1',
     });
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
@@ -195,6 +201,26 @@ describe('payout terminal reconciliation locking', () => {
     expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
     expect(tx.creatorEarningReservation.update).not.toHaveBeenCalled();
     expect(tx.payoutProviderEvent.update).not.toHaveBeenCalled();
+  });
+
+  it('tells the creator when a payout lands terminal', async () => {
+    const delivery = new RecordingDelivery();
+    const { service, event } = createHarness({ delivery });
+
+    await expect(service.reconcile(event.id)).resolves.toMatchObject({
+      status: 'PAID',
+    });
+
+    expect(delivery.told).toEqual([
+      {
+        userIds: ['creator-1'],
+        event: {
+          type: 'notification.new',
+          kind: 'withdrawal',
+          withdrawalId: 'withdrawal-1',
+        },
+      },
+    ]);
   });
 
   it('leaves terminal provider evidence unresolved when the reservation is already finalized', async () => {

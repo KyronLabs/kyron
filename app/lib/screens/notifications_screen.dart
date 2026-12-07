@@ -172,6 +172,24 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
       );
       return;
     }
+    if (row.type == NotificationType.withdrawal) {
+      final withdrawalId = row.withdrawal?.withdrawalId;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => WalletTransactionsScreen(
+            userId: ref.read(currentAuthUserProvider)?.id ?? '',
+            focus: WalletTransactionFocus(
+              withdrawalId:
+                  (withdrawalId == null || withdrawalId.isEmpty)
+                      ? null
+                      : withdrawalId,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     // A reply, or something in one: that reply, with its conversation.
     if (row.commentId != null) {
       _openComment(row);
@@ -235,6 +253,7 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
         NotificationType.gift ||
         NotificationType.purchase ||
         NotificationType.refund ||
+        NotificationType.withdrawal ||
         null =>
           EmptyState(
             art: EmptyArt.caughtUp,

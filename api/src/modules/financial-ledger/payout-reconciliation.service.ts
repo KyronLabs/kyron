@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -12,6 +13,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { DeliveryService } from '../push/delivery.service';
 
 export interface NormalizedPayoutWebhookEvent {
   providerEventId: string;
@@ -61,6 +63,10 @@ export class PayoutReconciliationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly webhookProvider: PayoutWebhookProvider,
+    // Optional so a spec that builds this by hand need not supply it; with
+    // none, a settled or failed payout is on the notifications list the
+    // next time it loads, and not told to a socket that moment.
+    @Optional() private readonly delivery?: DeliveryService,
   ) {}
 
   async ingest(
@@ -132,7 +138,7 @@ export class PayoutReconciliationService {
   }
 
   async reconcile(eventId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "PayoutProviderEvent" WHERE id = ${eventId}::uuid FOR UPDATE`;
       const event = await tx.payoutProviderEvent.findUnique({
         where: { id: eventId },
@@ -318,8 +324,20 @@ export class PayoutReconciliationService {
       return {
         status: succeeded ? ('PAID' as const) : ('FAILED' as const),
         withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
       };
     });
+    if (
+      (outcome.status === 'PAID' || outcome.status === 'FAILED') &&
+      this.delivery
+    ) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
   }
 
   private validateEvent(event: NormalizedPayoutWebhookEvent): void {
