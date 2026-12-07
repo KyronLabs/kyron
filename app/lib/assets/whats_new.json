@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.60",
+    "items": [
+      {
+        "title": "Withdrawals now run themselves: a request is priced, approved and paid automatically, and shows up in the Wallet's Transactions list with its own detail screen.",
+        "detail": ""
+      },
+      {
+        "title": "The Payouts screen loads the withdrawal history again instead of showing a Retry button.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.59",
     "items": [
       {
@@ -47,15 +60,6 @@
       },
       {
         "title": "Wallet notification rows are green for a purchase and red for a refund.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.55",
-    "items": [
-      {
-        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
         "detail": ""
       }
     ]
