@@ -42,6 +42,7 @@ const queueRow = {
 describe('CreatorWithdrawalsService operator queue', () => {
   it('defaults to the open statuses, newest first, and stringifies fiat', async () => {
     let captured: QueueQuery | undefined;
+    let auditCaptured: unknown;
     const prisma = {
       creatorWithdrawal: {
         findMany: jest.fn((args: unknown) => {
@@ -50,7 +51,10 @@ describe('CreatorWithdrawalsService operator queue', () => {
         }),
       },
       financialAuditEvent: {
-        create: jest.fn().mockResolvedValue({}),
+        create: jest.fn((args: unknown) => {
+          auditCaptured = args;
+          return Promise.resolve({});
+        }),
       },
     };
     const service = new CreatorWithdrawalsService(
@@ -75,7 +79,7 @@ describe('CreatorWithdrawalsService operator queue', () => {
     expect(call.select.riskCodes).toBe(true);
     expect(call.select.destination.select.accountLast4).toBe(true);
     expect(rows[0].fiatAmountMinor).toBe('850');
-    const auditCall = prisma.financialAuditEvent.create.mock.calls[0]?.[0] as {
+    const auditCall = auditCaptured as {
       data: {
         eventType: string;
         metadata: { status: string; flaggedOnly: boolean; returned: number };
