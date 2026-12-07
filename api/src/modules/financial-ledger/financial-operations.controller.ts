@@ -135,6 +135,21 @@ export class FinancialOperationsController {
     return this.withdrawals.submitApproved(withdrawalId);
   }
 
+  /** Cancels a stuck withdrawal and releases its earnings reservation. */
+  @Post('creator-withdrawals/:id/cancel')
+  async cancelWithdrawal(
+    @Req() request: AuthRequest,
+    @Param('id', ParseUUIDPipe) withdrawalId: string,
+    @Body() dto: CreatorWithdrawalApprovalDto,
+  ) {
+    const withdrawal = await this.withdrawals.cancelByOperator(
+      withdrawalId,
+      request.user.id,
+      dto.requestId,
+    );
+    return this.serializeWithdrawal(withdrawal);
+  }
+
   /** BigInt amounts must be strings before Fastify serializes the reply. */
   private serializeWithdrawal(withdrawal: { fiatAmountMinor: bigint }) {
     return {
