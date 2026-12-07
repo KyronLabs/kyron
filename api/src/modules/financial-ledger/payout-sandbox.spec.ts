@@ -77,6 +77,25 @@ describe('sandbox payout providers', () => {
       expect(result.accepted).toBe(true);
       expect(result.providerTransferRef).toBe('sandbox_transfer_payout:abc');
     });
+
+    it('derives a stable stand-in recipient from the account details', async () => {
+      const provider = new SandboxBankPayoutProvider();
+      process.env.PAYOUT_PROVIDER_MODE = 'sandbox';
+      const input = {
+        providerCode: 'sandbox',
+        kind: 'mobile_money' as const,
+        currency: 'GHS',
+        countryCode: 'GH',
+        accountNumber: '0244000123',
+        bankCode: 'MTN',
+        accountName: 'Ama Mensah',
+      };
+      const first = await provider.createRecipient(input);
+      const second = await provider.createRecipient(input);
+      expect(first.providerRecipientRef).toMatch(/^acct_test_[0-9a-f]{16}$/);
+      expect(first.providerRecipientRef).toBe(second.providerRecipientRef);
+      expect(first.accountLast4).toBe('0123');
+    });
   });
 
   describe('webhook verification', () => {

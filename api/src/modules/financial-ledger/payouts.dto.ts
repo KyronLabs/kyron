@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -48,10 +49,35 @@ export class RecordPayoutDestinationDto {
   @Matches(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/)
   providerCode!: string;
 
+  /**
+   * The recipient reference verified off platform. Optional when account
+   * details are supplied instead and the payout provider creates the
+   * recipient on recording.
+   */
+  @IsOptional()
   @IsString()
   @Transform(trimmed)
   @Length(1, 255)
-  providerRecipientRef!: string;
+  providerRecipientRef?: string;
+
+  /** What kind of payout account the details describe. */
+  @IsOptional()
+  @IsIn(['bank', 'mobile_money'])
+  recipientType?: 'bank' | 'mobile_money';
+
+  /** The bank account number, or the wallet phone number for mobile money. */
+  @IsOptional()
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[0-9+][0-9]{5,19}$/)
+  accountNumber?: string;
+
+  /** The account holder name the provider registers the recipient under. */
+  @IsOptional()
+  @IsString()
+  @Transform(trimmed)
+  @Length(2, 100)
+  accountName?: string;
 
   @IsString()
   @Transform(trimmed)

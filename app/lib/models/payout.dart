@@ -3,6 +3,12 @@
 /// A payout destination staff recorded with the provider. Creators cannot
 /// create these themselves; they only appear here as verified facts.
 class PayoutDestination {
+  static const _carrierNames = {
+    'MTN': 'MTN MoMo',
+    'VOD': 'Telecel Cash',
+    'ATL': 'AirtelTigo Cash',
+  };
+
   final String id;
   final String providerCode;
   final String countryCode;
@@ -52,10 +58,19 @@ class PayoutDestination {
     );
   }
 
-  /// What a creator recognises: the country and the last four digits the
-  /// provider recorded, never the raw recipient reference.
+  /// The wallet carrier a Ghanaian mobile money destination names, or null
+  /// when it is a bank account or an unknown carrier code.
+  String? get carrierName => _carrierNames[bankCode];
+
+  /// What a creator recognises: the wallet carrier or the country, plus the
+  /// last four digits the provider recorded, never the raw recipient
+  /// reference.
   String get label {
     final tail = accountLast4;
+    final carrier = carrierName;
+    if (carrier != null) {
+      return tail == null ? carrier : '$carrier ••$tail';
+    }
     return tail == null ? countryCode : '$countryCode ••$tail';
   }
 }
