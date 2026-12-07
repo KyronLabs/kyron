@@ -76,6 +76,36 @@ describe('creator payout surface', () => {
       const rows = await service.listForCreator('creator-1');
       expect(rows[0].fiatAmountMinor).toBe('4250');
     });
+
+    it('selects the destination fields the app parses', async () => {
+      let captured: unknown;
+      const prisma = {
+        creatorWithdrawal: {
+          findMany: jest.fn((args: unknown) => {
+            captured = args;
+            return [];
+          }),
+        },
+      };
+      const service = new CreatorWithdrawalsService(
+        prisma as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      await service.listForCreator('creator-1');
+      const call = captured as {
+        select: { destination: { select: Record<string, boolean> } };
+      };
+      expect(call.select.destination.select).toMatchObject({
+        id: true,
+        providerCode: true,
+        countryCode: true,
+        currency: true,
+        accountLast4: true,
+        status: true,
+      });
+    });
   });
 
   describe('recordDestination', () => {
