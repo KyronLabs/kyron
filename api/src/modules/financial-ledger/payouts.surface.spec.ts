@@ -97,13 +97,14 @@ describe('creator payout surface', () => {
       const call = captured as {
         select: { destination: { select: Record<string, boolean> } };
       };
-      expect(call.select.destination.select).toMatchObject({
+      expect(call.select.destination.select).toEqual({
         id: true,
         providerCode: true,
         countryCode: true,
         currency: true,
         accountLast4: true,
         status: true,
+        createdAt: true,
       });
     });
   });

@@ -885,6 +885,7 @@ export class CreatorWithdrawalsService {
             currency: true,
             accountLast4: true,
             status: true,
+            createdAt: true,
           },
         },
         attempts: {
