@@ -44,6 +44,14 @@ export interface BankPayoutResult {
   errorCode?: string;
 }
 
+/**
+ * Mobile-money carrier codes we recognise at payout destinations, with the
+ * Paystack codes for the Ghanaian wallets (MTN MoMo, Telecel Cash,
+ * AirtelTigo Cash). Mobile money is a Ghana corridor: a destination that
+ * names one of these carriers must be a Ghanaian cedi destination.
+ */
+export const MOBILE_MONEY_CARRIER_CODES = ['MTN', 'VOD', 'ATL'] as const;
+
 export abstract class BankPayoutProvider {
   abstract isConfigured(): boolean;
 
@@ -1377,6 +1385,17 @@ export class CreatorWithdrawalsService {
     ) {
       throw new BadRequestException(
         'The payout destination details are invalid.',
+      );
+    }
+    if (
+      input.bankCode !== undefined &&
+      (MOBILE_MONEY_CARRIER_CODES as readonly string[]).includes(
+        input.bankCode,
+      ) &&
+      (input.currency !== 'GHS' || input.countryCode !== 'GH')
+    ) {
+      throw new BadRequestException(
+        'Mobile money destinations are Ghana-only.',
       );
     }
 

@@ -151,7 +151,12 @@ describe('payout webhook ingress', () => {
     const outcome = await controller({
       status: 'RECEIVED',
       eventId: 'evt-id-1',
-    }).ingest('sandbox', { 'x-payout-webhook-secret': 'x' }, { ok: true });
+    }).ingest(
+      'sandbox',
+      {} as never,
+      { 'x-payout-webhook-secret': 'x' },
+      { ok: true },
+    );
     expect(outcome).toEqual({
       status: 'RECEIVED',
       eventId: 'evt-id-1',
@@ -162,6 +167,7 @@ describe('payout webhook ingress', () => {
   it('returns duplicates without reconciling', async () => {
     const outcome = await controller({ status: 'DUPLICATE' }).ingest(
       'sandbox',
+      {} as never,
       {},
       { ok: true },
     );
