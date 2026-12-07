@@ -198,8 +198,7 @@ class _Entry {
 List<_Entry> _mergedHistory(_WalletHistory history) {
   final entries = [
     for (final row in history.rows) _Entry(row),
-    for (final withdrawal in history.withdrawals)
-      _Entry.withdrawal(withdrawal),
+    for (final withdrawal in history.withdrawals) _Entry.withdrawal(withdrawal),
   ]..sort((a, b) => b.time.compareTo(a.time));
   return entries;
 }
@@ -270,12 +269,11 @@ class _LedgerRow extends StatelessWidget {
       }),
       subtitle: Text(switch ((row.kind, row.orderId)) {
         ('PURCHASE_GRANT', final order?) => order,
-        ('RECOVERY' || 'CORRECTION', final order?) =>
-          order ??
-              strings.ui(
-                'ui_wallet_list_wallet_adjustment',
-                'Wallet adjustment',
-              ),
+        ('RECOVERY' || 'CORRECTION', final order?) => order ??
+            strings.ui(
+              'ui_wallet_list_wallet_adjustment',
+              'Wallet adjustment',
+            ),
         _ => DateFormat.yMMMd(
             locale,
           ).add_jm().format(row.time),
