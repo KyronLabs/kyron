@@ -33,7 +33,6 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
     final results = await Future.wait<Object?>([
       _walletSafe(),
       ref.read(payoutsRepositoryProvider).destinations(),
-      ref.read(payoutsRepositoryProvider).withdrawals(),
     ]);
     final wallet = results[0] as GiftWallet?;
     _WithdrawalBalance? balance;
@@ -46,7 +45,6 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
     return _PayoutsData(
       balance: balance,
       destinations: results[1] as List<PayoutDestination>,
-      withdrawals: results[2] as List<CreatorWithdrawal>,
     );
   }
 
@@ -104,7 +102,6 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
             child: _PayoutsList(
               balance: data.balance,
               destinations: data.destinations,
-              withdrawals: data.withdrawals,
               onRefresh: _refresh,
             ),
           );
@@ -126,12 +123,10 @@ class _WithdrawalBalance {
 class _PayoutsData {
   final _WithdrawalBalance? balance;
   final List<PayoutDestination> destinations;
-  final List<CreatorWithdrawal> withdrawals;
 
   const _PayoutsData({
     required this.balance,
     required this.destinations,
-    required this.withdrawals,
   });
 }
 
@@ -139,20 +134,35 @@ class _PayoutsList extends StatelessWidget {
   const _PayoutsList({
     required this.balance,
     required this.destinations,
-    required this.withdrawals,
     required this.onRefresh,
   });
 
   final _WithdrawalBalance? balance;
   final List<PayoutDestination> destinations;
-  final List<CreatorWithdrawal> withdrawals;
   final Future<void> Function() onRefresh;
+
+  /// The distinct places a payout can go: one per provider and currency,
+  /// the newest active destination winning, so re-recorded accounts do not
+  /// stack up as identical rows.
+  List<PayoutDestination> _activeDestinations() {
+    final active = destinations.where((d) => d.status == 'ACTIVE').toList();
+    active.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final chosen = <String, PayoutDestination>{};
+    for (final destination in active) {
+      chosen.putIfAbsent(
+        '${destination.providerCode} · ${destination.currency}',
+        () => destination,
+      );
+    }
+    final options = chosen.values.toList();
+    options.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return options;
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    final activeDestinations =
-        destinations.where((d) => d.status == 'ACTIVE').toList();
+    final activeDestinations = _activeDestinations();
     final unavailable = strings.ui(
       'ui_payouts_balance_unavailable',
       'Unavailable right now',
@@ -211,23 +221,43 @@ class _PayoutsList extends StatelessWidget {
           ),
         ),
         const Hairline(),
-        ListTile(
-          title: Text(strings.ui('ui_payouts_history', 'Withdrawal requests')),
-        ),
-        if (withdrawals.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(SpacingTokens.space16),
-            child: Text(
-              strings.ui(
-                'ui_payouts_history_empty',
-                'No withdrawal requests yet.',
+        Padding(
+          padding: const EdgeInsets.all(SpacingTokens.space16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Iconsax.tick_circle_copy,
+                color: Theme.of(context).colorScheme.primary,
               ),
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          )
-        else
-          for (final withdrawal in withdrawals)
-            _WithdrawalTile(withdrawal: withdrawal),
+              const SizedBox(width: SpacingTokens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.ui(
+                        'ui_payouts_automatic_title',
+                        'Withdrawals run themselves',
+                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: SpacingTokens.space4),
+                    Text(
+                      strings.ui(
+                        'ui_payouts_automatic_body',
+                        'A request is priced, approved and paid out '
+                            'automatically. Every withdrawal shows up in '
+                            "your Wallet's Transactions list.",
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: SpacingTokens.space16),
       ],
     );
@@ -237,9 +267,7 @@ class _PayoutsList extends StatelessWidget {
     showAppSheet<void>(
       context: context,
       builder: (context) => _RequestWithdrawalSheet(
-        destinations: destinations
-            .where((d) => d.status == 'ACTIVE')
-            .toList(growable: false),
+        destinations: _activeDestinations(),
         onRequested: onRefresh,
       ),
     );
@@ -254,89 +282,6 @@ String _coins(BuildContext context, int count) {
   return strings
       .ui('ui_gift_coins', r'$count coins')
       .replaceAll(r'$count', numbers.format(count));
-}
-
-class _WithdrawalTile extends StatelessWidget {
-  const _WithdrawalTile({required this.withdrawal});
-
-  final CreatorWithdrawal withdrawal;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toString();
-    final fiat = NumberFormat.simpleCurrency(
-      locale: locale,
-      name: withdrawal.currency,
-      decimalDigits: 2,
-    ).format(int.parse(withdrawal.fiatAmountMinor) / 100);
-    final theme = Theme.of(context);
-    final failed = withdrawal.status == 'FAILED';
-    final lines = <String>[
-      DateFormat.yMMMd(locale).add_Hm().format(withdrawal.requestedAt),
-      '≈ $fiat ${strings.ui('ui_payouts_requested', 'requested')}',
-    ];
-    if (failed && withdrawal.failureCode != null) {
-      final reason = strings.ui(
-        'ui_payouts_failed_reason',
-        'Did not go through',
-      );
-      lines.add('$reason (${withdrawal.failureCode})');
-    }
-    return ListTile(
-      leading: Icon(
-        failed ? Iconsax.close_circle_copy : Iconsax.tick_circle_copy,
-        color: failed ? theme.colorScheme.error : theme.colorScheme.primary,
-      ),
-      title: Text(_coins(context, withdrawal.coinAmount)),
-      subtitle: Text(lines.join(' · ')),
-      trailing: _StatusChip(status: withdrawal.status),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    String label;
-    Color color;
-    if (status == 'PAID') {
-      label = strings.ui('ui_payouts_status_paid', 'Paid');
-      color = scheme.primary;
-    } else if (status == 'FAILED') {
-      label = strings.ui('ui_payouts_status_failed', 'Failed');
-      color = scheme.error;
-    } else if (status == 'PROCESSING' || status == 'APPROVED') {
-      label = status == 'PROCESSING'
-          ? strings.ui('ui_payouts_status_processing', 'Processing')
-          : strings.ui('ui_payouts_status_approved', 'Approved');
-      color = scheme.tertiary;
-    } else if (status == 'UNDER_REVIEW') {
-      label = strings.ui('ui_payouts_status_under_review', 'Under review');
-      color = scheme.secondary;
-    } else {
-      label = strings.ui('ui_payouts_status_requested', 'Requested');
-      color = scheme.secondary;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(color: color),
-      ),
-    );
-  }
 }
 
 class _RequestWithdrawalSheet extends ConsumerStatefulWidget {
@@ -430,6 +375,10 @@ class _RequestWithdrawalSheetState
                 ),
               )
             else ...[
+              Text(
+                strings.ui('ui_payouts_pay_to', 'Pay out to'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               for (final destination in widget.destinations)
                 RadioListTile<String>(
                   value: destination.id,
@@ -457,8 +406,8 @@ class _RequestWithdrawalSheetState
               Text(
                 strings.ui(
                   'ui_payouts_request_notice',
-                  'A withdrawal reserves the coins immediately and is '
-                      'reviewed by our team before the bank transfer.',
+                  'Coins are reserved immediately and the transfer is paid '
+                      'out automatically.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
