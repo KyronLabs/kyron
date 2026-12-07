@@ -22,7 +22,6 @@ import {
   readTrustedHops,
 } from './config/rate-limit';
 import { randomUUID } from 'node:crypto';
-import type { FastifyRequest } from 'fastify';
 import { MetricsService } from './infrastructure/observability/metrics.service';
 import { installRequestLogging } from './infrastructure/observability/request-log';
 import { RealtimeService } from './modules/realtime/realtime.service';
@@ -61,32 +60,15 @@ async function bootstrap() {
     // useLogger() is ever reached, so buffered records are dropped and the boot
     // fails in total silence. Unbuffered costs some log ordering at startup and
     // buys knowing why the process died.
-    { bufferLogs: false },
+    //
+    // rawBody keeps the exact request bytes on the request: some payout
+    // providers sign the bytes they sent, and a re-serialised body never
+    // matches its own signature. Nest registers its own JSON parser for this
+    // during create(), so a hand-rolled replacement would collide with it.
+    { bufferLogs: false, rawBody: true },
   );
 
   app.useLogger(['error', 'warn', 'log', 'debug', 'verbose']);
-
-  // Some payout providers sign the exact bytes they sent, and a re-serialised
-  // body never matches its own signature. Keep the raw body on the request for
-  // the routes that verify one, and parse JSON exactly as the default parser
-  // would for everybody else.
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .addContentTypeParser<string>(
-      'application/json',
-      { parseAs: 'string' },
-      (request, body, done) => {
-        (request as FastifyRequest & { rawBody?: string }).rawBody = body;
-        try {
-          done(null, JSON.parse(body));
-        } catch (error) {
-          done(
-            error instanceof Error ? error : new Error('Invalid JSON body.'),
-          );
-        }
-      },
-    );
 
   const config = app.get(ConfigService);
 

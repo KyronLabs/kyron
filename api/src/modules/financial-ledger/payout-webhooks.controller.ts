@@ -39,10 +39,14 @@ export class PayoutWebhooksController {
     const captured = (request as FastifyRequest & { rawBody?: unknown })
       .rawBody;
     const rawBody = new Uint8Array(
-      Buffer.from(
-        typeof captured === 'string' ? captured : JSON.stringify(body ?? {}),
-        'utf8',
-      ),
+      Buffer.isBuffer(captured)
+        ? captured
+        : Buffer.from(
+            typeof captured === 'string'
+              ? captured
+              : JSON.stringify(body ?? {}),
+            'utf8',
+          ),
     );
     const result = await this.reconciliation.ingest(
       providerCode,
