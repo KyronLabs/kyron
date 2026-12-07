@@ -162,6 +162,7 @@ run('payout terminal reconciliation against Postgres', () => {
     await expect(reconciliation.reconcile(fixture.eventId)).resolves.toEqual({
       status: 'PAID',
       withdrawalId: fixture.withdrawalId,
+      creatorId: fixture.creatorId,
     });
 
     const [attempt, withdrawal, reservation, event] = await Promise.all([
@@ -322,6 +323,7 @@ run('payout terminal reconciliation against Postgres', () => {
     await expect(reconciliation.reconcile(fixture.eventId)).resolves.toEqual({
       status: 'FAILED',
       withdrawalId: fixture.withdrawalId,
+      creatorId: fixture.creatorId,
     });
 
     const [attempt, withdrawal, reservation] = await Promise.all([

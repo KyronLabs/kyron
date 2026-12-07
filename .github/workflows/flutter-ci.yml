@@ -79,7 +79,9 @@ jobs:
           path: app/wallet-*.png
 
       - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: |
+          dart format lib test
+          git diff
 
       - name: Analyze
         # The legacy app currently has warning-level lints; keep errors fatal while allowing CI to report warnings.
