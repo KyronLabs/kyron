@@ -96,6 +96,15 @@ export interface CreatorPayoutSubmissionPolicy {
   enabled: boolean;
 }
 
+export interface CreatorWithdrawalAutoApprovalPolicy {
+  enabled: boolean;
+  reviewMaxCoins: number | null;
+  reviewNewDestinationMinutes: number | null;
+  reviewMaxPerWindow: number | null;
+  reviewWindowHours: number | null;
+  reviewMinAccountAgeDays: number | null;
+}
+
 /**
  * Independent kill switch for bank transfers. Withdrawal requests and payout
  * submissions have separate operational approvals; submissions default closed.
@@ -105,6 +114,34 @@ export function readCreatorPayoutSubmissionPolicy(
 ): CreatorPayoutSubmissionPolicy {
   return {
     enabled: env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED === 'true',
+  };
+}
+
+export function readCreatorWithdrawalAutoApprovalPolicy(
+  env: NodeJS.ProcessEnv = process.env,
+): CreatorWithdrawalAutoApprovalPolicy {
+  const parsePositive = (raw: string | undefined): number | null => {
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  };
+  const windowHours = parsePositive(env.CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS);
+  const maxPerWindow = parsePositive(
+    env.CREATOR_WITHDRAWAL_REVIEW_MAX_PER_WINDOW,
+  );
+  const velocityConfigured = windowHours !== null && maxPerWindow !== null;
+
+  return {
+    enabled: env.CREATOR_WITHDRAWAL_AUTO_APPROVAL_ENABLED === 'true',
+    reviewMaxCoins: parsePositive(env.CREATOR_WITHDRAWAL_REVIEW_MAX_COINS),
+    reviewNewDestinationMinutes: parsePositive(
+      env.CREATOR_WITHDRAWAL_REVIEW_NEW_DESTINATION_MINUTES,
+    ),
+    reviewMaxPerWindow: velocityConfigured ? maxPerWindow : null,
+    reviewWindowHours: velocityConfigured ? windowHours : null,
+    reviewMinAccountAgeDays: parsePositive(
+      env.CREATOR_WITHDRAWAL_REVIEW_MIN_ACCOUNT_AGE_DAYS,
+    ),
   };
 }
 
@@ -142,6 +179,16 @@ export class CreatorWithdrawalsService {
   }
 
   async request(input: {
+    creatorId: string;
+    destinationId: string;
+    coinAmount: number;
+    idempotencyKey: string;
+  }) {
+    const withdrawal = await this.requestWithdrawal(input);
+    return this.autoSubmitAfterRequest(withdrawal);
+  }
+
+  private async requestWithdrawal(input: {
     creatorId: string;
     destinationId: string;
     coinAmount: number;
@@ -253,6 +300,17 @@ export class CreatorWithdrawalsService {
         ? reservation.expiresAt
         : quote.expiresAt;
 
+    const autoApproval = readCreatorWithdrawalAutoApprovalPolicy();
+    const riskCodes = autoApproval.enabled
+      ? await this.evaluateWithdrawalRisk({
+          creatorId: input.creatorId,
+          coinAmount: input.coinAmount,
+          destinationCreatedAt: destination.createdAt,
+          now,
+        })
+      : [];
+    const autoApproved = autoApproval.enabled && riskCodes.length === 0;
+
     return this.prisma.$transaction(async (tx) => {
       const fxQuote = await tx.fxQuote.create({
         data: {
@@ -277,6 +335,9 @@ export class CreatorWithdrawalsService {
           coinAmount: input.coinAmount,
           currency: destination.currency,
           fiatAmountMinor: quote.targetAmountMinor,
+          status: autoApproved ? CreatorWithdrawalStatus.APPROVED : undefined,
+          autoApprovedAt: autoApproved ? now : null,
+          riskCodes: riskCodes.length > 0 ? riskCodes.join(',') : null,
         },
       });
       await tx.financialAuditEvent.create({
@@ -295,8 +356,131 @@ export class CreatorWithdrawalsService {
           },
         },
       });
+      if (autoApproved) {
+        await tx.financialAuditEvent.create({
+          data: {
+            actorId: input.creatorId,
+            eventType: 'CREATOR_WITHDRAWAL_AUTO_APPROVED',
+            subjectType: 'CREATOR_WITHDRAWAL',
+            subjectId: withdrawal.id,
+            requestId: input.idempotencyKey,
+            metadata: {
+              coinAmount: input.coinAmount,
+              currency: destination.currency,
+              fiatAmountMinor: quote.targetAmountMinor.toString(),
+              fxQuoteId: fxQuote.id,
+              reservationId: reservation.id,
+            },
+          },
+        });
+      } else if (riskCodes.length > 0) {
+        await tx.financialAuditEvent.create({
+          data: {
+            actorId: input.creatorId,
+            eventType: 'CREATOR_WITHDRAWAL_FLAGGED_FOR_REVIEW',
+            subjectType: 'CREATOR_WITHDRAWAL',
+            subjectId: withdrawal.id,
+            requestId: input.idempotencyKey,
+            metadata: { riskCodes },
+          },
+        });
+      }
       return withdrawal;
     });
+  }
+
+  /**
+   * A clean auto-approved withdrawal goes straight to the payout provider in
+   * the same request. Anything the policy, provider or persistence blocks is
+   * left in its current state for the operator surface or webhook
+   * reconciliation to finish; the creator is never shown a broken request.
+   */
+  private async autoSubmitAfterRequest<
+    T extends { id: string; status: CreatorWithdrawalStatus },
+  >(withdrawal: T) {
+    if (withdrawal.status !== CreatorWithdrawalStatus.APPROVED) {
+      return withdrawal;
+    }
+    if (
+      !readCreatorPayoutSubmissionPolicy().enabled ||
+      !this.payoutProvider.isConfigured()
+    ) {
+      return withdrawal;
+    }
+    try {
+      await this.submitApproved(withdrawal.id);
+    } catch {
+      return this.reloadWithdrawalOrSelf(withdrawal);
+    }
+    return this.reloadWithdrawalOrSelf(withdrawal);
+  }
+
+  private async reloadWithdrawalOrSelf<T extends { id: string }>(
+    withdrawal: T,
+  ) {
+    const current = await this.prisma.creatorWithdrawal.findUnique({
+      where: { id: withdrawal.id },
+    });
+    return current ?? withdrawal;
+  }
+
+  /**
+   * Rule-based review gate for auto-approval. Every threshold is operator
+   * configured; unset thresholds disable their signal entirely.
+   */
+  private async evaluateWithdrawalRisk(input: {
+    creatorId: string;
+    coinAmount: number;
+    destinationCreatedAt: Date;
+    now: Date;
+  }): Promise<string[]> {
+    const autoApproval = readCreatorWithdrawalAutoApprovalPolicy();
+    const codes: string[] = [];
+    if (
+      autoApproval.reviewMaxCoins !== null &&
+      input.coinAmount > autoApproval.reviewMaxCoins
+    ) {
+      codes.push('AMOUNT_ABOVE_REVIEW_CAP');
+    }
+    if (
+      autoApproval.reviewNewDestinationMinutes !== null &&
+      input.now.getTime() - input.destinationCreatedAt.getTime() <
+        autoApproval.reviewNewDestinationMinutes * 60_000
+    ) {
+      codes.push('NEW_PAYOUT_DESTINATION');
+    }
+    if (
+      autoApproval.reviewMaxPerWindow !== null &&
+      autoApproval.reviewWindowHours !== null
+    ) {
+      const prior = await this.prisma.creatorWithdrawal.count({
+        where: {
+          creatorId: input.creatorId,
+          requestedAt: {
+            gte: new Date(
+              input.now.getTime() - autoApproval.reviewWindowHours * 3_600_000,
+            ),
+          },
+        },
+      });
+      if (prior >= autoApproval.reviewMaxPerWindow) {
+        codes.push('WITHDRAWAL_VELOCITY');
+      }
+    }
+    if (autoApproval.reviewMinAccountAgeDays !== null) {
+      const creator = await this.prisma.user.findUnique({
+        where: { id: input.creatorId },
+        select: { createdAt: true },
+      });
+      if (
+        !creator ||
+        input.now.getTime() - creator.createdAt.getTime() <
+          autoApproval.reviewMinAccountAgeDays * 86_400_000
+      ) {
+        codes.push('YOUNG_CREATOR_ACCOUNT');
+      }
+    }
+    return codes;
   }
 
   /**
@@ -566,6 +750,7 @@ export class CreatorWithdrawalsService {
         approvalRequestedAt: true,
         approvedById: true,
         approvedAt: true,
+        autoApprovedAt: true,
         destination: {
           select: {
             creatorId: true,
@@ -618,12 +803,13 @@ export class CreatorWithdrawalsService {
       blockers.push('WITHDRAWAL_NOT_APPROVED');
     }
     if (
-      !withdrawal.approvalRequestId ||
-      !withdrawal.approvalRequestedById ||
-      !withdrawal.approvalRequestedAt ||
-      !withdrawal.approvedById ||
-      !withdrawal.approvedAt ||
-      withdrawal.approvalRequestedById === withdrawal.approvedById
+      !withdrawal.autoApprovedAt &&
+      (!withdrawal.approvalRequestId ||
+        !withdrawal.approvalRequestedById ||
+        !withdrawal.approvalRequestedAt ||
+        !withdrawal.approvedById ||
+        !withdrawal.approvedAt ||
+        withdrawal.approvalRequestedById === withdrawal.approvedById)
     ) {
       blockers.push('DUAL_CONTROL_APPROVAL_INCOMPLETE');
     }
@@ -739,12 +925,13 @@ export class CreatorWithdrawalsService {
         );
       }
       if (
-        !withdrawal.approvalRequestId ||
-        !withdrawal.approvalRequestedById ||
-        !withdrawal.approvalRequestedAt ||
-        !withdrawal.approvedById ||
-        !withdrawal.approvedAt ||
-        withdrawal.approvalRequestedById === withdrawal.approvedById
+        !withdrawal.autoApprovedAt &&
+        (!withdrawal.approvalRequestId ||
+          !withdrawal.approvalRequestedById ||
+          !withdrawal.approvalRequestedAt ||
+          !withdrawal.approvedById ||
+          !withdrawal.approvedAt ||
+          withdrawal.approvalRequestedById === withdrawal.approvedById)
       ) {
         throw new ConflictException(
           'A complete dual-control approval by two different administrators is required before payout submission.',
