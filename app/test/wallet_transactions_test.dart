@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/gift.dart';
+import 'package:kyron_app/models/payout.dart';
 import 'package:kyron_app/models/user.dart';
 import 'package:kyron_app/providers/auth_provider.dart';
 import 'package:kyron_app/providers/gifts_provider.dart';
+import 'package:kyron_app/providers/payouts_provider.dart';
 import 'package:kyron_app/repositories/gifts_repository.dart';
+import 'package:kyron_app/repositories/payouts_repository.dart';
 import 'package:kyron_app/screens/wallet_transaction_detail_screen.dart';
 import 'package:kyron_app/screens/wallet_transactions_screen.dart';
 
@@ -20,10 +24,26 @@ class _Gifts extends Fake implements GiftsRepository {
   Future<List<WalletTransaction>> transactions() async => rows;
 }
 
+class _Payouts extends Fake implements PayoutsRepository {
+  _Payouts({this.withdrawalList = const [], this.fail = false});
+
+  final List<CreatorWithdrawal> withdrawalList;
+  final bool fail;
+
+  @override
+  Future<List<CreatorWithdrawal>> withdrawals() async {
+    if (fail) {
+      throw DioException(requestOptions: RequestOptions(path: '/'));
+    }
+    return withdrawalList;
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester,
   List<WalletTransaction> rows, {
   WalletTransactionFocus? focus,
+  PayoutsRepository? payouts,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 960);
@@ -35,6 +55,7 @@ Future<void> _pump(
           (ref) => User(id: 'me', email: 'me@example.test'),
         ),
         giftsRepositoryProvider.overrideWithValue(_Gifts(rows)),
+        payoutsRepositoryProvider.overrideWithValue(payouts ?? _Payouts()),
       ],
       child: MaterialApp(
         home: WalletTransactionsScreen(userId: 'me', focus: focus),
@@ -58,6 +79,32 @@ WalletTransaction _purchase({bool refundable = true, String? status}) =>
       purchaseTime: DateTime(2026, 12, 6, 11, 19, 53),
       purchaseStatus: status ?? 'CONSUMED',
       refundable: refundable,
+    );
+
+CreatorWithdrawal _withdrawal() => CreatorWithdrawal(
+      id: 'w-1',
+      status: 'PAID',
+      coinAmount: 100,
+      currency: 'USD',
+      fiatAmountMinor: '850',
+      requestedAt: DateTime(2026, 12, 7, 9, 30),
+      completedAt: DateTime(2026, 12, 7, 10),
+      destination: PayoutDestination(
+        id: 'd-1',
+        providerCode: 'sandbox',
+        countryCode: 'US',
+        currency: 'USD',
+        status: 'ACTIVE',
+        createdAt: DateTime(2026, 12, 6, 8),
+      ),
+      attempts: [
+        PayoutAttempt(
+          id: 'a-1',
+          status: 'SUCCEEDED',
+          submittedAt: DateTime(2026, 12, 7, 9, 40),
+          completedAt: DateTime(2026, 12, 7, 10),
+        ),
+      ],
     );
 
 void main() {
@@ -167,5 +214,40 @@ void main() {
 
     expect(find.text('Purchased coins'), findsOneWidget);
     expect(find.byType(WalletTransactionDetailScreen), findsNothing);
+  });
+
+  testWidgets('a withdrawal request opens its own detail', (tester) async {
+    await _pump(
+      tester,
+      [_purchase()],
+      payouts: _Payouts(withdrawalList: [_withdrawal()]),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Withdrawal request'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Purchased coins'), findsOneWidget);
+
+    await tester.tap(find.text('Withdrawal request'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Destination'), findsOneWidget);
+    expect(find.text('US'), findsOneWidget);
+    expect(find.text('Requested'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Reference'), findsOneWidget);
+    expect(find.text('w-1'), findsOneWidget);
+    expect(find.text('Payout attempts'), findsOneWidget);
+  });
+
+  testWidgets('a broken payouts feed leaves the coin history standing', (
+    tester,
+  ) async {
+    await _pump(tester, [_purchase()], payouts: _Payouts(fail: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Purchased coins'), findsOneWidget);
+    expect(find.text('Withdrawal request'), findsNothing);
   });
 }
