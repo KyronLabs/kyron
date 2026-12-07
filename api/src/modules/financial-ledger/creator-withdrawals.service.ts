@@ -880,9 +880,11 @@ export class CreatorWithdrawalsService {
         destination: {
           select: {
             id: true,
+            providerCode: true,
             countryCode: true,
             currency: true,
             accountLast4: true,
+            status: true,
           },
         },
         attempts: {
