@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -81,6 +82,28 @@ export class DisabledBankPayoutProvider extends BankPayoutProvider {
         'No bank payout provider has been configured.',
       ),
     );
+  }
+}
+
+/**
+ * A terminal settlement writer. Implementations record provider evidence and
+ * reconcile it through the normal reconciliation path; the withdrawal flow
+ * calls it once a submission is durably SUBMITTED.
+ */
+export abstract class PayoutSettlementSink {
+  abstract settle(input: {
+    withdrawalId: string;
+    idempotencyKey: string;
+    providerTransferRef: string;
+    amountMinor: bigint;
+    currency: string;
+  }): Promise<void>;
+}
+
+/** Default sink that records nothing; used until a provider supplies one. */
+export class DisabledPayoutSettlementSink extends PayoutSettlementSink {
+  settle(): Promise<void> {
+    return Promise.resolve();
   }
 }
 
@@ -172,6 +195,8 @@ export class CreatorWithdrawalsService {
     private readonly earnings: CreatorEarningsService,
     private readonly fxProvider: FxQuoteProvider,
     private readonly payoutProvider: BankPayoutProvider,
+    @Optional()
+    private readonly settlementSink: PayoutSettlementSink = new DisabledPayoutSettlementSink(),
   ) {}
 
   policy(): CreatorWithdrawalPolicy {
@@ -1228,6 +1253,19 @@ export class CreatorWithdrawalsService {
       });
       throw error;
     }
+
+    // The sink records terminal provider evidence and reconciles it through
+    // the normal path. A sink failure leaves an unprocessed event for the
+    // operations report and reprocess endpoint; the submission stands.
+    await this.settlementSink
+      .settle({
+        withdrawalId: prepared.withdrawal.id,
+        idempotencyKey: prepared.attempt.idempotencyKey,
+        providerTransferRef: result.providerTransferRef,
+        amountMinor: prepared.withdrawal.fiatAmountMinor,
+        currency: prepared.withdrawal.currency,
+      })
+      .catch(() => undefined);
 
     return { status: 'SUBMITTED' as const };
   }
