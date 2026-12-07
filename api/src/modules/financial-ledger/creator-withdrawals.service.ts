@@ -617,6 +617,96 @@ export class CreatorWithdrawalsService {
   }
 
   /**
+   * Operator queue of withdrawals. Defaults to everything still in flight;
+   * finalized withdrawals are listed only when explicitly asked for.
+   */
+  async listForOperators(input: {
+    status?: string;
+    flagged?: boolean;
+    limit?: number;
+    actorId: string;
+  }) {
+    const limit = input.limit ?? 100;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new BadRequestException('limit must be between 1 and 500.');
+    }
+    const validStatuses = Object.values(CreatorWithdrawalStatus) as string[];
+    if (input.status && !validStatuses.includes(input.status)) {
+      throw new BadRequestException('status is not a withdrawal status.');
+    }
+    const where: {
+      status: { in: CreatorWithdrawalStatus[] };
+      riskCodes?: { not: null };
+    } = {
+      status: {
+        in: input.status
+          ? [input.status as CreatorWithdrawalStatus]
+          : [
+              CreatorWithdrawalStatus.REQUESTED,
+              CreatorWithdrawalStatus.UNDER_REVIEW,
+              CreatorWithdrawalStatus.APPROVED,
+              CreatorWithdrawalStatus.PROCESSING,
+            ],
+      },
+    };
+    if (input.flagged) {
+      where.riskCodes = { not: null };
+    }
+
+    const rows = await this.prisma.creatorWithdrawal.findMany({
+      where,
+      orderBy: { requestedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        creatorId: true,
+        status: true,
+        riskCodes: true,
+        autoApprovedAt: true,
+        coinAmount: true,
+        currency: true,
+        fiatAmountMinor: true,
+        requestedAt: true,
+        approvedAt: true,
+        completedAt: true,
+        failureCode: true,
+        approvalRequestedById: true,
+        approvedById: true,
+        destination: {
+          select: {
+            providerCode: true,
+            countryCode: true,
+            currency: true,
+            accountLast4: true,
+          },
+        },
+        _count: {
+          select: { attempts: true },
+        },
+      },
+    });
+
+    await this.prisma.financialAuditEvent.create({
+      data: {
+        actorId: input.actorId,
+        eventType: 'CREATOR_WITHDRAWAL_QUEUE_VIEWED',
+        subjectType: 'CREATOR_WITHDRAWAL_QUEUE',
+        subjectId: input.actorId,
+        metadata: {
+          status: input.status ?? 'OPEN',
+          flaggedOnly: input.flagged === true,
+          returned: rows.length,
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      ...row,
+      fiatAmountMinor: row.fiatAmountMinor.toString(),
+    }));
+  }
+
+  /**
    * Operator cancellation of a withdrawal that cannot proceed, e.g. its FX
    * quote expired after dual-control approval. Releases the reservation the
    * same way a provider rejection does; a submitted payout must still be

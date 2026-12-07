@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -66,6 +67,32 @@ export class ReprocessPayoutProviderEventDto {
   @Transform(trimmed)
   @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
   requestId!: string;
+}
+
+/** Bounded query for the operator withdrawal queue. */
+export class CreatorWithdrawalQueueQueryDto {
+  @IsOptional()
+  @IsIn([
+    'REQUESTED',
+    'UNDER_REVIEW',
+    'APPROVED',
+    'PROCESSING',
+    'FAILED',
+    'PAID',
+  ])
+  status?: string;
+
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  flagged?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
 }
 
 /** Idempotency key for the two-person withdrawal approval workflow. */

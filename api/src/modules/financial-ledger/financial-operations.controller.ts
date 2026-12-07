@@ -14,6 +14,7 @@ import type { AuthRequest } from '../../common/types/auth-request';
 import { FinancialOperationsGuard } from './financial-operations.guard';
 import {
   CreatorWithdrawalApprovalDto,
+  CreatorWithdrawalQueueQueryDto,
   PayoutOperationsReportQueryDto,
   ReprocessPayoutProviderEventDto,
   RequestPayoutManualReviewDto,
@@ -175,6 +176,24 @@ export class FinancialOperationsController {
       currency: dto.currency,
       bankCode: dto.bankCode,
       accountLast4: dto.accountLast4,
+    });
+  }
+
+  /**
+   * Operator queue of withdrawals still moving money or awaiting review.
+   * Auto-approved withdrawals pass through here only until their webhook or
+   * rejection lands; flagged ones stay until a decision is made.
+   */
+  @Get('creator-withdrawals')
+  withdrawalQueue(
+    @Req() request: AuthRequest,
+    @Query() query: CreatorWithdrawalQueueQueryDto,
+  ) {
+    return this.withdrawals.listForOperators({
+      status: query.status,
+      flagged: query.flagged,
+      limit: query.limit,
+      actorId: request.user.id,
     });
   }
 
