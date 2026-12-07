@@ -171,11 +171,23 @@ export class FinancialOperationsController {
       actorId: request.user.id,
       requestId: dto.requestId,
       providerCode: dto.providerCode,
-      providerRecipientRef: dto.providerRecipientRef,
+      ...(dto.providerRecipientRef
+        ? { providerRecipientRef: dto.providerRecipientRef }
+        : {}),
       countryCode: dto.countryCode,
       currency: dto.currency,
       bankCode: dto.bankCode,
       accountLast4: dto.accountLast4,
+      ...(dto.recipientType && dto.accountNumber && dto.accountName
+        ? {
+            recipient: {
+              kind: dto.recipientType,
+              accountNumber: dto.accountNumber,
+              bankCode: dto.bankCode ?? '',
+              accountName: dto.accountName,
+            },
+          }
+        : {}),
     });
   }
 

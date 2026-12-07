@@ -9,6 +9,7 @@ import {
   BankPayoutProvider,
   FxQuoteProvider,
   type FxQuoteResult,
+  type PayoutRecipientResult,
 } from './creator-withdrawals.service';
 import {
   type NormalizedPayoutWebhookEvent,
@@ -167,7 +168,88 @@ export class PaystackBankPayoutProvider extends BankPayoutProvider {
       `Paystack transfer outcome is unknown (HTTP ${response.status}).`,
     );
   }
+
+  /**
+   * Creates a transfer recipient from staff-verified account details, so a
+   * Ghanaian creator lands in the system as an MTN, Telecel or AirtelTigo
+   * wallet or a bank account without anybody copying provider codes around.
+   * A refusal means the details were wrong for this corridor, which the
+   * recording staff sees immediately; a network failure says nothing about
+   * whether the recipient exists and stays an error.
+   */
+  async createRecipient(input: {
+    providerCode: string;
+    kind: 'bank' | 'mobile_money';
+    currency: string;
+    countryCode: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+  }): Promise<PayoutRecipientResult> {
+    const secret = paystackSecretKey();
+    if (!paystackPayoutMode() || !secret) {
+      throw new Error('The Paystack bank payout provider is not configured.');
+    }
+    const type = PAYSTACK_RECIPIENT_TYPES[input.kind];
+    if (!type) {
+      throw new Error('This recipient kind is not supported here.');
+    }
+    let response: Response;
+    try {
+      response = await fetch(`${PAYSTACK_API_BASE}/transferrecipient`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          type,
+          name: input.accountName,
+          account_number: input.accountNumber,
+          bank_code: input.bankCode,
+          currency: input.currency,
+        }),
+      });
+    } catch (error) {
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+    const payload = (await response.json().catch(() => null)) as {
+      status?: boolean;
+      message?: string;
+      data?: {
+        recipient_code?: string;
+        details?: { account_number?: string } | null;
+      } | null;
+    } | null;
+    if (response.ok && payload?.status === true) {
+      const recipientCode = payload.data?.recipient_code;
+      if (!recipientCode) {
+        throw new Error('Paystack returned no recipient code.');
+      }
+      const recorded =
+        payload.data?.details?.account_number ?? input.accountNumber;
+      const last4 = recorded.replace(/\D/g, '').slice(-4);
+      return {
+        providerRecipientRef: recipientCode,
+        ...(last4.length === 4 ? { accountLast4: last4 } : {}),
+      };
+    }
+    if (response.status >= 400 && response.status < 500) {
+      throw new BadRequestException(
+        payload?.message?.slice(0, 200) ||
+          'The payout provider rejected these account details.',
+      );
+    }
+    throw new Error(
+      `Paystack recipient creation outcome is unknown (HTTP ${response.status}).`,
+    );
+  }
 }
+
+const PAYSTACK_RECIPIENT_TYPES = {
+  bank: 'nuban',
+  mobile_money: 'mobile_money',
+} as const;
 
 const PAYSTACK_TERMINAL_OUTCOMES: Record<string, PayoutProviderEventOutcome> = {
   'transfer.success': PayoutProviderEventOutcome.SUCCEEDED,

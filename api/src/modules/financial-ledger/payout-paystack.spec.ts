@@ -233,6 +233,124 @@ describe('paystack transfer submission', () => {
   });
 });
 
+describe('paystack recipient creation', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('creates a mobile money recipient for a Ghanaian wallet', async () => {
+    await withEnv(
+      { PAYOUT_PROVIDER_MODE: 'paystack', PAYSTACK_SECRET_KEY: SECRET_KEY },
+      async () => {
+        const fetchMock = jest.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              status: true,
+              message: 'Recipient created',
+              data: {
+                recipient_code: 'RCP_new_1',
+                details: { account_number: '0244000123' },
+              },
+            }),
+            { status: 200 },
+          ),
+        );
+        jest.spyOn(global, 'fetch').mockImplementation(fetchMock);
+
+        const result = await new PaystackBankPayoutProvider().createRecipient({
+          providerCode: PAYSTACK_PROVIDER_CODE,
+          kind: 'mobile_money',
+          currency: 'GHS',
+          countryCode: 'GH',
+          accountNumber: '0244000123',
+          bankCode: 'MTN',
+          accountName: 'Ama Mensah',
+        });
+
+        expect(result).toEqual({
+          providerRecipientRef: 'RCP_new_1',
+          accountLast4: '0123',
+        });
+        const [url, init] = fetchMock.mock.calls[0] as [
+          string,
+          { body?: string },
+        ];
+        expect(url).toBe('https://api.paystack.co/transferrecipient');
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          type: 'mobile_money',
+          name: 'Ama Mensah',
+          account_number: '0244000123',
+          bank_code: 'MTN',
+          currency: 'GHS',
+        });
+      },
+    );
+  });
+
+  it('creates a bank recipient of the nuban kind', async () => {
+    await withEnv(
+      { PAYOUT_PROVIDER_MODE: 'paystack', PAYSTACK_SECRET_KEY: SECRET_KEY },
+      async () => {
+        const fetchMock = jest.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              status: true,
+              data: { recipient_code: 'RCP_bank_1' },
+            }),
+            { status: 200 },
+          ),
+        );
+        jest.spyOn(global, 'fetch').mockImplementation(fetchMock);
+
+        const result = await new PaystackBankPayoutProvider().createRecipient({
+          providerCode: PAYSTACK_PROVIDER_CODE,
+          kind: 'bank',
+          currency: 'GHS',
+          countryCode: 'GH',
+          accountNumber: '1234567890123',
+          bankCode: 'ALG',
+          accountName: 'Ama Mensah',
+        });
+
+        expect(result.providerRecipientRef).toBe('RCP_bank_1');
+        const [, init] = fetchMock.mock.calls[0] as [string, { body?: string }];
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          type: 'nuban',
+          bank_code: 'ALG',
+        });
+      },
+    );
+  });
+
+  it("surfaces a refusal as the provider's own message", async () => {
+    await withEnv(
+      { PAYOUT_PROVIDER_MODE: 'paystack', PAYSTACK_SECRET_KEY: SECRET_KEY },
+      async () => {
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(
+            new Response(
+              JSON.stringify({ status: false, message: 'Invalid bank code' }),
+              { status: 400 },
+            ),
+          );
+
+        await expect(
+          new PaystackBankPayoutProvider().createRecipient({
+            providerCode: PAYSTACK_PROVIDER_CODE,
+            kind: 'mobile_money',
+            currency: 'GHS',
+            countryCode: 'GH',
+            accountNumber: '0244000123',
+            bankCode: 'MTN',
+            accountName: 'Ama Mensah',
+          }),
+        ).rejects.toThrow('Invalid bank code');
+      },
+    );
+  });
+});
+
 describe('paystack webhook verification', () => {
   const provider = new PaystackPayoutWebhookProvider();
   const payload = JSON.stringify({

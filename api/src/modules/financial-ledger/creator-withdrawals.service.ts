@@ -52,6 +52,14 @@ export interface BankPayoutResult {
  */
 export const MOBILE_MONEY_CARRIER_CODES = ['MTN', 'VOD', 'ATL'] as const;
 
+/** The kind of payout account a recipient stands for. */
+export type PayoutRecipientKind = 'bank' | 'mobile_money';
+
+export interface PayoutRecipientResult {
+  providerRecipientRef: string;
+  accountLast4?: string;
+}
+
 export abstract class BankPayoutProvider {
   abstract isConfigured(): boolean;
 
@@ -62,6 +70,27 @@ export abstract class BankPayoutProvider {
     amountMinor: bigint;
     idempotencyKey: string;
   }): Promise<BankPayoutResult>;
+
+  /**
+   * Creates a transfer recipient on the provider from verified account
+   * details, so staff never handle provider-specific references by hand.
+   * Providers without on-platform onboarding leave the default, which fails
+   * loudly; those flows keep committing an off-platform reference directly.
+   */
+  createRecipient(input: {
+    providerCode: string;
+    kind: PayoutRecipientKind;
+    currency: string;
+    countryCode: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+  }): Promise<PayoutRecipientResult> {
+    void input;
+    return Promise.reject(
+      new Error('This payout provider does not create recipients.'),
+    );
+  }
 }
 
 @Injectable()
@@ -1358,52 +1387,95 @@ export class CreatorWithdrawalsService {
   }
 
   /**
-   * Records a payout destination that staff verified off platform. The
-   * provider recipient reference is created by the payout provider during
-   * that onboarding; this only commits the verified fact to the ledger.
+   * Records a payout destination. Staff either commit a recipient reference
+   * they verified with the provider directly, or hand over the verified
+   * account details and the payout provider creates the recipient here;
+   * either way this only commits the verified fact to the ledger.
    */
   async recordDestination(input: {
     creatorId: string;
     actorId: string;
     requestId: string;
     providerCode: string;
-    providerRecipientRef: string;
+    providerRecipientRef?: string;
     countryCode: string;
     currency: string;
     bankCode?: string;
     accountLast4?: string;
+    recipient?: {
+      kind: PayoutRecipientKind;
+      accountNumber: string;
+      bankCode: string;
+      accountName: string;
+    };
   }) {
-    if (
-      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(input.providerCode) ||
-      !input.providerRecipientRef.trim() ||
-      input.providerRecipientRef.length > 255 ||
-      !/^[A-Z]{2}$/.test(input.countryCode) ||
-      !/^[A-Z]{3}$/.test(input.currency) ||
-      (input.bankCode !== undefined && input.bankCode.length > 40) ||
-      (input.accountLast4 !== undefined &&
-        !/^[0-9]{4}$/.test(input.accountLast4))
-    ) {
+    if (input.recipient && input.providerRecipientRef?.trim()) {
       throw new BadRequestException(
-        'The payout destination details are invalid.',
+        'Give either a provider recipient reference or account details, not both.',
       );
     }
+    // Mobile money is a Ghana corridor, whichever way the carrier was
+    // named; this gate runs before anything is asked of the provider.
+    const carrier = input.recipient?.bankCode ?? input.bankCode;
     if (
-      input.bankCode !== undefined &&
-      (MOBILE_MONEY_CARRIER_CODES as readonly string[]).includes(
-        input.bankCode,
-      ) &&
+      carrier !== undefined &&
+      (MOBILE_MONEY_CARRIER_CODES as readonly string[]).includes(carrier) &&
       (input.currency !== 'GHS' || input.countryCode !== 'GH')
     ) {
       throw new BadRequestException(
         'Mobile money destinations are Ghana-only.',
       );
     }
-
+    let providerRecipientRef = input.providerRecipientRef?.trim() ?? '';
+    let accountLast4 = input.accountLast4;
+    if (input.recipient) {
+      const details = input.recipient;
+      if (
+        !['bank', 'mobile_money'].includes(details.kind) ||
+        !/^[0-9+][0-9]{5,19}$/.test(details.accountNumber) ||
+        details.accountName.trim().length < 2 ||
+        details.accountName.length > 100 ||
+        !details.bankCode.trim() ||
+        details.bankCode.length > 40 ||
+        (details.kind === 'mobile_money' &&
+          !(MOBILE_MONEY_CARRIER_CODES as readonly string[]).includes(
+            details.bankCode,
+          ))
+      ) {
+        throw new BadRequestException(
+          'The payout account details are invalid.',
+        );
+      }
+      const created = await this.payoutProvider.createRecipient({
+        providerCode: input.providerCode,
+        kind: details.kind,
+        currency: input.currency,
+        countryCode: input.countryCode,
+        accountNumber: details.accountNumber,
+        bankCode: details.bankCode,
+        accountName: details.accountName.trim(),
+      });
+      providerRecipientRef = created.providerRecipientRef;
+      accountLast4 = created.accountLast4 ?? accountLast4;
+    }
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(input.providerCode) ||
+      !providerRecipientRef ||
+      providerRecipientRef.length > 255 ||
+      !/^[A-Z]{2}$/.test(input.countryCode) ||
+      !/^[A-Z]{3}$/.test(input.currency) ||
+      (input.bankCode !== undefined && input.bankCode.length > 40) ||
+      (accountLast4 !== undefined && !/^[0-9]{4}$/.test(accountLast4))
+    ) {
+      throw new BadRequestException(
+        'The payout destination details are invalid.',
+      );
+    }
     const existing = await this.prisma.payoutDestination.findUnique({
       where: {
         providerCode_providerRecipientRef: {
           providerCode: input.providerCode,
-          providerRecipientRef: input.providerRecipientRef,
+          providerRecipientRef,
         },
       },
     });
@@ -1421,11 +1493,11 @@ export class CreatorWithdrawalsService {
         data: {
           creatorId: input.creatorId,
           providerCode: input.providerCode,
-          providerRecipientRef: input.providerRecipientRef,
+          providerRecipientRef,
           countryCode: input.countryCode,
           currency: input.currency,
           bankCode: input.bankCode,
-          accountLast4: input.accountLast4,
+          accountLast4,
         },
       });
       await tx.financialAuditEvent.create({
@@ -1440,7 +1512,7 @@ export class CreatorWithdrawalsService {
             providerCode: input.providerCode,
             countryCode: input.countryCode,
             currency: input.currency,
-            accountLast4: input.accountLast4 ?? null,
+            accountLast4: accountLast4 ?? null,
           },
         },
       });

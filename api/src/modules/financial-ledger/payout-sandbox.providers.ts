@@ -97,6 +97,43 @@ export class SandboxBankPayoutProvider extends BankPayoutProvider {
     return sandboxPayoutMode();
   }
 
+  /**
+   * Answers with a stable stand-in recipient reference derived from the
+   * account details, so recording the same destination twice is idempotent
+   * and the capture flow is exercisable end to end without a provider.
+   */
+  createRecipient(input: {
+    providerCode: string;
+    kind: string;
+    currency: string;
+    countryCode: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+  }): Promise<{ providerRecipientRef: string; accountLast4: string }> {
+    if (!sandboxPayoutMode()) {
+      return Promise.reject(
+        new Error('The sandbox bank provider is not configured.'),
+      );
+    }
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify([
+          input.kind,
+          input.currency,
+          input.countryCode,
+          input.accountNumber,
+          input.bankCode,
+          input.accountName,
+        ]),
+      )
+      .digest('hex');
+    return Promise.resolve({
+      providerRecipientRef: `acct_test_${fingerprint.slice(0, 16)}`,
+      accountLast4: input.accountNumber.replace(/\D/g, '').slice(-4),
+    });
+  }
+
   submit(input: {
     providerCode: string;
     providerRecipientRef: string;

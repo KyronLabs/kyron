@@ -93,6 +93,7 @@ const buildHarness = () => {
   };
   const payoutProvider = {
     isConfigured: () => true,
+    createRecipient: jest.fn(),
     submit: jest.fn().mockResolvedValue({
       accepted: true,
       providerTransferRef: 'transfer-ref-1',
