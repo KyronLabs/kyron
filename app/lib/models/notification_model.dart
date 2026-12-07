@@ -23,6 +23,7 @@ enum NotificationType {
   gift,
   purchase,
   refund,
+  withdrawal,
 }
 
 /// What the team decided, as a row says it. The words are the app's, in the
@@ -159,6 +160,10 @@ class NotificationModel {
   /// What moved in the wallet, for a purchase or a refund row.
   final WalletNoticeRow? wallet;
 
+  /// What came of a withdrawal request, for a
+  /// [NotificationType.withdrawal] row.
+  final WithdrawalNoticeRow? withdrawal;
+
   const NotificationModel({
     required this.id,
     required this.type,
@@ -174,6 +179,7 @@ class NotificationModel {
     this.report,
     this.gift,
     this.wallet,
+    this.withdrawal,
   });
 
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
@@ -190,6 +196,7 @@ class NotificationModel {
         'gift' => NotificationType.gift,
         'purchase' => NotificationType.purchase,
         'refund' => NotificationType.refund,
+        'withdrawal' => NotificationType.withdrawal,
         _ => NotificationType.like,
       },
       actor: json['actor'] is Map<String, dynamic>
@@ -206,6 +213,11 @@ class NotificationModel {
           : null,
       wallet: json['wallet'] is Map<String, dynamic>
           ? WalletNoticeRow.fromJson(json['wallet'] as Map<String, dynamic>)
+          : null,
+      withdrawal: json['withdrawal'] is Map<String, dynamic>
+          ? WithdrawalNoticeRow.fromJson(
+              json['withdrawal'] as Map<String, dynamic>,
+            )
           : null,
       postId: json['postId'] as String?,
       commentId: (json['commentId'] as String?)?.trim().isEmpty ?? true
@@ -247,7 +259,45 @@ class NotificationModel {
       type == NotificationType.account ||
       type == NotificationType.report ||
       type == NotificationType.purchase ||
-      type == NotificationType.refund;
+      type == NotificationType.refund ||
+      type == NotificationType.withdrawal;
+}
+
+/// What came of a withdrawal request, for a [NotificationType.withdrawal]
+/// row.
+class WithdrawalNoticeRow {
+  final String withdrawalId;
+  final int coins;
+
+  /// PAID, or FAILED.
+  final String status;
+  final String currency;
+  final String fiatAmountMinor;
+
+  const WithdrawalNoticeRow({
+    required this.withdrawalId,
+    required this.coins,
+    required this.status,
+    required this.currency,
+    required this.fiatAmountMinor,
+  });
+
+  factory WithdrawalNoticeRow.fromJson(Map<String, dynamic> json) {
+    final withdrawalId = json['withdrawalId'];
+    final coins = json['coins'];
+    final status = json['status'];
+    final currency = json['currency'];
+    final fiatAmountMinor = json['fiatAmountMinor'];
+    return WithdrawalNoticeRow(
+      withdrawalId: withdrawalId is String ? withdrawalId : '',
+      coins: coins is int ? coins : 0,
+      status: status is String ? status : '',
+      currency: currency is String ? currency : '',
+      fiatAmountMinor: fiatAmountMinor is String ? fiatAmountMinor : '',
+    );
+  }
+
+  bool get failed => status == 'FAILED';
 }
 
 /// What moved in the reader's wallet, for a purchase or a refund row.

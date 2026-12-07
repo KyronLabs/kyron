@@ -75,6 +75,7 @@ class _NotificationItemState extends State<NotificationItem> {
         // but the switch must still name them.
         NotificationType.purchase => Iconsax.coin_1,
         NotificationType.refund => Iconsax.minus_cirlce_copy,
+        NotificationType.withdrawal => Iconsax.send_2_copy,
       };
 
   Color _badgeColor(ColorScheme scheme) => switch (notification.type) {
@@ -348,9 +349,12 @@ class _FromKyron extends StatelessWidget {
       locale: Localizations.maybeLocaleOf(context)?.toLanguageTag(),
     );
     final report = notification.type == NotificationType.report;
+    final failedWithdrawal = notification.withdrawal?.failed ?? false;
     final rowColor = switch (notification.type) {
       NotificationType.purchase => PostActionColors.repost,
       NotificationType.refund => PostActionColors.like,
+      NotificationType.withdrawal =>
+        failedWithdrawal ? PostActionColors.like : PostActionColors.repost,
       _ => scheme.primary,
     };
 
@@ -375,6 +379,9 @@ class _FromKyron extends StatelessWidget {
                   NotificationType.report => Iconsax.flag_copy,
                   NotificationType.purchase => Iconsax.coin_1,
                   NotificationType.refund => Iconsax.minus_cirlce_copy,
+                  NotificationType.withdrawal => failedWithdrawal
+                      ? Iconsax.close_circle_copy
+                      : Iconsax.tick_circle_copy,
                   _ => Iconsax.shield_tick_copy,
                 },
                 size: 20,

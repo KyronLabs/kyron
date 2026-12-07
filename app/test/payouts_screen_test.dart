@@ -9,6 +9,7 @@ import 'package:kyron_app/providers/payouts_provider.dart';
 import 'package:kyron_app/repositories/gifts_repository.dart';
 import 'package:kyron_app/repositories/payouts_repository.dart';
 import 'package:kyron_app/screens/payouts_screen.dart';
+import 'package:kyron_app/screens/wallet_withdrawal_detail_screen.dart';
 import 'package:kyron_app/widgets/action_button.dart';
 
 /// The creator payout surface: what is available, the automatic payout
@@ -209,6 +210,8 @@ void main() {
     expect(payouts.requested.single.destinationId, 'dest-1');
     expect(payouts.requested.single.coinAmount, 100);
     expect(find.byType(TextField), findsNothing);
+    // The request lands on its own detail screen, not back on the list.
+    expect(find.byType(WalletWithdrawalDetailScreen), findsOneWidget);
   });
 
   testWidgets('a refused request says what the server said', (tester) async {

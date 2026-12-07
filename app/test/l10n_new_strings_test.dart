@@ -115,6 +115,8 @@ void main() {
     'ui_wallet_legacy_complimentary_coins',
     'ui_notif_coins_added',
     'ui_notif_coins_removed',
+    'ui_notif_withdrawal_paid',
+    'ui_notif_withdrawal_failed',
     'ui_wallet_detail_purchase_title',
     'ui_wallet_detail_recovery_title',
     'ui_wallet_detail_correction_title',

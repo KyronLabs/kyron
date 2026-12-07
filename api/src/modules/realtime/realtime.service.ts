@@ -68,6 +68,8 @@ export type RealtimeEvent =
       purchaseId?: string;
       /** The Google Play order a wallet row is about, when it names one. */
       orderId?: string;
+      /** The withdrawal a wallet row is about, when it names one. */
+      withdrawalId?: string;
     }
   /**
    * Somebody the reader talks to opened the app or put it away. Only ever

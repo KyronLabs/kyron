@@ -19,11 +19,19 @@ interface Rows {
   gifts?: unknown[];
   purchases?: unknown[];
   refunds?: unknown[];
+  withdrawals?: unknown[];
   blocks?: { blockerId: string; blockedId: string }[];
   seenAt?: Date | null;
   counts?: Partial<
     Record<
-      'like' | 'comment' | 'repost' | 'follow' | 'gift' | 'purchase' | 'refund',
+      | 'like'
+      | 'comment'
+      | 'repost'
+      | 'follow'
+      | 'gift'
+      | 'purchase'
+      | 'refund'
+      | 'withdrawal',
       number
     >
   >;
@@ -78,6 +86,10 @@ function serviceWith(rows: Rows = {}) {
     financialSourceRecord: {
       findMany: jest.fn(capture('refund', rows.refunds ?? [])),
       count: jest.fn().mockResolvedValue(rows.counts?.refund ?? 0),
+    },
+    creatorWithdrawal: {
+      findMany: jest.fn(capture('withdrawal', rows.withdrawals ?? [])),
+      count: jest.fn().mockResolvedValue(rows.counts?.withdrawal ?? 0),
     },
   };
 
@@ -405,6 +417,61 @@ describe('NotificationsService', () => {
         recipientId: ME,
         senderId: { not: null, notIn: [ME, 'dee'] },
       });
+    });
+  });
+
+  describe('withdrawals', () => {
+    const finished = (id: string, status: string, minutesAgo: number) => ({
+      id,
+      coinAmount: 100,
+      currency: 'USD',
+      fiatAmountMinor: 850n,
+      status,
+      completedAt: at(minutesAgo),
+    });
+
+    it('puts a paid or failed withdrawal on the list with what it was', async () => {
+      const { svc } = serviceWith({
+        withdrawals: [finished('w1', 'PAID', 2), finished('w2', 'FAILED', 5)],
+      });
+
+      const { items } = await svc.list(ME);
+
+      expect(items.map((row) => row.id)).toEqual([
+        'withdrawal:w1',
+        'withdrawal:w2',
+      ]);
+      expect(items[0]).toMatchObject({
+        kind: 'withdrawal',
+        actor: null,
+        withdrawal: {
+          withdrawalId: 'w1',
+          coins: 100,
+          status: 'PAID',
+          currency: 'USD',
+          fiatAmountMinor: '850',
+        },
+      });
+      expect(items[1].withdrawal).toMatchObject({ status: 'FAILED' });
+    });
+
+    it("asks only for this reader's finished withdrawals", async () => {
+      const { svc, where } = serviceWith();
+
+      await svc.list(ME);
+
+      expect(where.withdrawal).toMatchObject({
+        creatorId: ME,
+        status: { in: ['PAID', 'FAILED'] },
+      });
+    });
+
+    it('counts a fresh one on the badge', async () => {
+      const { svc } = serviceWith({
+        counts: { like: 1, withdrawal: 2 },
+      });
+
+      await expect(svc.unreadCount(ME)).resolves.toEqual({ count: 3 });
     });
   });
 });

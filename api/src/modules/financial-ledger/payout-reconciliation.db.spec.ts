@@ -19,6 +19,7 @@ const url = process.env.MODERATION_TEST_DATABASE_URL;
 const run = url ? describe : describe.skip;
 
 type Fixture = {
+  creatorId: string;
   reservationId: string;
   destinationId: string;
   fxQuoteId: string;
@@ -146,6 +147,7 @@ run('payout terminal reconciliation against Postgres', () => {
       },
     });
     const fixture = {
+      creatorId,
       reservationId: reservation.id,
       destinationId: destination.id,
       fxQuoteId: fxQuote.id,
@@ -162,6 +164,7 @@ run('payout terminal reconciliation against Postgres', () => {
     await expect(reconciliation.reconcile(fixture.eventId)).resolves.toEqual({
       status: 'PAID',
       withdrawalId: fixture.withdrawalId,
+      creatorId: fixture.creatorId,
     });
 
     const [attempt, withdrawal, reservation, event] = await Promise.all([
@@ -322,6 +325,7 @@ run('payout terminal reconciliation against Postgres', () => {
     await expect(reconciliation.reconcile(fixture.eventId)).resolves.toEqual({
       status: 'FAILED',
       withdrawalId: fixture.withdrawalId,
+      creatorId: fixture.creatorId,
     });
 
     const [attempt, withdrawal, reservation] = await Promise.all([

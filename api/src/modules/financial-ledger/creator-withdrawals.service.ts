@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { DeliveryService } from '../push/delivery.service';
 import { CreatorEarningsService } from './creator-earnings.service';
 
 export interface FxQuoteResult {
@@ -197,6 +198,9 @@ export class CreatorWithdrawalsService {
     private readonly payoutProvider: BankPayoutProvider,
     @Optional()
     private readonly settlementSink: PayoutSettlementSink = new DisabledPayoutSettlementSink(),
+    // Optional so a spec that builds this by hand need not supply it.
+    @Optional()
+    private readonly delivery?: DeliveryService,
   ) {}
 
   policy(): CreatorWithdrawalPolicy {
@@ -742,7 +746,7 @@ export class CreatorWithdrawalsService {
     actorId: string,
     requestId: string,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    const cancelled = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${withdrawalId}::uuid FOR UPDATE`;
       const withdrawal = await tx.creatorWithdrawal.findUnique({
         where: { id: withdrawalId },
@@ -839,6 +843,18 @@ export class CreatorWithdrawalsService {
         },
       });
       return cancelled;
+    });
+    this.tellFinalized(cancelled.creatorId, cancelled.id);
+    return cancelled;
+  }
+
+  /** Tells the creator's open app a request of theirs is finished; the
+   * notifications list picks it up from the withdrawal row either way. */
+  private tellFinalized(creatorId: string, withdrawalId: string): void {
+    this.delivery?.tell(creatorId, {
+      type: 'notification.new',
+      kind: 'withdrawal',
+      withdrawalId,
     });
   }
 
@@ -1205,6 +1221,7 @@ export class CreatorWithdrawalsService {
           },
         });
       });
+      this.tellFinalized(prepared.withdrawal.creatorId, prepared.withdrawal.id);
       return { status: 'FAILED' as const };
     }
 
