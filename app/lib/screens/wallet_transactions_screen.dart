@@ -208,6 +208,15 @@ class _LedgerRow extends StatelessWidget {
 
   final WalletTransaction row;
 
+  static const _earningKinds = <String>{
+    'EARN',
+    'PURCHASE_EARN',
+    'REWARD_EARN',
+    'PROMOTIONAL_EARN',
+  };
+
+  static bool _isGiftEarning(String kind) => _earningKinds.contains(kind);
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -224,7 +233,13 @@ class _LedgerRow extends StatelessWidget {
                   Iconsax.coin_1,
                   color: PostActionColors.repost,
                 )
-              : null,
+              : _isGiftEarning(row.kind)
+                  ? Image.asset(
+                      'assets/gifts/coin_pack_100.png',
+                      width: 24,
+                      height: 24,
+                    )
+                  : null,
       title: Text(switch (row.kind) {
         'PURCHASE_GRANT' => strings.ui(
             'ui_wallet_purchased_coins',

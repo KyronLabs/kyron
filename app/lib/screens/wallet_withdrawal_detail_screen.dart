@@ -131,8 +131,8 @@ class _WalletWithdrawalDetailScreenState
             Text(
               strings.ui(
                 'ui_payouts_request_notice',
-                'A withdrawal reserves the coins immediately and is '
-                    'reviewed by our team before the bank transfer.',
+                'Coins are reserved immediately and the transfer is paid '
+                    'out automatically.',
               ),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurface.withValues(alpha: 0.6),

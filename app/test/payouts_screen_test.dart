@@ -11,9 +11,9 @@ import 'package:kyron_app/repositories/payouts_repository.dart';
 import 'package:kyron_app/screens/payouts_screen.dart';
 import 'package:kyron_app/widgets/action_button.dart';
 
-/// The creator payout surface: what is available, the withdrawal history,
-/// and the request flow -- which needs a destination to be selectable and
-/// refuses an unreadable amount.
+/// The creator payout surface: what is available, the automatic payout
+/// explainer, and the request flow -- which needs a destination to be
+/// selectable and refuses an unreadable amount.
 class _Payouts extends Fake implements PayoutsRepository {
   _Payouts({this.destinationList, this.withdrawalList, this.onRequest});
 
@@ -121,7 +121,7 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('shows the available balance and the withdrawal history', (
+  testWidgets('shows the balance and points to the wallet transactions', (
     tester,
   ) async {
     await _pump(
@@ -136,12 +136,12 @@ void main() {
       ),
     );
 
-    expect(find.text('100 coins'), findsNWidgets(3));
-    expect(find.text('Withdrawal requests'), findsOneWidget);
-    expect(find.text('Paid'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
-    expect(find.textContaining('PROVIDER_REJECTED'), findsOneWidget);
-    expect(find.textContaining('8.50'), findsNWidgets(2));
+    expect(find.text('100 coins'), findsOneWidget);
+    expect(find.textContaining('run themselves'), findsOneWidget);
+    expect(find.textContaining('Transactions list'), findsOneWidget);
+    expect(find.text('Withdrawal requests'), findsNothing);
+    expect(find.text('Paid'), findsNothing);
+    expect(find.textContaining('PROVIDER_REJECTED'), findsNothing);
   });
 
   testWidgets('explains itself when no destination exists', (tester) async {
@@ -156,6 +156,31 @@ void main() {
       find.widgetWithText(ActionButton, 'Request a withdrawal'),
     );
     expect(button.onPressed, isNull);
+  });
+
+  testWidgets('re-recorded destinations collapse into one choice', (
+    tester,
+  ) async {
+    final payouts = _Payouts(
+      destinationList: [
+        _destination(),
+        PayoutDestination(
+          id: 'dest-2',
+          providerCode: 'sandbox',
+          countryCode: 'US',
+          currency: 'USD',
+          status: 'ACTIVE',
+          createdAt: DateTime(2026, 12, 6, 22, 0),
+        ),
+      ],
+    );
+    await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
+
+    await tester.tap(find.text('Request a withdrawal'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pay out to'), findsOneWidget);
+    expect(find.byType(RadioListTile<String>), findsOneWidget);
   });
 
   testWidgets('a request names the destination and the coin amount', (
