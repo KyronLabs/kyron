@@ -180,10 +180,9 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
           builder: (_) => WalletTransactionsScreen(
             userId: ref.read(currentAuthUserProvider)?.id ?? '',
             focus: WalletTransactionFocus(
-              withdrawalId:
-                  (withdrawalId == null || withdrawalId.isEmpty)
-                      ? null
-                      : withdrawalId,
+              withdrawalId: (withdrawalId == null || withdrawalId.isEmpty)
+                  ? null
+                  : withdrawalId,
             ),
           ),
         ),

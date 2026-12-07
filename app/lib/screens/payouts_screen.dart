@@ -341,9 +341,8 @@ class _RequestWithdrawalSheetState
       // read; the row from the list is the one worth showing.
       var shown = made;
       try {
-        for (final row in await ref
-            .read(payoutsRepositoryProvider)
-            .withdrawals()) {
+        for (final row
+            in await ref.read(payoutsRepositoryProvider).withdrawals()) {
           if (row.id == made.id) {
             shown = row;
             break;

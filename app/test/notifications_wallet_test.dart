@@ -117,8 +117,8 @@ void main() {
 
     testWidgets('says the withdrawal was paid', (tester) async {
       await _row(tester, _withdrawalPaid);
-      expect(find.text('Your withdrawal of 100 coins was paid'),
-          findsOneWidget);
+      expect(
+          find.text('Your withdrawal of 100 coins was paid'), findsOneWidget);
     });
 
     testWidgets('says the withdrawal did not go through', (tester) async {

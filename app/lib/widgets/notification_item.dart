@@ -379,10 +379,9 @@ class _FromKyron extends StatelessWidget {
                   NotificationType.report => Iconsax.flag_copy,
                   NotificationType.purchase => Iconsax.coin_1,
                   NotificationType.refund => Iconsax.minus_cirlce_copy,
-                  NotificationType.withdrawal =>
-                    failedWithdrawal
-                        ? Iconsax.close_circle_copy
-                        : Iconsax.tick_circle_copy,
+                  NotificationType.withdrawal => failedWithdrawal
+                      ? Iconsax.close_circle_copy
+                      : Iconsax.tick_circle_copy,
                   _ => Iconsax.shield_tick_copy,
                 },
                 size: 20,
