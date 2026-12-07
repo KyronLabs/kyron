@@ -125,9 +125,7 @@ export function readCreatorWithdrawalAutoApprovalPolicy(
     const value = Number(raw);
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   };
-  const windowHours = parsePositive(
-    env.CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS,
-  );
+  const windowHours = parsePositive(env.CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS);
   const maxPerWindow = parsePositive(
     env.CREATOR_WITHDRAWAL_REVIEW_MAX_PER_WINDOW,
   );
@@ -337,9 +335,7 @@ export class CreatorWithdrawalsService {
           coinAmount: input.coinAmount,
           currency: destination.currency,
           fiatAmountMinor: quote.targetAmountMinor,
-          status: autoApproved
-            ? CreatorWithdrawalStatus.APPROVED
-            : undefined,
+          status: autoApproved ? CreatorWithdrawalStatus.APPROVED : undefined,
           autoApprovedAt: autoApproved ? now : null,
           riskCodes: riskCodes.length > 0 ? riskCodes.join(',') : null,
         },
@@ -394,7 +390,7 @@ export class CreatorWithdrawalsService {
   }
 
   /**
-    * A clean auto-approved withdrawal goes straight to the payout provider in
+   * A clean auto-approved withdrawal goes straight to the payout provider in
    * the same request. Anything the policy, provider or persistence blocks is
    * left in its current state for the operator surface or webhook
    * reconciliation to finish; the creator is never shown a broken request.
@@ -419,9 +415,9 @@ export class CreatorWithdrawalsService {
     return this.reloadWithdrawalOrSelf(withdrawal);
   }
 
-  private async reloadWithdrawalOrSelf<
-    T extends { id: string },
-  >(withdrawal: T) {
+  private async reloadWithdrawalOrSelf<T extends { id: string }>(
+    withdrawal: T,
+  ) {
     const current = await this.prisma.creatorWithdrawal.findUnique({
       where: { id: withdrawal.id },
     });
@@ -462,8 +458,7 @@ export class CreatorWithdrawalsService {
           creatorId: input.creatorId,
           requestedAt: {
             gte: new Date(
-              input.now.getTime() -
-                autoApproval.reviewWindowHours * 3_600_000,
+              input.now.getTime() - autoApproval.reviewWindowHours * 3_600_000,
             ),
           },
         },

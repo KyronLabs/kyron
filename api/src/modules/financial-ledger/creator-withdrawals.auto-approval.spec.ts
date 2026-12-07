@@ -1,4 +1,7 @@
-import { CreatorWithdrawalStatus, PayoutDestinationStatus } from '@prisma/client';
+import {
+  CreatorWithdrawalStatus,
+  PayoutDestinationStatus,
+} from '@prisma/client';
 import { CreatorWithdrawalsService } from './creator-withdrawals.service';
 
 const withdrawalId = '33333333-3333-4333-8333-333333333333';
@@ -35,9 +38,8 @@ const buildHarness = () => {
     },
   };
   const prisma = {
-    $transaction: jest.fn(
-      (callback: (transaction: typeof tx) => unknown) =>
-        Promise.resolve(callback(tx)),
+    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
     ),
     creatorWithdrawal: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -99,8 +101,8 @@ const buildHarness = () => {
   const service = new CreatorWithdrawalsService(
     prisma as never,
     earnings as never,
-    fxProvider as never,
-    payoutProvider as never,
+    fxProvider,
+    payoutProvider,
   );
   return { service, prisma, tx, payoutProvider };
 };
