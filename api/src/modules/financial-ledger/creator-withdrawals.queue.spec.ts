@@ -115,7 +115,9 @@ describe('CreatorWithdrawalsService operator queue', () => {
     });
 
     const call = captured as QueueQuery;
-    expect(call.where.status.in).toEqual([CreatorWithdrawalStatus.UNDER_REVIEW]);
+    expect(call.where.status.in).toEqual([
+      CreatorWithdrawalStatus.UNDER_REVIEW,
+    ]);
     expect(call.where.riskCodes).toEqual({ not: null });
     expect(call.take).toBe(25);
   });
