@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.61] - 2026-12-07
+- The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.
+- The withdrawal sheet names where the payout goes and no longer lists the same destination twice.
+- Gift earnings in the transactions list carry the 100-coin icon.
+
 ## [0.1.60] - 2026-12-07
 - The Payouts screen loads the withdrawal history again instead of showing a Retry button.
 - Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.
@@ -2521,7 +2526,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.60...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.61...HEAD
+[0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
 [0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
 [0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
 [0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58

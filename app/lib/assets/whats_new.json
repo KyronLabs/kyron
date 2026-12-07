@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.61",
+    "items": [
+      {
+        "title": "The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.",
+        "detail": ""
+      },
+      {
+        "title": "The withdrawal sheet names where the payout goes and no longer lists the same destination twice.",
+        "detail": ""
+      },
+      {
+        "title": "Gift earnings in the transactions list carry the 100-coin icon.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.60",
     "items": [
       {
@@ -47,23 +64,6 @@
       },
       {
         "title": "The Wallet, the Transactions list and the transaction detail screen all refresh with a pull; the Wallet's refresh button is gone.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.56",
-    "items": [
-      {
-        "title": "The wallet's Transactions list shows Play orders with their status and refund adjustments as rows of their own.",
-        "detail": "Each transaction opens a detail screen with the date, the Play order, the adjustment reference, and the refund standing."
-      },
-      {
-        "title": "A purchase that hasn't been touched can request a refund on Google Play straight from its detail screen; any coin use from the account after the purchase ends its refund eligibility.",
-        "detail": ""
-      },
-      {
-        "title": "Wallet notification rows are green for a purchase and red for a refund.",
         "detail": ""
       }
     ]
