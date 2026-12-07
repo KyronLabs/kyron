@@ -1,11 +1,15 @@
 import { UnauthorizedException, Injectable } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { PayoutProviderEventOutcome } from '@prisma/client';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
   BankPayoutProvider,
   FxQuoteProvider,
+  PayoutSettlementSink,
   type FxQuoteResult,
 } from './creator-withdrawals.service';
 import {
+  PayoutReconciliationService,
   type NormalizedPayoutWebhookEvent,
   PayoutWebhookProvider,
 } from './payout-reconciliation.service';
@@ -109,6 +113,65 @@ export class SandboxBankPayoutProvider extends BankPayoutProvider {
       accepted: true,
       providerTransferRef: `sandbox_transfer_${input.idempotencyKey}`,
     });
+  }
+}
+
+/**
+ * Settles sandbox transfers internally right after they are submitted, so the
+ * test loop runs without hand-delivered webhooks. It writes the same provider
+ * event a webhook delivery would produce and reconciles it through the normal
+ * path, so every ledger semantic stays identical. Enabled only when
+ * PAYOUT_PROVIDER_MODE is 'sandbox' and PAYOUT_SANDBOX_AUTO_SETTLE is 'true'.
+ */
+@Injectable()
+export class SandboxAutoSettlement extends PayoutSettlementSink {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reconciliation: PayoutReconciliationService,
+  ) {
+    super();
+  }
+
+  private enabled(): boolean {
+    return (
+      sandboxPayoutMode() && process.env.PAYOUT_SANDBOX_AUTO_SETTLE === 'true'
+    );
+  }
+
+  async settle(input: {
+    withdrawalId: string;
+    idempotencyKey: string;
+    providerTransferRef: string;
+    amountMinor: bigint;
+    currency: string;
+  }): Promise<void> {
+    if (!this.enabled()) return;
+    const providerEventId = `sandbox_auto_${input.withdrawalId}`;
+    const payload = JSON.stringify({
+      providerEventId,
+      eventType: 'transfer.settled',
+      outcome: 'SUCCEEDED',
+      providerTransferRef: input.providerTransferRef,
+      idempotencyKey: input.idempotencyKey,
+      amountMinor: input.amountMinor.toString(),
+      currency: input.currency,
+    });
+    const created = await this.prisma.payoutProviderEvent.create({
+      data: {
+        providerCode: SANDBOX_PROVIDER_CODE,
+        providerEventId,
+        eventType: 'transfer.settled',
+        payloadHash: createHash('sha256').update(payload).digest('hex'),
+        outcome: PayoutProviderEventOutcome.SUCCEEDED,
+        providerTransferRef: input.providerTransferRef,
+        providerIdempotencyKey: input.idempotencyKey,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+        providerOccurredAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await this.reconciliation.reconcile(created.id);
   }
 }
 

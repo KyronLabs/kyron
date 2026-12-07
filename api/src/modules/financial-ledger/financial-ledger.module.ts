@@ -9,6 +9,7 @@ import { PayoutOperationsService } from './payout-operations.service';
 import { PayoutsController } from './payouts.controller';
 import { PayoutWebhooksController } from './payout-webhooks.controller';
 import {
+  SandboxAutoSettlement,
   SandboxBankPayoutProvider,
   SandboxFxQuoteProvider,
   SandboxPayoutWebhookProvider,
@@ -24,6 +25,7 @@ import {
   DisabledBankPayoutProvider,
   DisabledFxQuoteProvider,
   FxQuoteProvider,
+  PayoutSettlementSink,
 } from './creator-withdrawals.service';
 
 @Module({
@@ -50,6 +52,11 @@ import {
     SandboxFxQuoteProvider,
     SandboxBankPayoutProvider,
     SandboxPayoutWebhookProvider,
+    SandboxAutoSettlement,
+    {
+      provide: PayoutSettlementSink,
+      useExisting: SandboxAutoSettlement,
+    },
     {
       provide: FxQuoteProvider,
       useFactory: (
