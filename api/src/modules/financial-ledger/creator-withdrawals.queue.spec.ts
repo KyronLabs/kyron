@@ -75,15 +75,17 @@ describe('CreatorWithdrawalsService operator queue', () => {
     expect(call.select.riskCodes).toBe(true);
     expect(call.select.destination.select.accountLast4).toBe(true);
     expect(rows[0].fiatAmountMinor).toBe('850');
-    expect(prisma.financialAuditEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        eventType: 'CREATOR_WITHDRAWAL_QUEUE_VIEWED',
-        metadata: expect.objectContaining({
-          status: 'OPEN',
-          flaggedOnly: false,
-          returned: 1,
-        }),
-      }),
+    const auditCall = prisma.financialAuditEvent.create.mock.calls[0]?.[0] as {
+      data: {
+        eventType: string;
+        metadata: { status: string; flaggedOnly: boolean; returned: number };
+      };
+    };
+    expect(auditCall.data.eventType).toBe('CREATOR_WITHDRAWAL_QUEUE_VIEWED');
+    expect(auditCall.data.metadata).toEqual({
+      status: 'OPEN',
+      flaggedOnly: false,
+      returned: 1,
     });
   });
 
