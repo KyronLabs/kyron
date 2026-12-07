@@ -2530,6 +2530,8 @@ model CreatorWithdrawal {
   approvalRequestedById  String?                @db.Uuid
   approvalRequestedAt    DateTime?              @db.Timestamptz()
   approvedById           String?                @db.Uuid
+  autoApprovedAt         DateTime?              @db.Timestamptz()
+  riskCodes              String?                @db.VarChar(200)
   completedAt            DateTime?              @db.Timestamptz()
   failureCode            String?                @db.VarChar(80)
   reservation       CreatorEarningReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
