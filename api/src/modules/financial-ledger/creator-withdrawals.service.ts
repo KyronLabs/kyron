@@ -433,6 +433,117 @@ export class CreatorWithdrawalsService {
   }
 
   /**
+   * Operator cancellation of a withdrawal that cannot proceed, e.g. its FX
+   * quote expired after dual-control approval. Releases the reservation the
+   * same way a provider rejection does; a submitted payout must still be
+   * reconciled before the withdrawal can be cancelled.
+   */
+  async cancelByOperator(
+    withdrawalId: string,
+    actorId: string,
+    requestId: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${withdrawalId}::uuid FOR UPDATE`;
+      const withdrawal = await tx.creatorWithdrawal.findUnique({
+        where: { id: withdrawalId },
+      });
+      if (!withdrawal) {
+        throw new NotFoundException('Creator withdrawal not found.');
+      }
+      if (
+        withdrawal.status === CreatorWithdrawalStatus.FAILED &&
+        withdrawal.failureCode === 'OPERATOR_CANCELLED'
+      ) {
+        return withdrawal;
+      }
+      if (
+        withdrawal.status !== CreatorWithdrawalStatus.REQUESTED &&
+        withdrawal.status !== CreatorWithdrawalStatus.UNDER_REVIEW &&
+        withdrawal.status !== CreatorWithdrawalStatus.APPROVED
+      ) {
+        throw new ConflictException(
+          'Only a requested or approved withdrawal can be cancelled; a submitted payout must be reconciled first.',
+        );
+      }
+      const unresolved = await tx.payoutAttempt.findFirst({
+        where: {
+          withdrawalId: withdrawal.id,
+          status: {
+            in: [
+              PayoutAttemptStatus.CREATED,
+              PayoutAttemptStatus.SUBMITTED,
+              PayoutAttemptStatus.UNKNOWN,
+            ],
+          },
+        },
+        select: { id: true },
+      });
+      if (unresolved) {
+        throw new ConflictException(
+          'An existing payout attempt must be reconciled before the withdrawal can be cancelled.',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
+      const reservation = await tx.creatorEarningReservation.findUnique({
+        where: { id: withdrawal.reservationId },
+      });
+      if (
+        !reservation ||
+        reservation.status !== CreatorEarningReservationStatus.ACTIVE
+      ) {
+        throw new ConflictException(
+          'The earnings reservation is no longer active; manual reconciliation is required.',
+        );
+      }
+
+      const completedAt = new Date();
+      const cancelled = await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: CreatorWithdrawalStatus.FAILED,
+          completedAt,
+          failureCode: 'OPERATOR_CANCELLED',
+        },
+      });
+      await tx.creatorEarningReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+          finalizedAt: completedAt,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId,
+          eventType: 'CREATOR_WITHDRAWAL_CANCELLED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId,
+          metadata: {
+            priorStatus: withdrawal.status,
+            reservationId: reservation.id,
+          },
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: withdrawal.creatorId,
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: reservation.id,
+          metadata: {
+            amount: reservation.amount,
+            withdrawalId: withdrawal.id,
+            reason: 'OPERATOR_CANCELLED',
+          },
+        },
+      });
+      return cancelled;
+    });
+  }
+
+  /**
    * Read-only preflight for an operator. It deliberately does not reserve,
    * create attempts, consume FX quotes or call the payout provider.
    */
