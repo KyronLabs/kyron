@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.62",
+    "items": [
+      {
+        "title": "A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.",
+        "detail": ""
+      },
+      {
+        "title": "The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.",
+        "detail": ""
+      },
+      {
+        "title": "Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier — MTN MoMo, Telecel Cash or AirtelTigo Cash — instead of a bare reference.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.61",
     "items": [
       {
@@ -47,23 +64,6 @@
     "items": [
       {
         "title": "Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.57",
-    "items": [
-      {
-        "title": "Tapping a purchase or refund notification now opens that transaction's detail screen directly, instead of the Wallet.",
-        "detail": ""
-      },
-      {
-        "title": "The transaction detail screen shows the quantity and the total charged including tax for a Play order, with Google's own purchase time.",
-        "detail": ""
-      },
-      {
-        "title": "The Wallet, the Transactions list and the transaction detail screen all refresh with a pull; the Wallet's refresh button is gone.",
         "detail": ""
       }
     ]

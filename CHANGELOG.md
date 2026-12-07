@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.62] - 2026-12-07
+- A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.
+- The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.
+- Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier -- MTN MoMo, Telecel Cash or AirtelTigo Cash -- instead of a bare reference.
+
 ## [0.1.61] - 2026-12-07
 - The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.
 - The withdrawal sheet names where the payout goes and no longer lists the same destination twice.
@@ -2526,7 +2531,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.61...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.62...HEAD
+[0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
 [0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
 [0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
 [0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
