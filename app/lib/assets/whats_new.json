@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.60",
+    "items": [
+      {
+        "title": "The Payouts screen loads the withdrawal history again instead of showing a Retry button.",
+        "detail": ""
+      },
+      {
+        "title": "Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.",
+        "detail": ""
+      },
+      {
+        "title": "Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.59",
     "items": [
       {
@@ -47,15 +64,6 @@
       },
       {
         "title": "Wallet notification rows are green for a purchase and red for a refund.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.55",
-    "items": [
-      {
-        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
         "detail": ""
       }
     ]

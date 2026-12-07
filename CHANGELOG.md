@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.60] - 2026-12-07
+- The Payouts screen loads the withdrawal history again instead of showing a Retry button.
+- Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.
+- Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.
+
 ## [0.1.59] - 2026-12-06
 - The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.
 
@@ -2516,7 +2521,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.59...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.60...HEAD
+[0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
 [0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
 [0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58
 [0.1.57]: https://github.com/KyronLabs/kyron/compare/v0.1.56...v0.1.57
