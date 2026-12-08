@@ -163,13 +163,29 @@ function orderLine(order: GooglePlayOrder, productId: string) {
   return lines[0];
 }
 
+/**
+ * The accounts allowed to buy coins in this environment, as a comma-separated
+ * allowlist. An absent or empty list closes sales: a misconfigured deployment
+ * must refuse purchases, not open them to everyone.
+ */
+function testUserIds(): string[] {
+  return [
+    process.env.GOOGLE_PLAY_TEST_USER_IDS ?? '',
+    process.env.GOOGLE_PLAY_TEST_USER_ID ?? '',
+  ]
+    .join(',')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+}
+
 @Injectable()
 export class GooglePlayPurchasesService implements OnModuleInit {
   private billingCheckFailed = false;
 
   async onModuleInit(): Promise<void> {
     this.billingCheckFailed = true;
-    if (!process.env.GOOGLE_PLAY_TEST_USER_ID) return;
+    if (testUserIds().length === 0) return;
 
     const logger = new Logger(GooglePlayPurchasesService.name);
     if (!this.googlePlay.isConfigured() || !encryptionKey()) {
@@ -210,7 +226,7 @@ export class GooglePlayPurchasesService implements OnModuleInit {
       process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() || DEFAULT_PACKAGE_NAME;
     const enabled =
       !this.billingCheckFailed &&
-      process.env.GOOGLE_PLAY_TEST_USER_ID === userId &&
+      testUserIds().includes(userId) &&
       process.env.GOOGLE_PLAY_NEW_SALES_PAUSED !== 'true' &&
       process.env.GOOGLE_PLAY_PURCHASES_ENABLED === 'true' &&
       packageName.length <= 255 &&
@@ -241,7 +257,7 @@ export class GooglePlayPurchasesService implements OnModuleInit {
   }> {
     if (
       process.env.GOOGLE_PLAY_PURCHASES_ENABLED !== 'true' ||
-      process.env.GOOGLE_PLAY_TEST_USER_ID !== userId
+      !testUserIds().includes(userId)
     ) {
       throw new ServiceUnavailableException(
         'Google Play coin purchases are not enabled.',
