@@ -210,6 +210,17 @@ describe('GooglePlayPurchasesService', () => {
     expect(googlePlay.getProductPurchase).not.toHaveBeenCalled();
   });
 
+  it('admits every account on the tester allowlist', async () => {
+    process.env.GOOGLE_PLAY_TEST_USER_IDS = `${userId}, another-user`;
+    expect(service.catalogue(userId).enabled).toBe(true);
+    expect(
+      service.catalogue('00000000-0000-4000-8000-000000000000').enabled,
+    ).toBe(false);
+    await expect(
+      service.verify(userId, 'coins.test.small', purchaseToken),
+    ).resolves.toBeDefined();
+  });
+
   it.each([undefined, {}, { fopType: 'FOP_TYPE_UNSPECIFIED' }])(
     'rejects purchases without a verified test card (%j)',
     async (testPurchaseContext) => {
