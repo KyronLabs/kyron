@@ -388,7 +388,7 @@ jobs:
       # (scripts/build-number.sh), so the number on the release page is the
       # one in the files and in Play's version code.
       - name: Publish development release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: debug-${{ needs.version.outputs.version }}-${{ needs.version.outputs.build }}
           target_commitish: ${{ github.sha }}
