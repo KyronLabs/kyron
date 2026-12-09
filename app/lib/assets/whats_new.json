@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.65",
+    "items": [
+      {
+        "title": "Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.",
+        "detail": ""
+      },
+      {
+        "title": "Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.64",
     "items": [
       {
@@ -75,23 +88,6 @@
       },
       {
         "title": "Gift earnings in the transactions list carry the 100-coin icon.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.60",
-    "items": [
-      {
-        "title": "The Payouts screen loads the withdrawal history again instead of showing a Retry button.",
-        "detail": ""
-      },
-      {
-        "title": "Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.",
-        "detail": ""
-      },
-      {
-        "title": "Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.",
         "detail": ""
       }
     ]
