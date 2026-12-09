@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.66] - 2026-12-09
+- Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.
+- The moments that matter -- sending a post, requesting a withdrawal, sharing your profile, picking an interest -- each have a feel of their own.
+
 ## [0.1.65] - 2026-12-09
 - Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.
 - Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.
@@ -2548,7 +2552,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.65...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.66...HEAD
+[0.1.66]: https://github.com/KyronLabs/kyron/compare/v0.1.65...v0.1.66
 [0.1.65]: https://github.com/KyronLabs/kyron/compare/v0.1.64...v0.1.65
 [0.1.64]: https://github.com/KyronLabs/kyron/compare/v0.1.63...v0.1.64
 [0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
