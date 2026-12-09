@@ -60,25 +60,11 @@ class AppDrawerState extends State<AppDrawer>
   }
 
   void _hapticFeedback(DrawerFeedbackType type) {
-    Future.microtask(() async {
+    Future.microtask(() {
       switch (type) {
         case DrawerFeedbackType.open:
-          await Future.wait([
-            HapticFeedback.lightImpact(),
-            Future.delayed(
-              const Duration(milliseconds: 10),
-              () => HapticFeedback.lightImpact(),
-            ),
-          ]);
-          break;
         case DrawerFeedbackType.close:
-          await Future.wait([
-            HapticFeedback.lightImpact(),
-            Future.delayed(
-              const Duration(milliseconds: 10),
-              () => HapticFeedback.selectionClick(),
-            ),
-          ]);
+          HapticFeedback.lightImpact();
           break;
         case DrawerFeedbackType.drag:
           HapticFeedback.selectionClick();

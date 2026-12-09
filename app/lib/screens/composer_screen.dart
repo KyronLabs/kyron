@@ -508,7 +508,11 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
     final postedId = notifier.takePostedId();
     final l10n = AppLocalizations.of(context);
 
-    HapticFeedback.heavyImpact();
+    if (warning == null) {
+      HapticFeedback.successNotification();
+    } else {
+      HapticFeedback.warningNotification();
+    }
     _textController.clear();
     // Held before the pop: the button is pressed after this screen has gone.
     final navigator = Navigator.of(context);
