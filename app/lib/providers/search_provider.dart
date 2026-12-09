@@ -9,8 +9,9 @@ import '../utils/api_error_message.dart';
 import 'api_client_provider.dart';
 import 'feed_provider.dart';
 
-/// Which kind of thing the results are.
-enum SearchMode { people, posts }
+/// Which kind of thing the results are. All is both at once -- people on
+/// top, posts under them -- for the search that has not chosen a side.
+enum SearchMode { all, people, posts }
 
 /// The narrowing options behind the filter button.
 ///
@@ -90,8 +91,9 @@ class SearchState {
   static const minimumQueryLength = 2;
 
   /// A post search can run on filters alone -- everything from one account in
-  /// a date range is a complete query with no words in it.
-  bool get _needsWords => mode == SearchMode.people || filters.from == null;
+  /// a date range is a complete query with no words in it. People and All
+  /// always need words: there is no such thing as every account.
+  bool get _needsWords => mode != SearchMode.posts || filters.from == null;
 
   bool get isTooShort =>
       _needsWords &&
@@ -105,7 +107,11 @@ class SearchState {
       error == null &&
       !isIdle &&
       !isTooShort &&
-      (mode == SearchMode.people ? results.isEmpty : posts.isEmpty);
+      switch (mode) {
+        SearchMode.people => results.isEmpty,
+        SearchMode.posts => posts.isEmpty,
+        SearchMode.all => results.isEmpty && posts.isEmpty,
+      };
 
   SearchState copyWith({
     String? query,
@@ -194,29 +200,25 @@ class SearchNotifier extends StateNotifier<SearchState> {
   Future<void> _run(int token) async {
     final snapshot = state;
     try {
-      if (snapshot.mode == SearchMode.people) {
-        final api = _ref.read(apiClientProvider);
-        final res = await api.dio.get<Map<String, dynamic>>(
-          '/profile/search',
-          queryParameters: {'q': snapshot.query.trim(), 'limit': 30},
-        );
-        if (token != _token) return;
-
-        final items = ((res.data?['items'] as List<dynamic>?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(ProfileSummary.fromJson)
-            .toList();
-        state = state.copyWith(results: items, isSearching: false);
-      } else {
-        final page = await _ref.read(feedRepositoryProvider).search(
-              query: snapshot.query.trim(),
-              from: snapshot.filters.from,
-              after: snapshot.filters.after,
-              before: snapshot.filters.before,
-              has: snapshot.filters.has,
-            );
-        if (token != _token) return;
-        state = state.copyWith(posts: page.items, isSearching: false);
+      switch (snapshot.mode) {
+        case SearchMode.people:
+          final items = await _people(snapshot);
+          if (token != _token) return;
+          state = state.copyWith(results: items, isSearching: false);
+        case SearchMode.posts:
+          final page = await _posts(snapshot);
+          if (token != _token) return;
+          state = state.copyWith(posts: page.items, isSearching: false);
+        case SearchMode.all:
+          // Both at once; people land on top of the one page.
+          final (items, page) =
+              await (_people(snapshot), _posts(snapshot)).wait;
+          if (token != _token) return;
+          state = state.copyWith(
+            results: items,
+            posts: page.items,
+            isSearching: false,
+          );
       }
     } catch (e) {
       if (token != _token) return;
@@ -226,6 +228,27 @@ class SearchNotifier extends StateNotifier<SearchState> {
       );
     }
   }
+
+  Future<List<ProfileSummary>> _people(SearchState snapshot) async {
+    final api = _ref.read(apiClientProvider);
+    final res = await api.dio.get<Map<String, dynamic>>(
+      '/profile/search',
+      queryParameters: {'q': snapshot.query.trim(), 'limit': 30},
+    );
+    return ((res.data?['items'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ProfileSummary.fromJson)
+        .toList();
+  }
+
+  Future<FeedPage> _posts(SearchState snapshot) =>
+      _ref.read(feedRepositoryProvider).search(
+            query: snapshot.query.trim(),
+            from: snapshot.filters.from,
+            after: snapshot.filters.after,
+            before: snapshot.filters.before,
+            has: snapshot.filters.has,
+          );
 
   /// Re-runs the current query, for the retry button on a failed search.
   void retry() => _schedule(immediate: true);

@@ -12,8 +12,8 @@ import '../providers/notifications_provider.dart';
 import '../routes.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/hairline.dart';
+import '../widgets/list_controls.dart';
 import '../widgets/notification_item.dart';
-import '../widgets/section_tabs.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/kyron_app_bar.dart';
 import 'wallet_transactions_screen.dart';
@@ -31,9 +31,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
       _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
-    with SingleTickerProviderStateMixin {
-  /// Null is All. Reposts have no tab of their own and show up under it.
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  /// Null is All. Reposts have no pill of their own and show up under it.
   static const _tabKinds = <NotificationType?>[
     null,
     NotificationType.like,
@@ -42,10 +41,55 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     NotificationType.follow,
   ];
 
-  late final TabController _tabs = TabController(
-    length: _tabKinds.length,
-    vsync: this,
-  );
+  /// What the filter menu last chose; null is All.
+  NotificationType? _filter;
+
+  /// The pill pressed on top of it, cleared when the menu chooses again --
+  /// the messages screen's arrangement, so every list filters the same way.
+  NotificationType? _chip;
+
+  NotificationType? get _shown => _chip ?? _filter;
+
+  static String _kindName(AppLocalizations l10n, NotificationType? kind) =>
+      switch (kind) {
+        null => l10n.ui('ui_notif_tab_all', 'All'),
+        NotificationType.like => l10n.ui('ui_notif_tab_likes', 'Likes'),
+        NotificationType.comment => l10n.ui('ui_notif_tab_replies', 'Replies'),
+        NotificationType.mention =>
+          l10n.ui('ui_notif_tab_mentions', 'Mentions'),
+        NotificationType.follow => l10n.ui('ui_notif_tab_follows', 'Follows'),
+        _ => l10n.ui('ui_notif_tab_all', 'All'),
+      };
+
+  void _toggle(NotificationType? kind) =>
+      setState(() => _chip = _chip == kind ? null : kind);
+
+  Future<void> _chooseFilter(BuildContext anchor) async {
+    final l10n = AppLocalizations.of(context);
+    // All is left out of the menu because the menu answers null when it is
+    // dismissed, which must not be mistaken for All; the All pill is always
+    // beside the rest. With no kind in force nothing in the menu is ticked,
+    // because no option equals the null current.
+    final picked = await showListFilterMenu<NotificationType?>(
+      context: context,
+      anchor: anchor,
+      title: l10n.ui('ui_dm_filter', 'Filter'),
+      options: const [
+        NotificationType.like,
+        NotificationType.comment,
+        NotificationType.mention,
+        NotificationType.follow,
+      ],
+      current: _filter,
+      label: (kind) => _kindName(l10n, kind),
+      keyOf: (kind) => ValueKey('notif-filter-${kind!.name}'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _filter = picked;
+      _chip = null;
+    });
+  }
 
   @override
   void initState() {
@@ -66,13 +110,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   }
 
   @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final filtered = _filter != null && _chip == null;
+
     return Scaffold(
       appBar: KyronAppBar(
         leading: IconButton(
@@ -84,25 +125,49 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       ),
       body: Column(
         children: [
-          SectionTabs(
-            controller: _tabs,
-            labels: [
-              AppLocalizations.of(context).ui('ui_notif_tab_all', 'All'),
-              AppLocalizations.of(context).ui('ui_notif_tab_likes', 'Likes'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_replies', 'Replies'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_mentions', 'Mentions'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_follows', 'Follows'),
+          ListChipRow(
+            children: [
+              Builder(
+                builder: (anchor) => ListChip(
+                  key: const ValueKey('notifications-filter'),
+                  selected: filtered,
+                  onTap: () => _chooseFilter(anchor),
+                  icon: Iconsax.filter_copy,
+                  label: filtered ? _kindName(l10n, _filter) : null,
+                  tooltip: l10n.ui('ui_dm_filter', 'Filter'),
+                ),
+              ),
+              const SizedBox(width: SpacingTokens.space8),
+              ListChip(
+                key: const ValueKey('notifications-kind-all'),
+                selected: _shown == null,
+                onTap: () => setState(() {
+                  _chip = null;
+                  _filter = null;
+                }),
+                label: _kindName(l10n, null),
+              ),
+              for (final kind in const [
+                NotificationType.like,
+                NotificationType.comment,
+                NotificationType.mention,
+                NotificationType.follow,
+              ]) ...[
+                const SizedBox(width: SpacingTokens.space8),
+                ListChip(
+                  key: ValueKey('notifications-kind-${kind.name}'),
+                  selected: _chip == kind,
+                  onTap: () => _toggle(kind),
+                  label: _kindName(l10n, kind),
+                ),
+              ],
             ],
           ),
+          const SizedBox(height: SpacingTokens.space8),
           Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: [
-                for (final kind in _tabKinds) _NotificationList(kind: kind),
-              ],
+            child: _NotificationList(
+              key: ValueKey(_shown),
+              kind: _shown,
             ),
           ),
         ],
@@ -114,7 +179,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 class _NotificationList extends ConsumerStatefulWidget {
   final NotificationType? kind;
 
-  const _NotificationList({required this.kind});
+  const _NotificationList({super.key, required this.kind});
 
   @override
   ConsumerState<_NotificationList> createState() => _NotificationListState();

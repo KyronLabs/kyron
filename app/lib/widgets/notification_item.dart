@@ -105,7 +105,6 @@ class _NotificationItemState extends State<NotificationItem> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final Widget row = notification.fromKyron
         ? _FromKyron(
             notification,
@@ -124,12 +123,14 @@ class _NotificationItemState extends State<NotificationItem> {
             bottom: 0,
             width: _revealWidth,
             child: ColoredBox(
-              color: scheme.error,
+              // The like's red, the same red a heart turns: the app's one
+              // red for undoing something.
+              color: PostActionColors.like,
               child: IconButton(
                 key: ValueKey('notification-delete-${notification.id}'),
                 onPressed: widget.onDelete,
                 icon: const Icon(Iconsax.trash_copy),
-                color: scheme.onError,
+                color: Colors.white,
                 tooltip: AppLocalizations.of(context)
                     .ui('ui_notif_delete', 'Delete'),
               ),
@@ -163,9 +164,15 @@ class _NotificationItemState extends State<NotificationItem> {
       onLongPress: widget.onDelete == null ? null : _reveal,
       child: Container(
         // Unread rows are tinted rather than dotted: the whole row reads at a
-        // glance, where a dot has to be looked for.
-        color:
-            notification.isRead ? null : scheme.primary.withValues(alpha: 0.06),
+        // glance, where a dot has to be looked for. The tint is blended onto
+        // the surface rather than laid over nothing, because a see-through
+        // row lets the Delete strip behind it show through.
+        color: Color.alphaBlend(
+          notification.isRead
+              ? Colors.transparent
+              : scheme.primary.withValues(alpha: 0.06),
+          scheme.surface,
+        ),
         padding: const EdgeInsets.symmetric(
           horizontal: SpacingTokens.space16,
           vertical: SpacingTokens.space12,
@@ -426,8 +433,12 @@ class _FromKyron extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        color:
-            notification.isRead ? null : scheme.primary.withValues(alpha: 0.06),
+        color: Color.alphaBlend(
+          notification.isRead
+              ? Colors.transparent
+              : scheme.primary.withValues(alpha: 0.06),
+          scheme.surface,
+        ),
         padding: const EdgeInsets.symmetric(
           horizontal: SpacingTokens.space16,
           vertical: SpacingTokens.space12,

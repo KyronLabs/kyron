@@ -278,6 +278,9 @@ export interface TrendingTag {
 
 const DEFAULT_LIMIT = 20;
 
+/** How many words of a query are matched individually, before the rest is ignored. */
+const MAX_SEARCH_WORDS = 8;
+
 @Injectable()
 export class FeedService {
   private readonly logger = new Logger(FeedService.name);
@@ -1629,7 +1632,17 @@ export class FeedService {
     // would have replaced the first and quietly dropped the search terms.
     const content: Prisma.PostWhereInput[] = [];
     if (text) {
-      content.push({ content: { contains: text, mode: 'insensitive' } });
+      // Each word must appear somewhere in the post: searching "kyron
+      // wallet" has to find "the wallet for Kyron", which a whole-phrase
+      // contains would miss. The words are capped, so a pasted paragraph
+      // cannot become a hundred filters.
+      const words = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, MAX_SEARCH_WORDS);
+      for (const word of words) {
+        content.push({ content: { contains: word, mode: 'insensitive' } });
+      }
     }
     if (options.has === 'link') {
       content.push({ content: { contains: 'http', mode: 'insensitive' } });
