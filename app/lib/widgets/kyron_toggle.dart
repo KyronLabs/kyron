@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 class KyronToggle extends StatefulWidget {
@@ -66,7 +67,14 @@ class _KyronToggleState extends State<KyronToggle>
       value: widget.value ? 'On' : 'Off',
       toggled: widget.value,
       child: GestureDetector(
-        onTap: widget.enabled ? () => widget.onChanged(!widget.value) : null,
+        onTap: widget.enabled
+            ? () {
+                // The tick is the switch's click: it lands as the knob
+                // starts moving, not when the server agrees.
+                HapticFeedback.selectionClick();
+                widget.onChanged(!widget.value);
+              }
+            : null,
         child: Opacity(
           opacity: widget.enabled ? 1.0 : 0.5,
           child: AnimatedBuilder(

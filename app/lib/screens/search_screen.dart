@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import '../l10n/app_localizations.dart';
 
 // lib/screens/search_screen.dart
@@ -382,7 +384,10 @@ class _Modes extends StatelessWidget {
                 SearchMode.posts => 'Posts',
               },
               selected: option == mode,
-              onTap: () => onSelect(option),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelect(option);
+              },
             ),
           ],
           if (!filters.isEmpty) ...[
@@ -397,7 +402,14 @@ class _Modes extends StatelessWidget {
           ],
           for (final chip in describeFilters(filters)) ...[
             const SizedBox(width: SpacingTokens.space8),
-            ListChip(label: chip, selected: true, onTap: onClearFilters),
+            ListChip(
+              label: chip,
+              selected: true,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onClearFilters();
+              },
+            ),
           ],
         ],
       ),

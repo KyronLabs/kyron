@@ -2,6 +2,7 @@ import '../l10n/app_localizations.dart';
 
 // lib/widgets/interest_tabs.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -128,8 +129,13 @@ class _InterestTabsState extends ConsumerState<InterestTabs> {
                 return _TabPill(
                   label: _localizedTabLabel(context, tab),
                   isActive: tab == selected,
-                  onTap: () =>
-                      ref.read(selectedFeedTabProvider.notifier).state = tab,
+                  onTap: () {
+                    // The pill you are on stays silent; a pill only ticks
+                    // when the feed under it changes.
+                    if (tab == selected) return;
+                    HapticFeedback.selectionClick();
+                    ref.read(selectedFeedTabProvider.notifier).state = tab;
+                  },
                 );
               },
             ),
