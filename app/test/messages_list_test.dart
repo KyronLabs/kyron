@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/community_chat.dart';
 import 'package:kyron_app/providers/community_chats_provider.dart';
 import 'package:kyron_app/repositories/community_chats_repository.dart';
+import 'package:kyron_app/widgets/kyron_toggle.dart';
 import 'package:kyron_app/widgets/toast.dart';
 import 'package:kyron_app/widgets/action_button.dart';
 import 'package:kyron_app/l10n/app_localizations.dart';
@@ -628,8 +629,11 @@ void main() {
       repo.failReceipts = true;
       await tester.tap(find.byKey(const ValueKey('setting-read-receipts')));
       await tester.pumpAndSettle();
-      final tile = tester.widget<SwitchListTile>(
-        find.byKey(const ValueKey('setting-read-receipts')),
+      final tile = tester.widget<KyronSwitchTile>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('setting-read-receipts')),
+          matching: find.byType(KyronSwitchTile),
+        ),
       );
       expect(tile.value, isFalse, reason: 'the server did not take it');
       await tester.pump(const Duration(seconds: 4));

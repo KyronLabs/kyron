@@ -14,6 +14,7 @@ import '../providers/current_user_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/profile_service.dart';
 import '../utils/api_error_message.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/country_sheet.dart';
 import '../widgets/images_field.dart';
 import '../widgets/kyron_app_bar.dart';
@@ -205,22 +206,93 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _upload(ImageSlot slot) async {
+    if (slot == ImageSlot.cover) {
+      await _chooseCover();
+      return;
+    }
     final picked = await _picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: slot == ImageSlot.cover ? 1600 : 800,
+      maxWidth: 800,
     );
     if (picked == null) return;
 
     setState(() => _uploading = slot);
     try {
-      final file = File(picked.path);
-      if (slot == ImageSlot.avatar) {
-        await _service.uploadAvatar(file);
-      } else {
-        await _service.uploadCover(file);
-      }
+      await _service.uploadAvatar(File(picked.path));
       // Re-read rather than patching locally: the URL comes from storage, and
       // guessing it is how a stale image ends up cached forever.
+      ref.read(currentUserProvider.notifier).refresh();
+      ref.read(profileProvider(null).notifier).load(force: true);
+    } catch (e) {
+      _report(describeApiError(e, sessionIsLive: true));
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+
+  /// Where a cover comes from, asked the way Create your profile asks: a
+  /// sheet with the gallery and one of Kyron's own. The cover tap used to go
+  /// straight to the gallery, so the preset covers the profile screen
+  /// advertises were unreachable once onboarding was over.
+  Future<void> _chooseCover() async {
+    final choice = await ActionSheet.show<_CoverSource>(
+      context,
+      title: AppLocalizations.of(context).literalcoverPhoto,
+      actions: [
+        SheetAction(
+          value: _CoverSource.gallery,
+          label: AppLocalizations.of(context).literalchooseFromGallery,
+          icon: Iconsax.gallery_copy,
+        ),
+        SheetAction(
+          value: _CoverSource.random,
+          label: AppLocalizations.of(context).literaluseOneOfOurs,
+          icon: Iconsax.shuffle_copy,
+          detail: 'A picture from Kyron, if you have not got one in mind',
+        ),
+      ],
+    );
+
+    switch (choice) {
+      case _CoverSource.gallery:
+        await _uploadCoverFromGallery();
+      case _CoverSource.random:
+        await _useOurCover();
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _uploadCoverFromGallery() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+    );
+    if (picked == null) return;
+
+    setState(() => _uploading = ImageSlot.cover);
+    try {
+      await _service.uploadCover(File(picked.path));
+      ref.read(currentUserProvider.notifier).refresh();
+      ref.read(profileProvider(null).notifier).load(force: true);
+    } catch (e) {
+      _report(describeApiError(e, sessionIsLive: true));
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+
+  Future<void> _useOurCover() async {
+    setState(() => _uploading = ImageSlot.cover);
+    try {
+      final url = await _service.randomCover();
+      if (url == null) {
+        // Storage holds no default covers, so there is nothing to pick.
+        // Saying so beats a button that appears to do nothing.
+        _report('No default covers are available yet.');
+        return;
+      }
+      await _service.updateProfile(name: _name.text.trim(), coverUrl: url);
       ref.read(currentUserProvider.notifier).refresh();
       ref.read(profileProvider(null).notifier).load(force: true);
     } catch (e) {
@@ -261,6 +333,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 }
+
+/// Where a cover comes from.
+enum _CoverSource { gallery, random }
 
 class _Failed extends StatelessWidget {
   final String message;

@@ -390,12 +390,11 @@ class _RequestWithdrawalSheetState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                SheetTitle(
                   strings.ui(
                     'ui_payouts_request_title',
                     'Request a withdrawal',
                   ),
-                  style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: SpacingTokens.space12),
                 if (widget.destinations.isEmpty)

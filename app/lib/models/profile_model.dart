@@ -30,6 +30,14 @@ class ProfileModel {
   /// Somebody on the Kyron team checked it is who it says it is.
   final bool verified;
 
+  /// When this account joined, from /profile/me. The profile card shows it;
+  /// /profile/:username does not say it yet.
+  final DateTime? createdAt;
+
+  /// Where this account falls in the order people joined: 1 for whoever has
+  /// been here longest. Also only on /profile/me.
+  final int? memberNumber;
+
   /// Whether the viewer follows this account. Always false on your own.
   final bool isFollowing;
 
@@ -50,6 +58,8 @@ class ProfileModel {
     required this.following,
     required this.posts,
     this.verified = false,
+    this.createdAt,
+    this.memberNumber,
     this.isFollowing = false,
     this.isOwnProfile = false,
   });
@@ -77,6 +87,11 @@ class ProfileModel {
       following: _int(stats['following']),
       posts: _int(stats['posts']),
       verified: user['verified'] == true,
+      createdAt: user['createdAt'] is String
+          ? DateTime.tryParse(user['createdAt'] as String)
+          : null,
+      memberNumber:
+          stats['memberNumber'] is int ? stats['memberNumber'] as int : null,
       isFollowing: stats['isFollowing'] == true,
       isOwnProfile: isOwnProfile,
     );
@@ -101,6 +116,8 @@ class ProfileModel {
         following: user.following,
         posts: user.posts,
         verified: user.verified,
+        createdAt: user.createdAt,
+        memberNumber: user.memberNumber,
         isOwnProfile: true,
       );
 
@@ -124,6 +141,8 @@ class ProfileModel {
       following: following,
       posts: posts,
       verified: verified,
+      createdAt: createdAt,
+      memberNumber: memberNumber,
       isFollowing: isFollowing ?? this.isFollowing,
       isOwnProfile: isOwnProfile ?? this.isOwnProfile,
     );

@@ -11,6 +11,7 @@ import '../providers/explore_provider.dart';
 import '../providers/feed_provider.dart';
 
 import 'empty_state.dart';
+import 'app_sheet.dart';
 import 'skeleton.dart';
 
 // State management
@@ -331,16 +332,9 @@ class _AddInterestSheetState extends ConsumerState<AddInterestSheet> {
             // title takes its natural width, so at a large text size it
             // pushes Done off the edge of the sheet.
             Expanded(
-              child: Text(
+              child: SheetTitle(
                 AppLocalizations.of(context)
                     .ui('interest_add', 'Add an interest'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: TypographyTokens.fontSize5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
               ),
             ),
             TextButton(

@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../repositories/play_coins_repository.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/kyron_app_bar.dart';
 import 'coin_help_screen.dart';
 
@@ -160,14 +161,11 @@ class WalletSettingsScreen extends ConsumerWidget {
                                                 Navigator.pop(context),
                                           ),
                                           Expanded(
-                                            child: Text(
+                                            child: SheetTitle(
                                               strings.ui(
                                                 'ui_wallet_set_currency',
                                                 'Display currency',
                                               ),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
                                             ),
                                           ),
                                           TextButton(
