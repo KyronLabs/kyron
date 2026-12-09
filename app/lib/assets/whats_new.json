@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.1.64",
+    "items": [
+      {
+        "title": "Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.",
+        "detail": ""
+      },
+      {
+        "title": "Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.",
+        "detail": ""
+      },
+      {
+        "title": "Notification tabs are pills now, like the messages screen's, with a filter menu beside them.",
+        "detail": ""
+      },
+      {
+        "title": "A notification's Delete stays hidden until you long-press the row, and it wears the like's red.",
+        "detail": ""
+      },
+      {
+        "title": "Tapping above the \"Add an interest\" sheet now closes it.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.63",
     "items": [
       {
@@ -67,15 +92,6 @@
       },
       {
         "title": "Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.59",
-    "items": [
-      {
-        "title": "The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.",
         "detail": ""
       }
     ]
