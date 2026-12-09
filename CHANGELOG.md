@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.65] - 2026-12-09
+- Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.
+- Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.
+
 ## [0.1.64] - 2026-12-09
 - Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.
 - Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.
@@ -2544,7 +2548,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.64...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.65...HEAD
+[0.1.65]: https://github.com/KyronLabs/kyron/compare/v0.1.64...v0.1.65
 [0.1.64]: https://github.com/KyronLabs/kyron/compare/v0.1.63...v0.1.64
 [0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
 [0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
