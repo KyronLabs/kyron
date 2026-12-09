@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.66",
+    "items": [
+      {
+        "title": "Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.",
+        "detail": ""
+      },
+      {
+        "title": "The moments that matter — sending a post, requesting a withdrawal, sharing your profile, picking an interest — each have a feel of their own.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.65",
     "items": [
       {
@@ -71,23 +84,6 @@
       },
       {
         "title": "Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier — MTN MoMo, Telecel Cash or AirtelTigo Cash — instead of a bare reference.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.61",
-    "items": [
-      {
-        "title": "The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.",
-        "detail": ""
-      },
-      {
-        "title": "The withdrawal sheet names where the payout goes and no longer lists the same destination twice.",
-        "detail": ""
-      },
-      {
-        "title": "Gift earnings in the transactions list carry the 100-coin icon.",
         "detail": ""
       }
     ]
