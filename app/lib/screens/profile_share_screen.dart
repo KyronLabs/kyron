@@ -69,12 +69,16 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
             cardKey: _cardKey,
             saving: _saving,
             onShare: () async {
+              // The hand-off is felt once; the sheet the OS draws next does
+              // the rest.
+              HapticFeedback.lightImpact();
               await Share.share(
                 _link(profile),
                 subject: '${profile.displayName} on Kyron',
               );
             },
             onCopy: () async {
+              HapticFeedback.selectionClick();
               await Clipboard.setData(ClipboardData(text: _link(profile)));
               if (!mounted) return;
               Toast.show(
@@ -108,6 +112,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
     File? file;
     try {
       if (!await Gal.hasAccess() && !await Gal.requestAccess()) {
+        HapticFeedback.warningNotification();
         Toast.show(
           context,
           l10n.ui(
@@ -134,6 +139,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
       await file.writeAsBytes(bytes.buffer.asUint8List());
       await Gal.putImage(file.path);
       if (!mounted) return;
+      HapticFeedback.successNotification();
       Toast.show(
         context,
         l10n.ui('ui_media_saved', 'Saved to your photos'),
@@ -142,6 +148,7 @@ class _ProfileShareScreenState extends ConsumerState<ProfileShareScreen> {
       );
     } catch (_) {
       if (!mounted) return;
+      HapticFeedback.errorNotification();
       Toast.show(
         context,
         l10n.ui('ui_media_save_failed', 'Could not save it. Try again.'),

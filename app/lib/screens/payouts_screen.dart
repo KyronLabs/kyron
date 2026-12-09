@@ -1,5 +1,6 @@
 // lib/screens/payouts_screen.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
@@ -319,6 +320,7 @@ class _RequestWithdrawalSheetState
     final destinationId = _destinationId ?? widget.destinations.first.id;
     final amount = int.tryParse(_amount.text.trim());
     if (amount == null || amount <= 0) {
+      HapticFeedback.warningNotification();
       _say(
         context,
         strings.ui(
@@ -359,12 +361,16 @@ class _RequestWithdrawalSheetState
           builder: (_) => WalletWithdrawalDetailScreen(withdrawal: shown),
         ),
       );
+      // The money moment: the request was accepted, and the screen it
+      // opened says so twice, once to the eye and once to the hand.
+      HapticFeedback.successNotification();
       await widget.onRequested();
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = false;
       });
+      HapticFeedback.errorNotification();
       _say(context, describeApiError(error, sessionIsLive: true));
     }
   }
@@ -415,9 +421,10 @@ class _RequestWithdrawalSheetState
                       value: destination.id,
                       groupValue:
                           _destinationId ?? widget.destinations.first.id,
-                      onChanged: (value) => setState(() {
-                        _destinationId = value;
-                      }),
+                      onChanged: (value) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _destinationId = value);
+                      },
                       title: Text(destination.label),
                       subtitle: Text(
                         '${destination.providerCode} · ${destination.currency}',

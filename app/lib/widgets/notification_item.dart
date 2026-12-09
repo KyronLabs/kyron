@@ -1,6 +1,7 @@
 // lib/widgets/notification_item.dart
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
@@ -105,6 +106,9 @@ class _NotificationItemState extends State<NotificationItem> {
   }
 
   void _reveal() {
+    // The same tick the drag's detent pays: however the row is opened,
+    // opening it is one felt moment.
+    HapticFeedback.selectionClick();
     setState(() => _revealed = true);
     widget.reveal?.value = notification.id;
   }
@@ -140,6 +144,7 @@ class _NotificationItemState extends State<NotificationItem> {
   }
 
   void _dragEnd(DragEndDetails details) {
+    final wasRevealed = _revealed;
     setState(() {
       _dragging = false;
       // Past halfway the drag completes what it started; short of it the row
@@ -149,6 +154,11 @@ class _NotificationItemState extends State<NotificationItem> {
           : -_dragOffset > _revealWidth / 2;
       _dragOffset = 0;
     });
+    // The detent: the row speaks when it settles open or shut, never while
+    // the finger drags.
+    if (_revealed != wasRevealed) {
+      HapticFeedback.selectionClick();
+    }
     if (_revealed) {
       widget.reveal?.value = notification.id;
     } else if (widget.reveal?.value == notification.id) {
