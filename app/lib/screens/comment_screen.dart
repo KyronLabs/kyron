@@ -150,8 +150,7 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
   /// waits for it ([MediaBasket.waitUntilSettled]) instead of the button
   /// waiting for the writer to wait for it.
   bool get _canSend =>
-      (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) &&
-      !_sending;
+      (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) && !_sending;
 
   Future<void> _send() async {
     final text = _box.text.trim();

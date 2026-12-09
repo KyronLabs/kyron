@@ -153,8 +153,8 @@ class MediaBasket extends ChangeNotifier {
   /// Runs one attachment's upload and records it while it runs, so a send can
   /// wait for exactly what is still moving.
   Future<void> _track(PendingMedia pending) {
-    final running = _upload(pending)
-        .whenComplete(() => _inFlight.remove(pending.path));
+    final running =
+        _upload(pending).whenComplete(() => _inFlight.remove(pending.path));
     _inFlight[pending.path] = running;
     return running;
   }
