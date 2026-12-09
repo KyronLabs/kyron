@@ -974,7 +974,6 @@ class _ArLensScreenState extends ConsumerState<ArLensScreen>
     final controller = _controller;
     if (controller == null || !_recording) return;
     _endRecordingState();
-    HapticFeedback.lightImpact();
     // The recording's frames end with it.
     _streaming = false;
     setState(() => _capturing = true);

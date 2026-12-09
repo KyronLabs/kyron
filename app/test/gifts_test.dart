@@ -316,7 +316,7 @@ void main() {
       expect(find.text('3'), findsNothing);
     });
 
-    testWidgets('still likes on a tap, with the count a tap now carries', (
+    testWidgets('still likes on a tap, with the tick a tap always had', (
       tester,
     ) async {
       final felt = haptics(tester);
@@ -331,9 +331,7 @@ void main() {
 
       expect(likes, 1);
       expect(gifts, 0);
-      // The like reports "counted" with a medium, the weight the video feed
-      // uses; the row's other taps keep the picker tick.
-      expect(felt, ['HapticFeedbackType.mediumImpact']);
+      expect(felt, ['HapticFeedbackType.selectionClick']);
     });
 
     test('the lift starts and ends at rest, and peaks in between', () {
