@@ -11,6 +11,7 @@ import '../providers/search_provider.dart';
 import '../routes.dart';
 import '../widgets/person_tile.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/list_controls.dart';
 import '../widgets/post_card.dart';
 import '../widgets/search_filter_sheet.dart';
 import '../widgets/kyron_app_bar.dart';
@@ -78,11 +79,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             onChanged: notifier.query,
             style: const TextStyle(fontSize: TypographyTokens.fontSize4),
             decoration: InputDecoration(
-              hintText: state.mode == SearchMode.people
-                  ? AppLocalizations.of(context)
-                      .ui('ui_search_people', 'Search people')
-                  : AppLocalizations.of(context)
-                      .ui('ui_search_posts', 'Search posts'),
+              hintText: switch (state.mode) {
+                SearchMode.people => AppLocalizations.of(context)
+                    .ui('ui_search_people', 'Search people'),
+                SearchMode.posts => AppLocalizations.of(context)
+                    .ui('ui_search_posts', 'Search posts'),
+                SearchMode.all =>
+                  AppLocalizations.of(context).ui('ui_share_search', 'Search'),
+              },
               // No padding of its own any more. This field was the one that
               // looked right, so its height became the theme's -- and a field
               // that restates it is a field that drifts away from it again.
@@ -116,7 +120,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
+          preferredSize: const Size.fromHeight(40),
           child: _Modes(
             mode: state.mode,
             filters: state.filters,
@@ -134,18 +138,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     if (state.isIdle) {
       return EmptyState(
-        art: state.mode == SearchMode.people ? EmptyArt.people : EmptyArt.posts,
-        title: state.mode == SearchMode.people
-            ? AppLocalizations.of(context)
-                .ui('ui_find_people_on_kyron', 'Find people on Kyron')
-            : AppLocalizations.of(context)
-                .ui('ui_search_everything_posted', 'Search everything posted'),
-        detail: state.mode == SearchMode.people
-            ? AppLocalizations.of(context).ui(
-                'ui_search_by_handle_or_display_name',
-                'Search by handle or display name.')
-            : AppLocalizations.of(context).ui('ui_words_or_filter',
-                'Words, or a filter — an account, a date range, or what a post carries.'),
+        art: state.mode == SearchMode.posts ? EmptyArt.posts : EmptyArt.people,
+        title: switch (state.mode) {
+          SearchMode.people => AppLocalizations.of(context)
+              .ui('ui_find_people_on_kyron', 'Find people on Kyron'),
+          SearchMode.posts => AppLocalizations.of(context)
+              .ui('ui_search_everything_posted', 'Search everything posted'),
+          SearchMode.all => AppLocalizations.of(context)
+              .ui('ui_search_everything', 'Search all of Kyron'),
+        },
+        detail: switch (state.mode) {
+          SearchMode.people => AppLocalizations.of(context).ui(
+              'ui_search_by_handle_or_display_name',
+              'Search by handle or display name.'),
+          SearchMode.posts => AppLocalizations.of(context).ui(
+              'ui_words_or_filter',
+              'Words, or a filter — an account, a date range, or what a post carries.'),
+          SearchMode.all => AppLocalizations.of(context).ui(
+              'ui_search_everything_detail',
+              'People and posts together — words, or a filter.'),
+        },
       );
     }
     if (state.isTooShort) {
@@ -181,8 +193,33 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     if (state.mode == SearchMode.posts) {
       return ListView.builder(
         itemCount: state.posts.length,
-        itemBuilder: (context, index) =>
-            PostCard(post: state.posts[index], source: PostListSource.recent),
+        itemBuilder: (context, index) => PostCard(
+          post: state.posts[index],
+          source: PostListSource.recent,
+          highlightQuery: state.query,
+        ),
+      );
+    }
+
+    if (state.mode == SearchMode.all) {
+      return ListView(
+        children: [
+          for (final person in state.results)
+            PersonTile(
+              person: person,
+              onOpen: () => openProfile(
+                context,
+                username: person.username,
+                userId: person.id,
+              ),
+            ),
+          for (final post in state.posts)
+            PostCard(
+              post: post,
+              source: PostListSource.recent,
+              highlightQuery: state.query,
+            ),
+        ],
       );
     }
 
@@ -312,7 +349,8 @@ class _Tap extends StatelessWidget {
   }
 }
 
-/// People / Posts, plus the chips for whatever filters are on.
+/// All / People / Posts, plus the chips for whatever filters are on. The
+/// same chips the messages screen uses, so every list's pills read alike.
 class _Modes extends StatelessWidget {
   final SearchMode mode;
   final SearchFilters filters;
@@ -330,89 +368,38 @@ class _Modes extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space4),
+      child: ListChipRow(
         children: [
-          for (final option in SearchMode.values)
-            Padding(
-              padding: const EdgeInsets.only(right: SpacingTokens.space8),
-              child: _Pill(
-                label: option == SearchMode.people ? 'People' : 'Posts',
-                selected: option == mode,
-                onTap: () => onSelect(option),
+          for (final option in SearchMode.values) ...[
+            if (option != SearchMode.values.first)
+              const SizedBox(width: SpacingTokens.space8),
+            ListChip(
+              label: switch (option) {
+                SearchMode.all => 'All',
+                SearchMode.people => 'People',
+                SearchMode.posts => 'Posts',
+              },
+              selected: option == mode,
+              onTap: () => onSelect(option),
+            ),
+          ],
+          if (!filters.isEmpty) ...[
+            const SizedBox(width: SpacingTokens.space8),
+            SizedBox(
+              height: 22,
+              child: VerticalDivider(
+                width: SpacingTokens.space8,
+                color: scheme.outline.withValues(alpha: 0.3),
               ),
             ),
-          if (!filters.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: SpacingTokens.space8),
-              child: Center(
-                child: SizedBox(
-                  height: 22,
-                  child: VerticalDivider(
-                    width: SpacingTokens.space8,
-                    color: scheme.outline.withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-            ),
-          for (final chip in describeFilters(filters))
-            Padding(
-              padding: const EdgeInsets.only(right: SpacingTokens.space8),
-              child: _Pill(label: chip, selected: true, onTap: onClearFilters),
-            ),
+          ],
+          for (final chip in describeFilters(filters)) ...[
+            const SizedBox(width: SpacingTokens.space8),
+            ListChip(label: chip, selected: true, onTap: onClearFilters),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _Pill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(RadiusTokens.radiusFull),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SpacingTokens.space16,
-            vertical: SpacingTokens.space8,
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? scheme.primary.withValues(alpha: 0.12)
-                : Colors.transparent,
-            border: Border.all(
-              color: selected
-                  ? scheme.primary.withValues(alpha: 0.5)
-                  : scheme.outline.withValues(alpha: 0.3),
-            ),
-            borderRadius: BorderRadius.circular(RadiusTokens.radiusFull),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: TypographyTokens.fontSize2,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? scheme.primary : scheme.onSurface,
-            ),
-          ),
-        ),
       ),
     );
   }

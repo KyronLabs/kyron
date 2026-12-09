@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/notification_model.dart';
 import 'package:kyron_app/providers/notifications_provider.dart';
 import 'package:kyron_app/repositories/notifications_repository.dart';
-import 'package:kyron_app/screens/notifications_screen.dart';
 import 'package:kyron_app/services/api_client.dart';
 import 'package:kyron_app/widgets/notification_item.dart';
 

@@ -39,6 +39,12 @@ class PostText extends StatefulWidget {
   /// gets a highlighter behind it.
   final String? highlightTag;
 
+  /// The search query whose words are picked out wherever they appear in
+  /// the text, in the same highlighter as [highlightTag]. The search results
+  /// set it; the server matched these words in the post, and the eye should
+  /// be able to check that without reading every post in full.
+  final String? highlightQuery;
+
   /// Whether a long press selects the words, with a menu to copy them,
   /// search for them or select the lot. On, wherever a post, comment or reply
   /// is read; off only where the text is a preview inside something else
@@ -57,6 +63,7 @@ class PostText extends StatefulWidget {
     this.style,
     this.maxLines,
     this.highlightTag,
+    this.highlightQuery,
     this.selectable = true,
     this.onTap,
   });
@@ -107,6 +114,20 @@ class PostText extends StatefulWidget {
       found.add(tag);
     }
     return found.toList();
+  }
+
+  /// The query words to pick out, lower-cased, longest first so that a
+  /// two-word phrase is tried before the words inside it.
+  static List<String> queryWordsIn(String? query) {
+    if (query == null) return const [];
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return words;
   }
 }
 
@@ -237,14 +258,25 @@ class _PostTextState extends State<PostText> {
     final mentionStyle = linkStyle.copyWith(
       color: PostText.mentionColourOf(Theme.of(context).brightness),
     );
+    // The search words, in the same highlighter a searched hashtag gets.
+    // Dark text on the highlighter, not the accent colour: blue on yellow is
+    // unreadable, and the point is to be spotted.
+    final queryWords = PostText.queryWordsIn(widget.highlightQuery);
+    final hitStyle = base.copyWith(
+      color: const Color(0xFF1A1A1A),
+      backgroundColor: PostActionColors.highlight,
+      fontWeight: FontWeight.w700,
+    );
 
     var last = 0;
     for (final match in PostText.pattern.allMatches(widget.content)) {
       if (match.start > last) {
-        spans.add(
-          TextSpan(
-            text: widget.content.substring(last, match.start),
-            style: base,
+        spans.addAll(
+          _querySpans(
+            widget.content.substring(last, match.start),
+            base,
+            hitStyle,
+            queryWords,
           ),
         );
       }
@@ -258,7 +290,7 @@ class _PostTextState extends State<PostText> {
           !text.toLowerCase().startsWith('http');
       if (bare && !isLinkableHost(trimTrailingPunctuation(text))) {
         // Looked like a host and is not one: words, as written.
-        spans.add(TextSpan(text: text, style: base));
+        spans.addAll(_querySpans(text, base, hitStyle, queryWords));
         last = match.end;
         continue;
       }
@@ -273,9 +305,16 @@ class _PostTextState extends State<PostText> {
         ..onTap = () => _open(context, target);
       _recognizers.add(recognizer);
 
-      final highlighted = widget.highlightTag != null &&
+      final highlighted = (widget.highlightTag != null &&
+              text.startsWith('#') &&
+              text.substring(1).toLowerCase() ==
+                  widget.highlightTag!.toLowerCase()) ||
+          // A tag the search matched lights up too: the server found the
+          // words inside it, and the reader should see where.
           text.startsWith('#') &&
-          text.substring(1).toLowerCase() == widget.highlightTag!.toLowerCase();
+              queryWords.any(
+                (word) => text.substring(1).toLowerCase().contains(word),
+              );
 
       spans.add(
         TextSpan(
@@ -296,12 +335,59 @@ class _PostTextState extends State<PostText> {
           recognizer: recognizer,
         ),
       );
-      if (after.isNotEmpty) spans.add(TextSpan(text: after, style: base));
+      if (after.isNotEmpty) {
+        spans.addAll(_querySpans(after, base, hitStyle, queryWords));
+      }
       last = match.end;
     }
 
     if (last < widget.content.length) {
-      spans.add(TextSpan(text: widget.content.substring(last), style: base));
+      spans.addAll(
+        _querySpans(widget.content.substring(last), base, hitStyle, queryWords),
+      );
+    }
+    return spans;
+  }
+
+  /// The words of the search query picked out of a run of plain prose, the
+  /// way the server matched them: any place a word appears, whatever is
+  /// around it. Between the highlighter spans, the words as they were.
+  List<TextSpan> _querySpans(
+    String text,
+    TextStyle base,
+    TextStyle hit,
+    List<String> words,
+  ) {
+    if (words.isEmpty) return [TextSpan(text: text, style: base)];
+    final lower = text.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (start < text.length) {
+      var nearest = text.length;
+      for (final word in words) {
+        final at = lower.indexOf(word, start);
+        if (at >= 0 && at < nearest) nearest = at;
+      }
+      if (nearest > start) {
+        spans.add(TextSpan(text: text.substring(start, nearest), style: base));
+        start = nearest;
+      }
+      // The longest word starting here wins, so one highlight never cuts
+      // another short.
+      var longest = 0;
+      for (final word in words) {
+        if (lower.startsWith(word, start)) {
+          longest = longest > word.length ? longest : word.length;
+        }
+      }
+      if (longest > 0) {
+        spans.add(
+            TextSpan(text: text.substring(start, start + longest), style: hit));
+        start += longest;
+      } else {
+        spans.add(TextSpan(text: text.substring(start), style: base));
+        break;
+      }
     }
     return spans;
   }

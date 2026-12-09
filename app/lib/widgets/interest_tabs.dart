@@ -292,6 +292,11 @@ class _AddInterestSheetState extends ConsumerState<AddInterestSheet> {
     final scheme = Theme.of(context).colorScheme;
 
     return DraggableScrollableSheet(
+      // Not expanded: expanded, the sheet's own box covers the whole screen
+      // whether or not the drawn sheet does, and a tap on the dimmed part
+      // above it landed on nothing. Small, the tap reaches the modal barrier
+      // and closes the sheet, the way every other sheet here closes.
+      expand: false,
       initialChildSize: 0.6,
       minChildSize: 0.4,
       maxChildSize: 0.95,

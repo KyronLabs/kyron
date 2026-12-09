@@ -1963,6 +1963,61 @@ describe('FeedService', () => {
     });
   });
 
+  describe('searchPosts', () => {
+    it('matches every word of the query, not the whole phrase', async () => {
+      // "kyron wallet" has to find "the wallet for Kyron": a whole-phrase
+      // contains would miss it, which is why the search once came back empty
+      // for posts that plainly matched.
+      post.findMany.mockResolvedValue([]);
+
+      await (await service()).searchPosts(VIEWER, { q: 'kyron wallet' });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toEqual([
+        { content: { contains: 'kyron', mode: 'insensitive' } },
+        { content: { contains: 'wallet', mode: 'insensitive' } },
+      ]);
+    });
+
+    it('caps how many words become filters', async () => {
+      // A pasted paragraph is one query, not a hundred clauses.
+      post.findMany.mockResolvedValue([]);
+
+      const query = Array.from({ length: 12 }, (_, i) => `word${i}`).join(' ');
+      await (await service()).searchPosts(VIEWER, { q: query });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toHaveLength(8);
+      expect(args.where.AND[7]).toEqual({
+        content: { contains: 'word7', mode: 'insensitive' },
+      });
+    });
+
+    it('keeps the has: link filter beside the words', async () => {
+      post.findMany.mockResolvedValue([]);
+
+      await (
+        await service()
+      ).searchPosts(VIEWER, {
+        q: 'reading list',
+        has: 'link',
+      });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toEqual([
+        { content: { contains: 'reading', mode: 'insensitive' } },
+        { content: { contains: 'list', mode: 'insensitive' } },
+        { content: { contains: 'http', mode: 'insensitive' } },
+      ]);
+    });
+  });
+
   describe('reply policy', () => {
     const policy = (replyPolicy: string, content = '') => ({
       authorId: 'author-1',

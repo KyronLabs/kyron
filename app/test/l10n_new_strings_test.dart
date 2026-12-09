@@ -149,6 +149,8 @@ void main() {
     'ui_profile_share_download_hint',
     'ui_profile_joined',
     'ui_profile_member_no',
+    'ui_search_everything',
+    'ui_search_everything_detail',
   };
 
   final used = <String, String>{};

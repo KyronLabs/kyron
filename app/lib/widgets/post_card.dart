@@ -56,11 +56,16 @@ class PostCard extends ConsumerWidget {
   /// screen showing one tag's posts.
   final String? highlightTag;
 
+  /// The search query whose words are picked out in the body. Set by the
+  /// search screen, whose results matched these words.
+  final String? highlightQuery;
+
   const PostCard({
     super.key,
     required this.post,
     required this.source,
     this.highlightTag,
+    this.highlightQuery,
   });
 
   @override
@@ -201,6 +206,7 @@ class PostCard extends ConsumerWidget {
                               child: PostText(
                                 content: post.content,
                                 highlightTag: highlightTag,
+                                highlightQuery: highlightQuery,
                                 // The card's own tap, which the selectable words
                                 // would otherwise keep to themselves.
                                 onTap: () => Navigator.pushNamed(
