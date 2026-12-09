@@ -167,7 +167,7 @@ class _SheetState extends State<_Sheet> {
       if (_elapsed >= _limit) unawaited(_stop());
     });
 
-    unawaited(HapticFeedback.heavyImpact());
+    unawaited(HapticFeedback.selectionClick());
     setState(() => _stage = _Stage.recording);
   }
 
@@ -212,7 +212,7 @@ class _SheetState extends State<_Sheet> {
       return;
     }
 
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.selectionClick());
     if (mounted) setState(() => _stage = _Stage.recorded);
   }
 

@@ -143,7 +143,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
     final answering = _replyingTo;
     _box.clear();
     setState(() => _replyingTo = null);
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.selectionClick());
     final error = await _notifier.send(text, me: me, replyingTo: answering);
     _toNewest();
     if (error != null && mounted) Toast.show(context, error);
@@ -158,7 +158,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
     final answering = _replyingTo;
     _box.clear();
     setState(() => _replyingTo = null);
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.selectionClick());
     final sending = _notifier.sendMedia(
       media,
       me: me,
@@ -332,7 +332,7 @@ class _CommunityChatScreenState extends ConsumerState<CommunityChatScreen> {
     final l10n = AppLocalizations.of(context);
     final me = _me?.id;
     final mine = message.sender.id == me;
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.mediumImpact());
     final pinned = chat.pinned?.id == message.id;
 
     final choice = await ActionSheet.show<String>(
