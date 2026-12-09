@@ -85,7 +85,7 @@ class _SheetState extends ConsumerState<_Sheet> {
       final updated = await ref
           .read(feedRepositoryProvider)
           .edit(widget.post.id, _text.text.trim());
-      unawaited(HapticFeedback.lightImpact());
+      unawaited(HapticFeedback.successNotification());
       if (mounted) Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;
