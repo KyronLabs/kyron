@@ -4,7 +4,9 @@ A proposal. Nothing in this document exists yet; [docs/MODERATION.md](MODERATION
 describes what does. The two are meant to join: every machine decision below
 lands as an ordinary `ModerationAction`, so the notices, the appeals, the
 standing rules and the record this codebase already keeps carry the automation
-instead of running beside it.
+instead of running beside it. How sending changes so the author is not held
+hostage by their own uploads while any of this runs is
+[SENDING.md](SENDING.md), and the Messages section is out of both.
 
 ## Why this document
 
