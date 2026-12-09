@@ -532,6 +532,13 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   /// throws away what was typed; refusing to close is worse.
   Future<void> _close() async {
     final notifier = ref.read(composerProvider.notifier);
+    // A send in flight is not a draft to save: it is already leaving. The
+    // notifier outlives this screen, so the send finishes and the post lands
+    // whether the composer is open or not.
+    if (ref.read(composerProvider).isPosting) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     if (!ref.read(composerProvider).hasContent) {
       notifier.clear();
       if (mounted) Navigator.pop(context);

@@ -50,6 +50,7 @@ export class FeedController {
       replyPolicy: dto.replyPolicy,
       poll: dto.poll,
       topics: dto.topics,
+      clientRequestId: dto.clientRequestId,
     });
   }
 
@@ -180,6 +181,7 @@ export class FeedController {
       dto.content,
       dto.parentId,
       dto.media,
+      dto.clientRequestId,
     );
   }
 

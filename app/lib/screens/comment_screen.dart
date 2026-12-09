@@ -17,6 +17,7 @@ import '../routes.dart';
 import 'report_screen.dart';
 import '../utils/thread_layout.dart';
 import '../utils/media_basket.dart';
+import '../utils/client_request_id.dart';
 import '../widgets/comment_tile.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/jump_to_end.dart';
@@ -145,10 +146,11 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
       Navigator.pushNamed(context, Routes.comment, arguments: comment.id);
 
   /// Whether there is something to send. A picture on its own is a reply;
-  /// an empty box is not, and neither is one whose upload is still running.
+  /// an empty box is not. An attachment still uploading is fine: the send
+  /// waits for it ([MediaBasket.waitUntilSettled]) instead of the button
+  /// waiting for the writer to wait for it.
   bool get _canSend =>
       (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) &&
-      !_media.isUploading &&
       !_sending;
 
   Future<void> _send() async {
@@ -160,9 +162,18 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
 
     setState(() => _sending = true);
     try {
-      final reply = await ref
-          .read(feedRepositoryProvider)
-          .addComment(postId, text, parentId: parent.id, media: _media.ready);
+      // The send waits for the bytes it names; the button did not wait for
+      // them. Failures stay in the tray carrying their errors, and only what
+      // landed goes with the reply.
+      await _media.waitUntilSettled();
+      final reply = await ref.read(feedRepositoryProvider).addComment(
+            postId,
+            text,
+            parentId: parent.id,
+            media: _media.ready,
+            // One send, one id: a retry cannot become a second reply.
+            clientRequestId: clientRequestId(),
+          );
       _box.clear();
       _media.clear();
       setState(() => _replyingTo = null);

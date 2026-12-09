@@ -328,6 +328,12 @@ export class FeedService {
       /** Topic slugs the author filed it under. */
       topics?: string[];
       /**
+       * The client's id for one send. A repeat of the same pair returns the
+       * first post rather than writing a second one, because a client that
+       * retries a create cannot tell whether the first attempt landed.
+       */
+      clientRequestId?: string;
+      /**
        * The community to write into, already checked. Resolved by the caller
        * rather than here: whether the author may post into it is the
        * communities module's rule, and this module should not learn it twice.
@@ -338,6 +344,20 @@ export class FeedService {
     const content = input.content.trim();
     const media = input.media ?? [];
     const poll = normalisePoll(input.poll);
+
+    // A retry of a send the server may have already answered. Checked before
+    // anything else, so the replay is the first post and not an error about
+    // making it twice.
+    if (input.clientRequestId) {
+      const replayed = await this.prisma.post.findFirst({
+        where: {
+          authorId,
+          clientRequestId: input.clientRequestId,
+        },
+        select: this.shapeFor(authorId),
+      });
+      if (replayed) return this.toFeedPost(replayed);
+    }
 
     if (media.length > FeedService.maxMedia) {
       throw new BadRequestException(
@@ -362,46 +382,65 @@ export class FeedService {
 
     const topicIds = await this.topicLinks(input.topics ?? []);
 
-    const post = await this.prisma.post.create({
-      data: {
-        authorId,
-        content,
-        communityId: input.communityId,
-        replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
-        quotedPostId: input.quotedPostId,
-        media: {
-          create: media.map((item, index) => ({
-            url: item.url,
-            kind: item.kind ?? MediaKind.IMAGE,
-            thumbnailUrl: item.thumbnailUrl,
-            durationMs: item.durationMs,
-            waveform: item.waveform ?? [],
-            width: item.width,
-            height: item.height,
-            alt: item.alt,
-            position: index,
-          })),
-        },
-        hashtags: { create: await this.hashtagLinks(content) },
-        topics: { create: topicIds.map((interestId) => ({ interestId })) },
-        poll: poll
-          ? {
-              create: {
-                closesAt: new Date(
-                  Date.now() + poll.durationMinutes * 60 * 1000,
-                ),
-                options: {
-                  create: poll.options.map((text, position) => ({
-                    text,
-                    position,
-                  })),
+    let post;
+    try {
+      post = await this.prisma.post.create({
+        data: {
+          authorId,
+          content,
+          communityId: input.communityId,
+          replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
+          quotedPostId: input.quotedPostId,
+          media: {
+            create: media.map((item, index) => ({
+              url: item.url,
+              kind: item.kind ?? MediaKind.IMAGE,
+              thumbnailUrl: item.thumbnailUrl,
+              durationMs: item.durationMs,
+              waveform: item.waveform ?? [],
+              width: item.width,
+              height: item.height,
+              alt: item.alt,
+              position: index,
+            })),
+          },
+          hashtags: { create: await this.hashtagLinks(content) },
+          topics: { create: topicIds.map((interestId) => ({ interestId })) },
+          poll: poll
+            ? {
+                create: {
+                  closesAt: new Date(
+                    Date.now() + poll.durationMinutes * 60 * 1000,
+                  ),
+                  options: {
+                    create: poll.options.map((text, position) => ({
+                      text,
+                      position,
+                    })),
+                  },
                 },
-              },
-            }
-          : undefined,
-      },
-      select: this.shapeFor(authorId),
-    });
+              }
+            : undefined,
+        },
+        select: this.shapeFor(authorId),
+      });
+    } catch (error) {
+      // Two requests carrying the same send id crossed. The unique index on
+      // [authorId, clientRequestId] kept one of them out; that one is the
+      // replay, and its answer is the post that won.
+      if (
+        input.clientRequestId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const won = await this.prisma.post.findFirst({
+          where: { authorId, clientRequestId: input.clientRequestId },
+          select: this.shapeFor(authorId),
+        });
+        if (won) return this.toFeedPost(won);
+      }
+      throw error;
+    }
 
     this.logger.log(`post ${post.id} created by ${authorId}`);
     await this.tellMentioned(authorId, content, post.id);
@@ -2090,7 +2129,29 @@ export class FeedService {
       durationMs?: number;
       waveform?: number[];
     }[] = [],
+    /** The client's id for one send, as createPost takes for a post. */
+    clientRequestId?: string,
   ): Promise<FeedComment> {
+    // A retry of a reply the server may have already answered, answered with
+    // the first comment rather than a second one.
+    if (clientRequestId) {
+      const replayed = await this.prisma.comment.findFirst({
+        where: { authorId, clientRequestId },
+        select: this.commentShapeFor(authorId),
+      });
+      if (replayed) {
+        const host = await this.prisma.post.findUnique({
+          where: { id: replayed.postId },
+          select: { authorId: true },
+        });
+        return this.toFeedComment(
+          replayed,
+          authorId,
+          [],
+          host?.authorId ?? null,
+        );
+      }
+    }
     if (media.length > FeedService.maxCommentMedia) {
       throw new BadRequestException(
         `A comment can carry at most ${FeedService.maxCommentMedia} attachments.`,
@@ -2126,28 +2187,14 @@ export class FeedService {
       data: { commentCount: { increment: 1 } },
     });
 
-    const comment = await this.prisma.comment.create({
-      data: {
-        postId,
-        authorId,
-        parentId: threadParentId,
-        content: content.trim(),
-        media: {
-          create: media.map((item, index) => ({
-            url: item.url,
-            kind: item.kind ?? MediaKind.IMAGE,
-            thumbnailUrl: item.thumbnailUrl,
-            durationMs: item.durationMs,
-            waveform: item.waveform ?? [],
-            width: item.width,
-            height: item.height,
-            alt: item.alt,
-            position: index,
-          })),
-        },
-      },
-      select: this.commentShapeFor(authorId),
-    });
+    const comment = await this.writeComment(
+      postId,
+      authorId,
+      threadParentId,
+      content,
+      media,
+      clientRequestId,
+    );
     // The post's author hears about a comment; so does the person being
     // answered, when the reply is under somebody else's comment.
     this.tellAuthor(post.authorId, authorId, 'comment', postId, content);
@@ -2176,6 +2223,67 @@ export class FeedService {
     // comment they just wrote carries its badge without waiting for a
     // refresh to tell it.
     return this.toFeedComment(comment, authorId, [], post.authorId);
+  }
+
+  /**
+   * Writes the comment row, and answers a send that lost the race for its own
+   * client id with the comment that won rather than an error about losing.
+   */
+  private async writeComment(
+    postId: string,
+    authorId: string,
+    parentId: string | null,
+    content: string,
+    media: {
+      url: string;
+      kind?: MediaKind;
+      width?: number;
+      height?: number;
+      alt?: string;
+      thumbnailUrl?: string;
+      durationMs?: number;
+      waveform?: number[];
+    }[],
+    clientRequestId?: string,
+  ) {
+    try {
+      return await this.prisma.comment.create({
+        data: {
+          postId,
+          authorId,
+          parentId,
+          content: content.trim(),
+          ...(clientRequestId ? { clientRequestId } : {}),
+          media: {
+            create: media.map((item, index) => ({
+              url: item.url,
+              kind: item.kind ?? MediaKind.IMAGE,
+              thumbnailUrl: item.thumbnailUrl,
+              durationMs: item.durationMs,
+              waveform: item.waveform ?? [],
+              width: item.width,
+              height: item.height,
+              alt: item.alt,
+              position: index,
+            })),
+          },
+        },
+        select: this.commentShapeFor(authorId),
+      });
+    } catch (error) {
+      if (
+        clientRequestId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const won = await this.prisma.comment.findFirst({
+          where: { authorId, clientRequestId },
+          select: this.commentShapeFor(authorId),
+        });
+        if (won) return won;
+      }
+      throw error;
+    }
   }
 
   /** Soft delete, and only by the author of the comment. */

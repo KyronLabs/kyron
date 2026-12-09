@@ -15,6 +15,7 @@ import '../models/composer_model.dart';
 import '../services/draft_service.dart';
 import '../services/video_still.dart';
 import '../utils/api_error_message.dart';
+import '../utils/client_request_id.dart';
 import 'feed_provider.dart';
 import '../models/composer_poll.dart';
 
@@ -154,6 +155,12 @@ class ComposerState {
   /// which then sent no text and no media and came back "A post needs text
   /// or an attachment" -- naming a problem the composer was already showing
   /// on every tile.
+  ///
+  /// An attachment still uploading does not hold the button any more: the
+  /// send waits for it ([ComposerNotifier.post]) instead of the writer
+  /// waiting for it. A post with nothing ready yet -- only uploads in
+  /// flight, and no words -- still does, because it would name no bytes at
+  /// all.
   bool get canPost =>
       (content.trim().isNotEmpty || hasReadyMedia) &&
       // A poll needs a question above it and two answers under it, so the
@@ -161,8 +168,7 @@ class ComposerState {
       // rejecting it after the fact.
       (poll == null || (poll!.isComplete && content.trim().isNotEmpty)) &&
       !isPosting &&
-      !isOverLimit &&
-      !isUploading;
+      !isOverLimit;
 }
 
 class ComposerNotifier extends StateNotifier<ComposerState> {
@@ -170,6 +176,12 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   final DraftService _draftService;
   final ImagePicker _picker = ImagePicker();
   Timer? _placeholderTimer;
+
+  /// Uploads still running, by the attachment's path.
+  ///
+  /// Pressing Post does not wait for these to finish -- that is the point of
+  /// it being pressable -- so the send waits for them instead, in [post].
+  final Map<String, Future<void>> _inFlightUploads = {};
 
   /// A change waiting to be written, and the timer that will write it.
   bool _dirty = false;
@@ -388,6 +400,19 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     XFile file, {
     required bool video,
     MediaKind? kind,
+  }) {
+    // Recorded while it runs, so the send can wait for exactly what is still
+    // moving rather than being told to wait at the button.
+    final running = _attachNow(file, video: video, kind: kind)
+        .whenComplete(() => _inFlightUploads.remove(file.path));
+    _inFlightUploads[file.path] = running;
+    return running;
+  }
+
+  Future<void> _attachNow(
+    XFile file, {
+    required bool video,
+    MediaKind? kind,
   }) async {
     final resolved = kind ?? (video ? MediaKind.video : MediaKind.image);
 
@@ -560,6 +585,13 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       clearError: true,
     );
 
+    final running = _uploadVoice(recording)
+        .whenComplete(() => _inFlightUploads.remove(recording.path));
+    _inFlightUploads[recording.path] = running;
+    await running;
+  }
+
+  Future<void> _uploadVoice(PendingMedia recording) async {
     try {
       final uploaded =
           await _ref.read(feedRepositoryProvider).uploadMedia(recording);
@@ -603,6 +635,14 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     state = state.copyWith(isPosting: true, clearError: true);
     HapticFeedback.mediumImpact();
 
+    // The send waits for the bytes it names; the button did not wait for
+    // them, and that is the whole point of it being pressable. Attachments
+    // still going up settle here -- failures carry their own errors into the
+    // tray -- and only the ones that made it are named in the create.
+    if (_inFlightUploads.isNotEmpty) {
+      await Future.wait(_inFlightUploads.values.toList());
+    }
+
     final attachedPoll = state.poll;
     final attachedMedia = state.media.where((m) => m.isReady).length;
     _warning = null;
@@ -616,6 +656,10 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
             replyPolicy: state.replyPolicy,
             poll: state.poll,
             topics: state.topics,
+            // One send, one id: if the answer to this request never arrives
+            // and the send is tried again, the server answers with the post
+            // that already exists rather than writing a second one.
+            clientRequestId: clientRequestId(),
           );
 
       // The post is written either way, so this is not a failure to retry --
