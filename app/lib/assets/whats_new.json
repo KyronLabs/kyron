@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.1.63",
+    "items": [
+      {
+        "title": "Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.",
+        "detail": ""
+      },
+      {
+        "title": "Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.",
+        "detail": ""
+      },
+      {
+        "title": "Bottomsheets now open with their titles at full size, and the Kyron toggle — the Data Saver one — replaces the system switch across settings, its on-state wearing the theme colour.",
+        "detail": ""
+      },
+      {
+        "title": "Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.62",
     "items": [
       {
@@ -55,15 +76,6 @@
     "items": [
       {
         "title": "The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.58",
-    "items": [
-      {
-        "title": "Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.",
         "detail": ""
       }
     ]

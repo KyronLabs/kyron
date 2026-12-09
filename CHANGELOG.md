@@ -21,6 +21,12 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.63] - 2026-12-09
+- Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.
+- Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.
+- Bottomsheets now open with their titles at full size, and the Kyron toggle -- the Data Saver one -- replaces the system switch across settings, its on-state wearing the theme colour.
+- Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.
+
 ## [0.1.62] - 2026-12-07
 - A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.
 - The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.
@@ -2531,7 +2537,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.62...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.63...HEAD
+[0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
 [0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
 [0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
 [0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
