@@ -21,6 +21,13 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.64] - 2026-12-09
+- Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.
+- Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.
+- Notification tabs are pills now, like the messages screen's, with a filter menu beside them.
+- A notification's Delete stays hidden until you long-press the row, and it wears the like's red.
+- Tapping above the "Add an interest" sheet now closes it.
+
 ## [0.1.63] - 2026-12-09
 - Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.
 - Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.
@@ -2537,7 +2544,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.63...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.64...HEAD
+[0.1.64]: https://github.com/KyronLabs/kyron/compare/v0.1.63...v0.1.64
 [0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
 [0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
 [0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
