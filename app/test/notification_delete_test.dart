@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/notification_model.dart';
 import 'package:kyron_app/providers/notifications_provider.dart';
 import 'package:kyron_app/repositories/notifications_repository.dart';
+import 'package:kyron_app/screens/notifications_screen.dart';
 import 'package:kyron_app/services/api_client.dart';
 import 'package:kyron_app/widgets/notification_item.dart';
 
@@ -25,6 +27,18 @@ const _deleteKey = ValueKey('notification-delete-like:l1');
 Future<void> _hold(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(tester.getCenter(finder));
   await tester.pump(const Duration(milliseconds: 600));
+  await gesture.up();
+  await tester.pumpAndSettle();
+}
+
+/// A horizontal drag, in small steps: one big jump of the finger is eaten by
+/// the gesture arena's slop, and the row never hears a single update.
+Future<void> _slide(WidgetTester tester, Finder finder, double dx) async {
+  final gesture = await tester.startGesture(tester.getCenter(finder));
+  for (var i = 0; i < 8; i++) {
+    await gesture.moveBy(Offset(dx / 8, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
   await gesture.up();
   await tester.pumpAndSettle();
 }
@@ -80,6 +94,159 @@ void main() {
 
       expect(done, isEmpty);
       expect(find.byKey(_deleteKey).hitTestable(), findsNothing);
+    });
+  });
+
+  group('one row aside at a time', () {
+    NotificationModel row(String id) => NotificationModel.fromJson({
+          'id': id,
+          'kind': 'like',
+          'createdAt': DateTime.now()
+              .subtract(const Duration(hours: 1))
+              .toIso8601String(),
+          'actor': {'id': 'u2', 'name': 'Weaver', 'username': 'weaver'},
+          'content': 'Cool $id!',
+        });
+
+    Future<void> pumpTwo(
+      WidgetTester tester,
+      ValueNotifier<String?> reveal,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                NotificationItem(
+                  notification: row('n1'),
+                  onTap: () {},
+                  onDelete: () {},
+                  reveal: reveal,
+                ),
+                NotificationItem(
+                  notification: row('n2'),
+                  onTap: () {},
+                  onDelete: () {},
+                  reveal: reveal,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('a long press on the second slides the first back',
+        (tester) async {
+      final reveal = ValueNotifier<String?>(null);
+      await pumpTwo(tester, reveal);
+
+      await _hold(tester, find.text('Cool n1!'));
+      expect(
+        find.byKey(const ValueKey('notification-delete-n1')).hitTestable(),
+        findsOneWidget,
+      );
+
+      await _hold(tester, find.text('Cool n2!'));
+
+      // Both at once: the second is aside, the first is back where it was.
+      expect(
+        find.byKey(const ValueKey('notification-delete-n2')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('notification-delete-n1')).hitTestable(),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a swipe left opens it without a long press', (tester) async {
+      final reveal = ValueNotifier<String?>(null);
+      await pumpTwo(tester, reveal);
+
+      await _slide(tester, find.text('Cool n1!'), -80);
+
+      expect(
+        find.byKey(const ValueKey('notification-delete-n1')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(reveal.value, 'n1');
+    });
+
+    testWidgets('a drag back slides it shut, and the row opens again',
+        (tester) async {
+      final opened = <String>[];
+      final reveal = ValueNotifier<String?>(null);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NotificationItem(
+              notification: _row(),
+              onTap: () => opened.add('row'),
+              onDelete: () {},
+              reveal: reveal,
+            ),
+          ),
+        ),
+      );
+
+      await _hold(tester, find.text('Cool!'));
+      expect(find.byKey(_deleteKey).hitTestable(), findsOneWidget);
+
+      await _slide(tester, find.text('Cool!'), 80);
+
+      expect(find.byKey(_deleteKey).hitTestable(), findsNothing);
+      expect(reveal.value, isNull);
+
+      await tester.tap(find.text('Cool!'));
+      await tester.pumpAndSettle();
+      expect(opened, ['row']);
+    });
+  });
+
+  group('the screen', () {
+    testWidgets('a scroll puts a slid-aside row back', (tester) async {
+      final rows = [
+        for (var i = 1; i <= 8; i++)
+          NotificationModel.fromJson({
+            'id': 'like:l$i',
+            'kind': 'like',
+            'createdAt':
+                DateTime.now().subtract(Duration(hours: i)).toIso8601String(),
+            'actor': {
+              'id': 'u$i',
+              'name': 'Weaver $i',
+              'username': 'weaver$i',
+            },
+            'content': 'Cool $i!',
+          }),
+      ];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            notificationsRepositoryProvider.overrideWithValue(_Repo(rows)),
+          ],
+          child: const MaterialApp(home: NotificationsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _hold(tester, find.text('Cool 1!'));
+      expect(
+        find.byKey(const ValueKey('notification-delete-like:l1')).hitTestable(),
+        findsOneWidget,
+      );
+
+      await tester.drag(find.text('Cool 4!'), const Offset(0, -120));
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('Cool 4!'), const Offset(0, 120));
+      await tester.pumpAndSettle();
+
+      // The row is back in view, but the scroll slid it home.
+      expect(
+        find.byKey(const ValueKey('notification-delete-like:l1')).hitTestable(),
+        findsNothing,
+      );
     });
   });
 

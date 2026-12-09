@@ -188,6 +188,11 @@ class _NotificationList extends ConsumerStatefulWidget {
 class _NotificationListState extends ConsumerState<_NotificationList> {
   final ScrollController _scroll = ScrollController();
 
+  /// The one row allowed aside, if any, shared by every row in the list. A
+  /// row long-pressed claims it; a long-press on another row -- or a scroll
+  /// of the list -- takes it back.
+  final ValueNotifier<String?> _revealedRow = ValueNotifier(null);
+
   @override
   void initState() {
     super.initState();
@@ -198,10 +203,13 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _revealedRow.dispose();
     super.dispose();
   }
 
   void _onScroll() {
+    // A scroll of any kind puts a slid-aside row back where it was.
+    if (_revealedRow.value != null) _revealedRow.value = null;
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 400) {
@@ -442,6 +450,7 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
                   onContent:
                       row.commentId == null ? null : () => _openComment(row),
                   onDelete: () => _delete(row),
+                  reveal: _revealedRow,
                 ),
                 const Hairline(),
               ],
