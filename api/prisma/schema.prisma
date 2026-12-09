@@ -154,6 +154,7 @@ model User {
   messageOpens           MessageOpen[]
   reposts                Repost[]
   hiddenPosts            HiddenPost[]
+  dismissedNotifications NotificationDismissal[]
   mutes                  Mute[]                  @relation("MuteOwner")
   mutedBy                Mute[]                  @relation("MuteTarget")
   blocking               Block[]                 @relation("Blocker")
@@ -859,6 +860,25 @@ model HiddenPost {
 
   @@unique([userId, postId])
   @@index([userId])
+}
+
+/// A row on the notifications screen the reader does not want to see again.
+///
+/// Notifications are derived from the likes, comments, reposts and follows
+/// themselves, so a row cannot be deleted without deleting the like behind
+/// it. What is kept is the wish not to see it: the row's composite id
+/// exactly as the list served it, and the list leaves it out from then on,
+/// on every device.
+model NotificationDismissal {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  notificationId String
+  dismissedAt    DateTime @default(now()) @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([userId, notificationId])
+  @@index([userId, dismissedAt])
 }
 
 /// "Show more of this" and "show less of this", recorded against the post that

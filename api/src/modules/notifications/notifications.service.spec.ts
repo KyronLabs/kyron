@@ -16,10 +16,13 @@ interface Rows {
   comments?: unknown[];
   reposts?: unknown[];
   follows?: unknown[];
+  mentions?: unknown[];
   gifts?: unknown[];
   purchases?: unknown[];
   refunds?: unknown[];
   withdrawals?: unknown[];
+  decisions?: unknown[];
+  dismissed?: { notificationId: string }[];
   blocks?: { blockerId: string; blockedId: string }[];
   seenAt?: Date | null;
   counts?: Partial<
@@ -56,6 +59,23 @@ function serviceWith(rows: Rows = {}) {
     },
     block: {
       findMany: jest.fn().mockResolvedValue(rows.blocks ?? []),
+    },
+    notificationDismissal: {
+      findMany: jest.fn().mockResolvedValue(rows.dismissed ?? []),
+      upsert: jest.fn().mockResolvedValue({}),
+    },
+    mention: {
+      findMany: jest.fn(capture('mention', rows.mentions ?? [])),
+      count: jest.fn().mockResolvedValue(0),
+    },
+    moderationAction: {
+      findMany: jest.fn(capture('decision', rows.decisions ?? [])),
+    },
+    appeal: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    report: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
     postLike: {
       findMany: jest.fn(capture('like', rows.likes ?? [])),
@@ -327,6 +347,112 @@ describe('NotificationsService', () => {
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: ME },
       data: { notificationsSeenAt: seenAt },
+    });
+  });
+
+  describe('a dismissed row', () => {
+    const like = (id: string) => ({
+      id,
+      createdAt: at(30),
+      postId: 'p1',
+      user: actor('ana'),
+      post: { content: 'a post' },
+    });
+
+    it('is asked for by name: the query leaves it out, not the merge', async () => {
+      const { svc, where } = serviceWith({
+        likes: [like('l1'), like('l2')],
+        dismissed: [{ notificationId: 'like:l1' }],
+      });
+
+      await svc.list(ME);
+
+      expect(where.like).toMatchObject({ id: { notIn: ['l1'] } });
+    });
+
+    it('keeps its page full: the query leaves it out, not the merge', async () => {
+      const { svc, where } = serviceWith({
+        likes: [like('l1')],
+        dismissed: [{ notificationId: 'like:l1' }],
+      });
+
+      await svc.list(ME);
+
+      expect(where.like).toMatchObject({ id: { notIn: ['l1'] } });
+    });
+
+    it('is off the badge too', async () => {
+      const { svc, prisma } = serviceWith({
+        counts: { like: 3 },
+        dismissed: [{ notificationId: 'like:l1' }],
+      });
+
+      await svc.unreadCount(ME);
+
+      expect(prisma.postLike.count).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: { notIn: ['l1'] } }),
+        }),
+      );
+    });
+
+    it('leaves out a dismissed mention, in the mention query itself', async () => {
+      const { svc, where } = serviceWith({
+        mentions: [
+          { id: 'm1', createdAt: at(10), postId: 'p1', author: actor('ana') },
+        ],
+        dismissed: [{ notificationId: 'mention:m1' }],
+      });
+
+      await svc.list(ME, { mentions: true });
+
+      expect(where.mention).toMatchObject({ id: { notIn: ['m1'] } });
+    });
+
+    it('leaves out a dismissed row from Kyron, whose id carries the event', async () => {
+      const decision = {
+        id: 'a1',
+        number: 12,
+        kind: 'REMOVE',
+        rule: 'SPAM',
+        target: 'POST',
+        endsAt: null,
+        createdAt: at(15),
+        snapshot: null,
+      };
+      const { svc } = serviceWith({
+        decisions: [decision],
+        dismissed: [
+          { notificationId: 'account:decision:a1' },
+          { notificationId: 'account:reversal:a1' },
+        ],
+      });
+
+      const { items } = await svc.list(ME, { moderation: true });
+
+      expect(items).toEqual([]);
+    });
+
+    it('records the wish not to see the row again', async () => {
+      const { svc, prisma } = serviceWith();
+
+      await expect(svc.dismiss(ME, 'like:l1')).resolves.toEqual({
+        dismissed: true,
+      });
+      expect(prisma.notificationDismissal.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_notificationId: { userId: ME, notificationId: 'like:l1' } },
+        }),
+      );
+    });
+
+    it('declines an id the list never served', async () => {
+      const { svc, prisma } = serviceWith();
+
+      await expect(svc.dismiss(ME, 'not-a-notification')).rejects.toThrow();
+      await expect(svc.dismiss(ME, 'like:')).rejects.toThrow();
+      await expect(svc.dismiss(ME, 'account:decision:')).rejects.toThrow();
+      expect(prisma.notificationDismissal.upsert).not.toHaveBeenCalled();
     });
   });
 
