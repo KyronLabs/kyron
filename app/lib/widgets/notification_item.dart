@@ -37,6 +37,12 @@ class NotificationItem extends StatefulWidget {
   /// Long press slides the row aside for this. Null leaves the row alone.
   final VoidCallback? onDelete;
 
+  /// Which row of the list is aside, by id, shared by every row on the
+  /// screen. A row long-pressed claims it; a long-press on another row -- or
+  /// the list being scrolled -- hands it back. Null leaves the row to keep
+  /// its own counsel.
+  final ValueNotifier<String?>? reveal;
+
   const NotificationItem({
     super.key,
     required this.notification,
@@ -45,6 +51,7 @@ class NotificationItem extends StatefulWidget {
     this.onPost,
     this.onContent,
     this.onDelete,
+    this.reveal,
   });
 
   @override
@@ -61,20 +68,101 @@ class _NotificationItemState extends State<NotificationItem> {
   NotificationModel get notification => widget.notification;
   VoidCallback get onTap => widget.onTap;
 
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
   /// How far the row slides, and how wide the Delete strip behind it is.
   static const _revealWidth = 64.0;
 
   bool _revealed = false;
 
-  void _reveal() => setState(() => _revealed = true);
+  /// How far the reader has dragged the row themselves, on top of where the
+  /// long press or the snap put it. Rightwards when the row is aside and is
+  /// being dragged home; leftwards when a closed row is being dragged open.
+  double _dragOffset = 0;
 
-  void _collapse() => setState(() => _revealed = false);
+  /// While a drag is under way the row follows the finger exactly, so the
+  /// AnimatedContainer's own 200ms is switched off for the moment.
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reveal?.addListener(_revealChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant NotificationItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reveal != widget.reveal) {
+      oldWidget.reveal?.removeListener(_revealChanged);
+      widget.reveal?.addListener(_revealChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    widget.reveal?.removeListener(_revealChanged);
+    super.dispose();
+  }
+
+  void _reveal() {
+    setState(() => _revealed = true);
+    widget.reveal?.value = notification.id;
+  }
+
+  void _collapse() {
+    setState(() {
+      _revealed = false;
+      _dragOffset = 0;
+    });
+    if (widget.reveal?.value == notification.id) {
+      widget.reveal?.value = null;
+    }
+  }
+
+  /// Another row slid aside, or the list was scrolled: this one goes back
+  /// with them, unless it is the one the reader asked for.
+  void _revealChanged() {
+    if (widget.reveal?.value == notification.id || !_revealed) return;
+    setState(() {
+      _revealed = false;
+      _dragOffset = 0;
+    });
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    setState(() {
+      _dragging = true;
+      _dragOffset = (_dragOffset + details.delta.dx).clamp(
+        _revealed ? 0.0 : -_revealWidth,
+        _revealed ? _revealWidth : 0.0,
+      );
+    });
+  }
+
+  void _dragEnd(DragEndDetails details) {
+    setState(() {
+      _dragging = false;
+      // Past halfway the drag completes what it started; short of it the row
+      // springs back to where it was.
+      _revealed = _revealed
+          ? _dragOffset < _revealWidth / 2
+          : -_dragOffset > _revealWidth / 2;
+      _dragOffset = 0;
+    });
+    if (_revealed) {
+      widget.reveal?.value = notification.id;
+    } else if (widget.reveal?.value == notification.id) {
+      widget.reveal?.value = null;
+    }
+  }
+
+  void _dragCancel() {
+    if (!_dragging) return;
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
+  }
 
   IconData get _badge => switch (notification.type) {
         NotificationType.like => Iconsax.heart_copy,
@@ -137,14 +225,22 @@ class _NotificationItemState extends State<NotificationItem> {
             ),
           ),
           AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration:
+                _dragging ? Duration.zero : const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             transform: Matrix4.translationValues(
-              _revealed ? -_revealWidth : 0,
+              -(_revealed ? _revealWidth : 0.0) + _dragOffset,
               0,
               0,
             ),
-            child: row,
+            child: GestureDetector(
+              // The row slides under the reader's finger: leftwards to bring
+              // Delete out without a long press, rightwards to send it back.
+              onHorizontalDragUpdate: _dragUpdate,
+              onHorizontalDragEnd: _dragEnd,
+              onHorizontalDragCancel: _dragCancel,
+              child: row,
+            ),
           ),
         ],
       ),
