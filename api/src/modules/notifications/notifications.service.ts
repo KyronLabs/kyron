@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   AppealStatus,
   MediaKind,
@@ -125,6 +125,44 @@ export interface NotificationItem {
 const DEFAULT_LIMIT = 30;
 const SNIPPET = 90;
 
+/** The single-table kinds, whose rows are named `kind:<row id>`. */
+const KIND_PREFIXES = new Set([
+  'like',
+  'comment',
+  'repost',
+  'follow',
+  'mention',
+  'gift',
+  'purchase',
+  'refund',
+  'withdrawal',
+  'report',
+]);
+
+/** The team's rows, which carry the event so two tables cannot share an id. */
+const ACCOUNT_EVENTS = new Set(['decision', 'appeal', 'reversal']);
+
+/** Whether [id] is a row this list can have served: one kind and the row
+ * behind it, `like:<row id>`, or the team's, `account:decision:<row id>`.
+ * A dismissal is only ever an echo of what was listed, never a free-form id. */
+function isNotificationId(id: string): boolean {
+  if (id.length === 0 || id.length > 200) return false;
+  const first = id.indexOf(':');
+  if (first <= 0) return false;
+  const head = id.slice(0, first);
+  const rest = id.slice(first + 1);
+  if (head === 'account') {
+    const second = rest.indexOf(':');
+    if (second <= 0) return false;
+    return (
+      ACCOUNT_EVENTS.has(rest.slice(0, second)) &&
+      rest.length > second + 1 &&
+      !rest.slice(second + 1).includes(':')
+    );
+  }
+  return KIND_PREFIXES.has(head) && rest.length > 0 && !rest.includes(':');
+}
+
 /** How far back the screen goes. Older than this is not worth the query. */
 const WINDOW_DAYS = 90;
 
@@ -165,12 +203,13 @@ export class NotificationsService {
     const before = options.cursor ? new Date(options.cursor) : null;
     const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000);
 
-    const [me, blocked] = await Promise.all([
+    const [me, blocked, dismissed] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
         select: { notificationsSeenAt: true },
       }),
       this.blockedIds(userId),
+      this.dismissedIds(userId, since),
     ]);
     const seenAt = me?.notificationsSeenAt ?? null;
 
@@ -207,6 +246,7 @@ export class NotificationsService {
               createdAt: when,
               post: { authorId: userId },
               ...notMine,
+              ...this.undismissed(dismissed, 'like'),
             },
             orderBy: { createdAt: 'desc' },
             take: limit,
@@ -226,6 +266,7 @@ export class NotificationsService {
               deletedAt: null,
               post: { authorId: userId },
               authorId: { not: userId, notIn: blocked },
+              ...this.undismissed(dismissed, 'comment'),
             },
             orderBy: { createdAt: 'desc' },
             take: limit,
@@ -245,6 +286,7 @@ export class NotificationsService {
               createdAt: when,
               post: { authorId: userId },
               ...notMine,
+              ...this.undismissed(dismissed, 'repost'),
             },
             orderBy: { createdAt: 'desc' },
             take: limit,
@@ -263,6 +305,7 @@ export class NotificationsService {
               createdAt: when,
               followingId: userId,
               followerId: { not: userId, notIn: blocked },
+              ...this.undismissed(dismissed, 'follow'),
             },
             orderBy: { createdAt: 'desc' },
             take: limit,
@@ -273,7 +316,9 @@ export class NotificationsService {
             },
           })
         : [],
-      wanted('mention') ? this.mentionRows(userId, when, blocked, limit) : [],
+      wanted('mention')
+        ? this.mentionRows(userId, when, blocked, limit, dismissed)
+        : [],
       wanted('gift')
         ? this.prisma.gift.findMany({
             where: {
@@ -281,6 +326,7 @@ export class NotificationsService {
               recipientId: userId,
               // Null once the sender deleted their account: nobody to name.
               senderId: { not: null, notIn: [userId, ...blocked] },
+              ...this.undismissed(dismissed, 'gift'),
             },
             orderBy: { createdAt: 'desc' },
             take: limit,
@@ -300,7 +346,11 @@ export class NotificationsService {
         : [],
       wanted('purchase')
         ? this.prisma.googlePlayPurchase.findMany({
-            where: { userId, createdAt: when },
+            where: {
+              userId,
+              createdAt: when,
+              ...this.undismissed(dismissed, 'purchase'),
+            },
             orderBy: { createdAt: 'desc' },
             take: limit,
             select: {
@@ -318,6 +368,7 @@ export class NotificationsService {
               sourceType: PURCHASE_RECOVERY_SOURCE,
               beneficiaryId: userId,
               occurredAt: when,
+              ...this.undismissed(dismissed, 'refund'),
             },
             orderBy: { occurredAt: 'desc' },
             take: limit,
@@ -336,6 +387,7 @@ export class NotificationsService {
               creatorId: userId,
               status: { in: ['PAID', 'FAILED'] },
               completedAt: when,
+              ...this.undismissed(dismissed, 'withdrawal'),
             },
             orderBy: { completedAt: 'desc' },
             take: limit,
@@ -365,10 +417,16 @@ export class NotificationsService {
       : [];
     const orderById = new Map(refundOrders.map((row) => [row.id, row]));
 
-    const moderation = await this.moderationRows(userId, when, limit, {
-      account: wanted('account'),
-      report: wanted('report'),
-    });
+    const moderation = await this.moderationRows(
+      userId,
+      when,
+      limit,
+      {
+        account: wanted('account'),
+        report: wanted('report'),
+      },
+      dismissed,
+    );
 
     const merged: NotificationItem[] = [
       ...likes.map((row) => ({
@@ -566,7 +624,10 @@ export class NotificationsService {
         options.after?.getTime() ?? 0,
       ),
     );
-    const blocked = await this.blockedIds(userId);
+    const [blocked, dismissed] = await Promise.all([
+      this.blockedIds(userId),
+      this.dismissedIds(userId, since),
+    ]);
     const mine = { post: { authorId: userId } };
     const fresh = { createdAt: { gt: since } };
     const notMine = { userId: { not: userId, notIn: blocked } };
@@ -583,7 +644,12 @@ export class NotificationsService {
       withdrawals,
     ] = await Promise.all([
       this.prisma.postLike.count({
-        where: { ...fresh, ...mine, ...notMine },
+        where: {
+          ...fresh,
+          ...mine,
+          ...notMine,
+          ...this.undismissed(dismissed, 'like'),
+        },
       }),
       this.prisma.comment.count({
         where: {
@@ -591,19 +657,32 @@ export class NotificationsService {
           ...mine,
           deletedAt: null,
           authorId: { not: userId, notIn: blocked },
+          ...this.undismissed(dismissed, 'comment'),
         },
       }),
-      this.prisma.repost.count({ where: { ...fresh, ...mine, ...notMine } }),
+      this.prisma.repost.count({
+        where: {
+          ...fresh,
+          ...mine,
+          ...notMine,
+          ...this.undismissed(dismissed, 'repost'),
+        },
+      }),
       this.prisma.follow.count({
         where: {
           ...fresh,
           followingId: userId,
           followerId: { not: userId, notIn: blocked },
+          ...this.undismissed(dismissed, 'follow'),
         },
       }),
       options.mentions
         ? this.prisma.mention.count({
-            where: { ...fresh, ...this.liveMention(userId, blocked) },
+            where: {
+              ...fresh,
+              ...this.liveMention(userId, blocked),
+              ...this.undismissed(dismissed, 'mention'),
+            },
           })
         : 0,
       options.gifts
@@ -612,17 +691,23 @@ export class NotificationsService {
               ...fresh,
               recipientId: userId,
               senderId: { not: null, notIn: [userId, ...blocked] },
+              ...this.undismissed(dismissed, 'gift'),
             },
           })
         : 0,
       this.prisma.googlePlayPurchase.count({
-        where: { userId, createdAt: fresh.createdAt },
+        where: {
+          userId,
+          createdAt: fresh.createdAt,
+          ...this.undismissed(dismissed, 'purchase'),
+        },
       }),
       this.prisma.financialSourceRecord.count({
         where: {
           sourceType: PURCHASE_RECOVERY_SOURCE,
           beneficiaryId: userId,
           occurredAt: fresh.createdAt,
+          ...this.undismissed(dismissed, 'refund'),
         },
       }),
       this.prisma.creatorWithdrawal.count({
@@ -630,16 +715,23 @@ export class NotificationsService {
           creatorId: userId,
           status: { in: ['PAID', 'FAILED'] },
           completedAt: fresh.createdAt,
+          ...this.undismissed(dismissed, 'withdrawal'),
         },
       }),
     ]);
 
     const moderation = options.moderation
       ? (
-          await this.moderationRows(userId, { gt: since }, 50, {
-            account: true,
-            report: true,
-          })
+          await this.moderationRows(
+            userId,
+            { gt: since },
+            50,
+            {
+              account: true,
+              report: true,
+            },
+            dismissed,
+          )
         ).length
       : 0;
 
@@ -669,9 +761,14 @@ export class NotificationsService {
     when: { gte?: Date; gt?: Date; lt?: Date },
     blocked: string[],
     limit: number,
+    dismissed: Set<string>,
   ) {
     return this.prisma.mention.findMany({
-      where: { createdAt: when, ...this.liveMention(userId, blocked) },
+      where: {
+        createdAt: when,
+        ...this.liveMention(userId, blocked),
+        ...this.undismissed(dismissed, 'mention'),
+      },
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: {
@@ -711,6 +808,7 @@ export class NotificationsService {
     when: { gte?: Date; gt?: Date; lt?: Date },
     limit: number,
     wanted: { account: boolean; report: boolean },
+    dismissed: Set<string> = new Set(),
   ): Promise<Omit<NotificationItem, 'unread'>[]> {
     const action = {
       id: true,
@@ -847,7 +945,54 @@ export class NotificationsService {
           reason: r.reason,
         },
       })),
-    ];
+    ].filter((row) => !dismissed.has(row.id));
+  }
+
+  /**
+   * The reader does not want [notificationId] on the screen again.
+   *
+   * A row here is the like or the follow itself, so deleting it cannot mean
+   * deleting the like -- that would undo what somebody did. What is kept is
+   * the wish not to see it: the list leaves the row out from now on, on
+   * every device, for as long as it could still have shown.
+   */
+  async dismiss(
+    userId: string,
+    notificationId: string,
+  ): Promise<{ dismissed: boolean }> {
+    if (!isNotificationId(notificationId)) {
+      throw new BadRequestException('Not a notification this list served');
+    }
+    await this.prisma.notificationDismissal.upsert({
+      where: { userId_notificationId: { userId, notificationId } },
+      update: { dismissedAt: new Date() },
+      create: { userId, notificationId },
+    });
+    return { dismissed: true };
+  }
+
+  /** Rows the reader has dismissed, within the span a row could still have
+   * shown from: a dismissal is never older than the row it hides. */
+  private async dismissedIds(
+    userId: string,
+    since: Date,
+  ): Promise<Set<string>> {
+    const rows = await this.prisma.notificationDismissal.findMany({
+      where: { userId, dismissedAt: { gte: since } },
+      select: { notificationId: true },
+    });
+    return new Set(rows.map((row) => row.notificationId));
+  }
+
+  /** The rows behind the dismissed composites of one kind's prefix, as the
+   * query's own ids: `like:l1` is a postLike id of `l1`. Empty when nothing
+   * of that kind is dismissed, so the query keeps its shape. */
+  private undismissed(dismissed: Set<string>, prefix: string) {
+    const head = `${prefix}:`;
+    const ids = [...dismissed]
+      .filter((id) => id.startsWith(head))
+      .map((id) => id.slice(head.length));
+    return ids.length > 0 ? { id: { notIn: ids } } : {};
   }
 
   /** Opening the screen clears the badge. */

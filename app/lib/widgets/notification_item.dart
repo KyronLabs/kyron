@@ -13,10 +13,11 @@ import 'verified_badge.dart';
 
 /// One thing somebody did, as a row.
 ///
-/// What this replaces slid open to a Mute button that showed a snackbar and a
-/// Delete button that dropped the row until the next load. Neither could be
-/// built: a notification here is the like or the follow itself, so there is
-/// nothing to delete that would not also unlike the post.
+/// A long press slides the row left and shows Delete. What it deletes is not
+/// the like or the follow -- that would undo what somebody did -- but the
+/// wish not to see the row again, which the server remembers. [onDelete] is
+/// what carrying that wish out looks like here; without one the row does
+/// not move.
 class NotificationItem extends StatefulWidget {
   final NotificationModel notification;
 
@@ -33,6 +34,9 @@ class NotificationItem extends StatefulWidget {
   /// The words quoted under the action, when they are a reply's: that reply.
   final VoidCallback? onContent;
 
+  /// Long press slides the row aside for this. Null leaves the row alone.
+  final VoidCallback? onDelete;
+
   const NotificationItem({
     super.key,
     required this.notification,
@@ -40,6 +44,7 @@ class NotificationItem extends StatefulWidget {
     this.onActor,
     this.onPost,
     this.onContent,
+    this.onDelete,
   });
 
   @override
@@ -61,6 +66,15 @@ class _NotificationItemState extends State<NotificationItem> {
     _name.dispose();
     super.dispose();
   }
+
+  /// How far the row slides, and how wide the Delete strip behind it is.
+  static const _revealWidth = 64.0;
+
+  bool _revealed = false;
+
+  void _reveal() => setState(() => _revealed = true);
+
+  void _collapse() => setState(() => _revealed = false);
 
   IconData get _badge => switch (notification.type) {
         NotificationType.like => Iconsax.heart_copy,
@@ -91,7 +105,52 @@ class _NotificationItemState extends State<NotificationItem> {
 
   @override
   Widget build(BuildContext context) {
-    if (notification.fromKyron) return _FromKyron(notification, onTap: onTap);
+    final scheme = Theme.of(context).colorScheme;
+    final Widget row = notification.fromKyron
+        ? _FromKyron(
+            notification,
+            onTap: _revealed ? _collapse : onTap,
+            onLongPress: widget.onDelete == null ? null : _reveal,
+          )
+        : _personRow(context);
+    if (widget.onDelete == null) return row;
+
+    return ClipRect(
+      child: Stack(
+        children: [
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: _revealWidth,
+            child: ColoredBox(
+              color: scheme.error,
+              child: IconButton(
+                key: ValueKey('notification-delete-${notification.id}'),
+                onPressed: widget.onDelete,
+                icon: const Icon(Iconsax.trash_copy),
+                color: scheme.onError,
+                tooltip: AppLocalizations.of(context)
+                    .ui('ui_notif_delete', 'Delete'),
+              ),
+            ),
+          ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            transform: Matrix4.translationValues(
+              _revealed ? -_revealWidth : 0,
+              0,
+              0,
+            ),
+            child: row,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _personRow(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final actor = notification.actor ?? const NotificationActor(id: '');
@@ -100,7 +159,8 @@ class _NotificationItemState extends State<NotificationItem> {
         notification.type == NotificationType.gift ? notification.gift : null;
 
     return InkWell(
-      onTap: onTap,
+      onTap: _revealed ? _collapse : onTap,
+      onLongPress: widget.onDelete == null ? null : _reveal,
       child: Container(
         // Unread rows are tinted rather than dotted: the whole row reads at a
         // glance, where a dot has to be looked for.
@@ -337,7 +397,10 @@ class _FromKyron extends StatelessWidget {
   final NotificationModel notification;
   final VoidCallback onTap;
 
-  const _FromKyron(this.notification, {required this.onTap});
+  /// Long press, when the row can be dismissed at all.
+  final VoidCallback? onLongPress;
+
+  const _FromKyron(this.notification, {required this.onTap, this.onLongPress});
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +424,7 @@ class _FromKyron extends StatelessWidget {
     return InkWell(
       key: ValueKey('notification-kyron-${notification.id}'),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         color:
             notification.isRead ? null : scheme.primary.withValues(alpha: 0.06),

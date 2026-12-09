@@ -42,4 +42,9 @@ class NotificationsRepository {
   /// Opening the screen clears the badge.
   Future<void> markSeen() =>
       _api.dio.put<Map<String, dynamic>>('/notifications/seen');
+
+  /// Not seeing [notificationId] again -- the composite id the list served,
+  /// `like:<row id>` and friends, which is why it carries colons.
+  Future<void> delete(String notificationId) => _api.dio
+      .delete<void>('/notifications/${Uri.encodeComponent(notificationId)}');
 }

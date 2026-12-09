@@ -144,6 +144,24 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
     }
   }
 
+  /// The reader does not want this row again. The tab it was dismissed from
+  /// let go of it at once; every other loaded tab follows, and the badge is
+  /// recounted. A tab not loaded yet needs none of this -- the server holds
+  /// the dismissal and leaves the row out on its own.
+  Future<void> _delete(NotificationModel row) async {
+    final dismissed = await ref
+        .read(notificationListProvider(widget.kind).notifier)
+        .dismiss(row.id);
+    if (!dismissed || !mounted) return;
+    for (final kind in _NotificationsScreenState._tabKinds) {
+      if (kind == widget.kind) continue;
+      final provider = notificationListProvider(kind);
+      if (!ref.exists(provider)) continue;
+      ref.read(provider.notifier).hide(row.id);
+    }
+    ref.invalidate(unreadNotificationsProvider);
+  }
+
   void _open(NotificationModel row) {
     // Kyron's rows: what was decided is under Account status, and what came
     // of a report is with the rest of the reader's reports. The wallet rows
@@ -358,6 +376,7 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
                   onPost: _hasPost(row) ? () => _openPost(row) : null,
                   onContent:
                       row.commentId == null ? null : () => _openComment(row),
+                  onDelete: () => _delete(row),
                 ),
                 const Hairline(),
               ],
