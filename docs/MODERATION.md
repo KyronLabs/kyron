@@ -4,6 +4,9 @@ How Kyron enforces its rules, who can do it, and what the account on the
 other end is told. The code is `api/src/modules/moderation/enforcement.*`,
 `api/src/common/guards/standing.ts`, and in the app
 `app/lib/screens/account_status_screen.dart` and `moderation_screens.dart`.
+What does not exist yet -- machines seeing what humans here only hear about
+through reports -- is set out as a proposal in
+[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
 
 Before this existed, Kyron had a report button and nothing behind it: reports
 were written to a table nobody could read from the app, the account status

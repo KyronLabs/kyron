@@ -20,6 +20,8 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+### Added
+- **A design proposal for automated moderation.** [docs/MODERATION_AUTOMATION.md](docs/MODERATION_AUTOMATION.md) sets out how the large platforms keep humans off almost all of their volume -- hash matching, classifiers, demotion, escalation -- and the five phases by which Kyron would join its decisions, appeals and record onto that funnel. Nothing is built yet; it is a proposal.
 
 ## [0.1.53] - 2026-12-06
 ### Added
