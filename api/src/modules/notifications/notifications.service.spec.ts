@@ -389,11 +389,10 @@ describe('NotificationsService', () => {
 
       await svc.unreadCount(ME);
 
-      expect(prisma.postLike.count).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ id: { notIn: ['l1'] } }),
-        }),
-      );
+      const [counted] = prisma.postLike.count.mock.calls as [
+        [{ where?: unknown }],
+      ];
+      expect(counted?.[0].where).toMatchObject({ id: { notIn: ['l1'] } });
     });
 
     it('leaves out a dismissed mention, in the mention query itself', async () => {
@@ -439,11 +438,12 @@ describe('NotificationsService', () => {
       await expect(svc.dismiss(ME, 'like:l1')).resolves.toEqual({
         dismissed: true,
       });
-      expect(prisma.notificationDismissal.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId_notificationId: { userId: ME, notificationId: 'like:l1' } },
-        }),
-      );
+      const [recorded] = prisma.notificationDismissal.upsert.mock.calls as [
+        [{ where?: unknown }],
+      ];
+      expect(recorded?.[0].where).toMatchObject({
+        userId_notificationId: { userId: ME, notificationId: 'like:l1' },
+      });
     });
 
     it('declines an id the list never served', async () => {
