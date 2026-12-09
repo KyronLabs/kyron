@@ -549,7 +549,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
       _link = null;
       _droppedLink = null;
     });
-    unawaited(HapticFeedback.selectionClick());
+    unawaited(HapticFeedback.lightImpact());
     await ref.read(threadProvider(widget.args.conversationId).notifier).send(
           text,
           senderId: me,
@@ -1093,7 +1093,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
   /// Says so if a reaction did not stick. The notifier has already put the
   /// bubble back the way it was.
   Future<void> _afterReaction(Future<String?> attempt) async {
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.mediumImpact());
     final error = await attempt;
     if (error != null && mounted) Toast.show(context, error);
   }
@@ -1618,7 +1618,7 @@ class _Bubble extends StatelessWidget {
     if (box is! RenderBox || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
 
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(HapticFeedback.lightImpact());
     final mineReaction = me == null ? null : message.reactionOf(me!);
     _focused.value = message.id;
     final chosen = await MessageFocus.show(
