@@ -5,6 +5,7 @@ import 'package:kyron_app/providers/push_provider.dart';
 import 'package:kyron_app/repositories/devices_repository.dart';
 import 'package:kyron_app/screens/settings_subscreens.dart';
 import 'package:kyron_app/services/api_client.dart';
+import 'package:kyron_app/widgets/kyron_toggle.dart';
 import 'package:kyron_app/services/push_registrar.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,8 +117,11 @@ void main() {
     final devices = _Devices(ok, remind: false);
     await _pump(tester, ok, devices: devices);
 
-    SwitchListTile tile() => tester.widget<SwitchListTile>(
-          find.byKey(const ValueKey('reminders-switch')),
+    KyronSwitchTile tile() => tester.widget<KyronSwitchTile>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('reminders-switch')),
+            matching: find.byType(KyronSwitchTile),
+          ),
         );
     expect(tile().value, isFalse);
     expect(find.text('Reminders'), findsOneWidget);

@@ -25,6 +25,7 @@ import 'screens/feed_signals_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/muted_screens.dart';
 import 'screens/edit_profile_screen.dart';
+import 'screens/profile_share_screen.dart';
 import 'screens/help_screen.dart';
 import 'screens/post_analytics_screen.dart';
 import 'screens/post_collection_screen.dart';
@@ -98,6 +99,7 @@ class Routes {
   static const mutedAccounts = '/settings/muted-accounts';
   static const profile = '/profile';
   static const editProfile = '/profile/edit';
+  static const profileShare = '/profile/share';
   static const videoFeed = '/videos';
   static const followers = '/profile/followers';
   static const following = '/profile/following';
@@ -192,6 +194,9 @@ class Routes {
 
       case editProfile:
         return _page(const EditProfileScreen());
+
+      case profileShare:
+        return _page(const ProfileShareScreen());
 
       case search:
         // A query to start from: the words chosen in a post's text menu.

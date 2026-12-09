@@ -140,6 +140,14 @@ void main() {
     'ui_wallet_detail_quantity',
     'ui_wallet_detail_total',
     'ui_reminders_detail_away',
+    'ui_profile_share',
+    'ui_profile_share_copied',
+    'ui_profile_share_link',
+    'ui_profile_share_copy',
+    'ui_profile_share_download',
+    'ui_profile_share_download_hint',
+    'ui_profile_joined',
+    'ui_profile_member_no',
   };
 
   final used = <String, String>{};

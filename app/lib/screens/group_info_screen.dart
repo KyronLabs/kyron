@@ -11,6 +11,7 @@ import '../providers/messages_provider.dart';
 import '../routes.dart';
 import '../utils/api_error_message.dart';
 import '../utils/conversation_text.dart' show memberRoleLabel;
+import '../widgets/kyron_toggle.dart';
 import '../widgets/action_sheet.dart';
 import '../widgets/group_avatar.dart';
 import '../widgets/hairline.dart';
@@ -244,14 +245,16 @@ class GroupInfoScreen extends ConsumerWidget {
                       ),
                 ),
               ),
-            SwitchListTile.adaptive(
+            KyronSwitchTile(
               secondary: Icon(
                 thread.muted
                     ? Iconsax.volume_slash_copy
                     : Iconsax.notification_copy,
               ),
               value: thread.muted,
-              title: Text(l10n.ui('ui_dm_info_mute_row', 'Mute notifications')),
+              title: l10n.ui('ui_dm_info_mute_row', 'Mute notifications'),
+              semanticsLabel:
+                  l10n.ui('ui_dm_info_mute_row', 'Mute notifications'),
               onChanged: (muted) async {
                 final error = await ref
                     .read(threadProvider(conversationId).notifier)

@@ -30,6 +30,15 @@ class CurrentUser {
   /// Somebody on the Kyron team checked it is who it says it is.
   final bool verified;
 
+  /// When this account joined. The profile card shows it. Cached copies
+  /// written before the field existed carry no date, and that is fine: the
+  /// card just leaves the line out.
+  final DateTime? createdAt;
+
+  /// Where this account falls in the order people joined: 1 for whoever has
+  /// been here longest.
+  final int? memberNumber;
+
   const CurrentUser({
     required this.id,
     this.name,
@@ -46,6 +55,8 @@ class CurrentUser {
     required this.posts,
     this.role = 'USER',
     this.verified = false,
+    this.createdAt,
+    this.memberNumber,
   });
 
   /// On the moderation team.
@@ -72,6 +83,11 @@ class CurrentUser {
       posts: _int(stats['posts']),
       role: user['role'] as String? ?? 'USER',
       verified: user['verified'] == true,
+      createdAt: user['createdAt'] is String
+          ? DateTime.tryParse(user['createdAt'] as String)
+          : null,
+      memberNumber:
+          stats['memberNumber'] is int ? stats['memberNumber'] as int : null,
     );
   }
 
@@ -105,6 +121,7 @@ class CurrentUser {
         'did': did,
         'role': role,
         'verified': verified,
+        'createdAt': createdAt?.toIso8601String(),
       },
       'profile': {
         'avatarUrl': avatarUrl,
@@ -114,7 +131,12 @@ class CurrentUser {
         'country': country,
         'website': website,
       },
-      'stats': {'followers': followers, 'following': following, 'posts': posts},
+      'stats': {
+        'followers': followers,
+        'following': following,
+        'posts': posts,
+        'memberNumber': memberNumber,
+      },
     };
   }
 }

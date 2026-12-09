@@ -10,6 +10,7 @@ import '../providers/preferences_provider.dart';
 import '../providers/presence_provider.dart';
 import '../routes.dart';
 import '../utils/api_error_message.dart';
+import '../widgets/kyron_toggle.dart';
 import '../widgets/settings_scaffold.dart';
 import '../widgets/toast.dart';
 
@@ -89,65 +90,57 @@ class _MessagingSettingsScreenState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Heading(l10n.ui('ui_dm_settings_privacy', 'Privacy')),
-          SwitchListTile(
-            key: const ValueKey('setting-read-receipts'),
-            contentPadding: EdgeInsets.zero,
+          KyronSwitchTile(
+            tileKey: const ValueKey('setting-read-receipts'),
             value: receipts ?? true,
             // Not until the server has said what it is: a switch drawn on
             // and then flipping to off would look like it changed itself.
             onChanged: receipts == null ? null : _setReceipts,
-            title: Text(l10n.ui('ui_dm_read_receipts', 'Read receipts')),
-            subtitle: Text(
-              l10n.ui(
-                'ui_dm_read_receipts_detail',
-                "When this is off, people won't see when you've read their "
-                    "messages, and you won't see when they've read yours.",
-              ),
+            title: l10n.ui('ui_dm_read_receipts', 'Read receipts'),
+            subtitle: l10n.ui(
+              'ui_dm_read_receipts_detail',
+              "When this is off, people won't see when you've read their "
+                  "messages, and you won't see when they've read yours.",
             ),
+            semanticsLabel: l10n.ui('ui_dm_read_receipts', 'Read receipts'),
           ),
-          SwitchListTile(
-            key: const ValueKey('setting-show-online'),
-            contentPadding: EdgeInsets.zero,
+          KyronSwitchTile(
+            tileKey: const ValueKey('setting-show-online'),
             value: online ?? true,
             onChanged: online == null ? null : _setOnline,
-            title:
-                Text(l10n.ui('ui_dm_show_online', "Show when you're online")),
-            subtitle: Text(
-              l10n.ui(
-                'ui_dm_show_online_detail',
-                'People you message see a green dot while you have Kyron '
-                    "open. When this is off, you won't see theirs either.",
-              ),
+            title: l10n.ui('ui_dm_show_online', "Show when you're online"),
+            subtitle: l10n.ui(
+              'ui_dm_show_online_detail',
+              'People you message see a green dot while you have Kyron '
+                  "open. When this is off, you won't see theirs either.",
             ),
+            semanticsLabel:
+                l10n.ui('ui_dm_show_online', "Show when you're online"),
           ),
-          SwitchListTile(
-            key: const ValueKey('setting-typing'),
-            contentPadding: EdgeInsets.zero,
+          KyronSwitchTile(
+            tileKey: const ValueKey('setting-typing'),
             value: prefs.typingShown,
             onChanged: notifier.setTypingShown,
-            title: Text(
-                l10n.ui('ui_dm_typing_setting', "Show when you're typing")),
-            subtitle: Text(
-              l10n.ui(
-                'ui_dm_typing_setting_detail',
-                'The person you are writing to sees that you are writing.',
-              ),
+            title: l10n.ui('ui_dm_typing_setting', "Show when you're typing"),
+            subtitle: l10n.ui(
+              'ui_dm_typing_setting_detail',
+              'The person you are writing to sees that you are writing.',
             ),
+            semanticsLabel:
+                l10n.ui('ui_dm_typing_setting', "Show when you're typing"),
           ),
-          SwitchListTile(
-            key: const ValueKey('setting-link-previews'),
-            contentPadding: EdgeInsets.zero,
+          KyronSwitchTile(
+            tileKey: const ValueKey('setting-link-previews'),
             value: prefs.linkPreviews,
             onChanged: notifier.setLinkPreviews,
-            title: Text(l10n.ui('ui_dm_link_previews', 'Link previews')),
-            subtitle: Text(
-              l10n.ui(
-                'ui_dm_link_previews_detail',
-                'Your phone opens a link you send to make its preview, so '
-                    "the site sees your phone ask. Kyron's server never sees "
-                    'the link.',
-              ),
+            title: l10n.ui('ui_dm_link_previews', 'Link previews'),
+            subtitle: l10n.ui(
+              'ui_dm_link_previews_detail',
+              'Your phone opens a link you send to make its preview, so '
+                  "the site sees your phone ask. Kyron's server never sees "
+                  'the link.',
             ),
+            semanticsLabel: l10n.ui('ui_dm_link_previews', 'Link previews'),
           ),
           const SizedBox(height: SpacingTokens.space16),
           _Heading(l10n.notifications),

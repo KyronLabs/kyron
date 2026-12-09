@@ -66,6 +66,9 @@ export class ProfileService {
             // say who is on the team.
             role: true,
             verifiedAt: true,
+            // When this account joined. The profile card shows it, and the
+            // member ordinal below is counted against it.
+            createdAt: true,
           },
         }),
 
@@ -89,6 +92,14 @@ export class ProfileService {
 
     if (!user) throw new NotFoundException('User not found');
 
+    // Where this account falls in the order people joined: 1 for whoever has
+    // been here longest. The profile card says "member number N". One count
+    // over the users table, only on /profile/me -- the card is your own, and
+    // /profile/:username stays one query lighter on the hot path.
+    const memberNumber = await this.prisma.user.count({
+      where: { createdAt: { lte: user.createdAt } },
+    });
+
     // If Prisma profile is missing, try to sync from Supabase
     if (!prismaProfile) {
       this.logger.warn(
@@ -105,14 +116,14 @@ export class ProfileService {
       return {
         user: { ...user, verified: !!user.verifiedAt },
         profile: syncedProfile ?? this.emptyProfile,
-        stats: { followers, following, posts },
+        stats: { followers, following, posts, memberNumber },
       };
     }
 
     return {
       user: { ...user, verified: !!user.verifiedAt },
       profile: prismaProfile,
-      stats: { followers, following, posts },
+      stats: { followers, following, posts, memberNumber },
     };
   }
 

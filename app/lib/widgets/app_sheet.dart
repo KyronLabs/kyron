@@ -60,6 +60,37 @@ class SheetHandle extends StatelessWidget {
   }
 }
 
+/// A sheet's title.
+///
+/// Every sheet title is the same size and weight, wherever it sits in the
+/// sheet: the row under the handle, or the first line of a form. The
+/// reference is the "Add an interest" sheet on the feed, and the rule is
+/// written down in the design system (frontend/navigation.md): a sheet title
+/// is `fontSize5` at `w600` in `onSurface`. Titles that reached for Material's
+/// `titleMedium` came out smaller than the list rows under them, and ones
+/// that reached for `titleLarge` came out shouting. One widget so the three
+/// cannot drift apart again.
+class SheetTitle extends StatelessWidget {
+  final String text;
+
+  const SheetTitle(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: TypographyTokens.fontSize5,
+        fontWeight: FontWeight.w600,
+        color: scheme.onSurface,
+      ),
+    );
+  }
+}
+
 /// A sheet from the bottom with [SheetHandle] at its top, in place of
 /// `showModalBottomSheet(showDragHandle: true)`.
 ///

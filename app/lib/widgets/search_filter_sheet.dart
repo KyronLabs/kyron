@@ -101,10 +101,7 @@ class _SheetState extends State<_Sheet> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Narrow this search',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                    child: SheetTitle('Narrow this search'),
                   ),
                   TextButton(
                     onPressed: _anythingSet ? _reset : null,

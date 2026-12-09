@@ -86,7 +86,10 @@ describe('Kyron Points', () => {
       did: null,
     });
     const prisma = {
-      user: { findUnique },
+      user: {
+        findUnique,
+        count: jest.fn().mockResolvedValue(1),
+      },
       userProfile: {
         findUnique: jest.fn().mockResolvedValue({
           avatarUrl: null,
