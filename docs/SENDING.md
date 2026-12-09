@@ -49,6 +49,72 @@ Two more consequences of how sending finishes:
   its author's last attachment finished, the create answered, and the composer
   closed. Everything is serial, and the person paying for the serial wait is
   not the person who chose the four photographs.
+- **One network blip restarts everything.** `MediaService.upload` buffers the
+  whole file and answers once; a request that dies at 90% has uploaded nothing
+  that the retry can use.
+
+## How the large platforms send
+
+None of the platforms named in the brief makes the sender wait for bytes, and
+each publishes long before its pipeline finishes. The pieces, from their own
+published protocols:
+
+### The upload is not the post
+
+Instagram's upload never touches its main API host. Creating the container
+returns a `uri` on `rupload.facebook.com`, and the bytes go there, in a
+separate protocol, before publishing is a separate call afterwards
+(`upload_type=resumable` on `POST /{ig-id}/media`, then the media container
+carries the bytes). X goes further: media upload is a separate API entirely --
+`INIT` reserves a slot and returns a media id, `APPEND` pushes 5 MB chunks
+numbered from zero, `FINALIZE` closes the session, and only then does a post
+reference the id, often before processing has finished.
+
+Kyron already has this shape: the upload endpoint and the post endpoint are
+separate, and the post points at URLs. What Kyron does not have is the part
+that makes the split worth having: a client that lets the second step happen
+while the first is still moving.
+
+### Bytes resume; sends retry
+
+Instagram's upload client asks the server where to continue: a GET returns the
+byte offset already held, and the next chunk starts there -- which is why an
+interrupted reel costs a few megabytes and not the whole file. X's chunked
+upload lists "failed chunks can be retried individually" and "uploads can be
+paused and resumed" as the point of chunking at all. The IETF is
+standardising the same idea (the httpbis resumable-upload draft: a server that
+records how much it processed and an offset the client resumes from), because
+this is now table stakes for large media on mobile networks.
+
+The messengers apply the same resilience to the send itself. WhatsApp writes
+the message to the local database with a PENDING flag -- the clock -- and a
+background sync flushes it whenever the network allows; the ticks are the
+outbox reporting its progress. Telegram's clients send with a client-generated
+`random_id`, so a retry of the same message is recognised as the same message
+rather than a second one.
+
+### The reader sees it before it is finished
+
+YouTube processes in resolution stages and publishes when the first one is
+ready: a video is watchable at SD while higher renditions are still being
+built, and "processing up to HD" describes a video that is already live. The
+content goes out when it is good enough; the bytes behind it improve in
+place. Kyron's re-encode queue already works exactly this way -- the clip is
+handed out at upload, then replaced by smaller bytes at the same path
+([MEDIA_JOBS.md](MEDIA_JOBS.md)) -- which means the hard part of progressive
+publishing is already built and simply not used for everything else.
+
+### What each platform does, and what Kyron takes
+
+| Practice | Who | Kyron |
+|:--|:--|:--|
+| Upload and publish are separate calls | Instagram, X | Already built; the client gate hides it |
+| Client-generated id, so a retry is never a duplicate | Telegram, WhatsApp | Take in Phase 1 -- the outbox needs it |
+| Optimistic UI from local state, outbox flushes in background | WhatsApp, Telegram | Take in Phases 1-2 |
+| Send states the user can read (clock, tick, tick-tick) | WhatsApp | Take in Phase 2, with a held state the messengers do not need |
+| Chunked upload with per-chunk retry and server-reported offset | Instagram, X, YouTube | Take in Phase 5, for clips only, with the reason stated |
+| Publish before processing finishes; improve bytes in place | YouTube | Already built for re-encode; extend to the poster in Phase 4 |
+| Chunked upload for small photos | -- | Leave. A 25 MB ceiling and a photo are one request |
 
 ## The principle
 
@@ -73,20 +139,22 @@ affirmative button and live progress instead of a grey one. Usually it is
 much less: people type while pictures upload, so by the time they press Post
 the uploads are already done.
 
-Two things make this safe:
+Two things make this safe, and the messengers show both are ordinary:
 
-- **An outbox, not a screen.** The send moves out of the composer into a
-  send queue that outlives it. Leave the composer, background the app, open
-  the post straight away -- the send finishes in the background and the post
-  lands when it lands. A killed process resumes what it can from the draft
-  and the queue on next launch; attachments the system wiped from cache fail
-  honestly, as they already do.
+- **An outbox, not a screen.** The send moves out of the composer into a send
+  queue that outlives it -- WhatsApp's PENDING rows are a local table, not a
+  screen, and that is why the message survives the app being killed. Kyron's
+  queue holds the send, uploads, and retries; leave the composer, background
+  the app, open the post straight away, and the send finishes without you. A
+  killed process resumes from the draft and the queue on next launch;
+  attachments the system wiped from cache fail honestly, as they already do.
 - **One send per intent.** Each send carries a client-generated id, and the
   server treats a repeat of the same id as the same post rather than a second
-  one. Retries -- and there will be retries, because the outbox now sends
-  from a background that loses the network -- must not double-post. This is
-  the one server-side change Phase 1 needs: an optional client id on create
-  post and create comment, unique per account.
+  one -- Telegram's `random_id`, applied to posts. Retries -- and there will
+  be retries, because the outbox now sends from a background that loses the
+  network -- must not double-post. This is the one server-side change Phase 1
+  needs: an optional client id on create post and create comment, unique per
+  account.
 
 ## Phase 2: the reader sees the truth
 
@@ -123,7 +191,12 @@ parent, and the comment screen already shares the DTO.
 
 Message sending gets the same outbox treatment -- a bubble is written the
 moment Send is pressed, and shows clock, then tick, then read, whatever the
-network is doing. What messages do **not** get, from this plan or any other:
+network is doing. This is the one part of the industry that solved sending
+completely: WhatsApp and Telegram deliver through tunnels and dead zones
+precisely because the send is local-first and the transport's problem, not
+the composer's.
+
+What messages do **not** get, from this plan or any other:
 
 - no automated scan of content, attachments or patterns -- end-to-end
   encrypted, and the server has nothing to scan;
@@ -133,21 +206,44 @@ network is doing. What messages do **not** get, from this plan or any other:
 Blocking, reporting and account standing already reach messages the way
 [MODERATION.md](MODERATION.md) describes, and that stays the whole of it.
 
-## Phase 4: slim the upload the request waits on
+## Phase 4: publish before the pipeline is done
 
 `MediaService.upload` buffers the whole file, probes it, and cuts a poster
 before it answers -- measured in [MEDIA_JOBS.md](MEDIA_JOBS.md) at 388 ms of
 a 10-second 4K clip on the server, before the bytes have crossed the network
 a second time. The re-encode already moved off the request path by writing
-back over the same path; the poster can follow the same shape. The response
-needs the URL and the dimensions and little else: probe stays (the response
-carries duration), the poster becomes a job that improves the same path
-behind a URL the client already holds, and the client's own still covers the
-first seconds exactly as it does today when ffmpeg is missing.
+back over the same path; the poster follows the same shape, which is the
+YouTube move: hand out what exists, improve the bytes behind it later. The
+response needs the URL and the dimensions and little else: probe stays (the
+response carries duration), the poster becomes a job that improves the same
+path behind a URL the client already holds, and the client's own still covers
+the first seconds exactly as it does today when ffmpeg is missing.
 
 This is the smallest phase by code and the one that touches the measured
 numbers in MEDIA_JOBS.md, so it lands with those numbers re-measured and the
 document updated, not beside them.
+
+## Phase 5: clips resume
+
+Photos are one request and stay one request; the 25 MB ceiling is not the
+problem. A clip on a phone network is: X and Instagram chunk their uploads,
+retry the failed chunk, and ask the server where to pick up, because a drop
+at 90% of a 60-second clip is otherwise a full restart on the worst connection
+the sender has.
+
+The shape, when it comes: the upload request carries a client-generated
+upload id; re-sending it with the same id asks "how far did you get" and the
+answer is the byte offset to continue from; chunks are acknowledged
+individually and retried individually. Server side this is one table of
+offsets beside the stored object -- Supabase Storage holds the bytes either
+way -- and the existing per-attachment upload code gains a loop instead of a
+single call. Scoped to clips only, and honest about why: not size, which the
+ceiling bounds, but the mobile networks Kyron's senders are actually on.
+
+This is the last phase because everything before it removes more waiting for
+less work. It is in the plan because "one network blip restarts everything"
+is in the diagnosis, and a plan that leaves the diagnosis standing is not
+finished.
 
 ## What stays human and what stays broken on purpose
 
@@ -155,6 +251,10 @@ document updated, not beside them.
   [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md) sets out.
 - Direct messages stay unreadable to the server. This is a design decision,
   not a gap, and it is written down here so nobody "fixes" it later.
+- No chunked upload for photos, no edge ingest network of our own, no upload
+  infrastructure before there is traffic to size it against. The platforms
+  built those for volumes Kyron does not have; the plan takes their ideas,
+  not their bill.
 - The four-photograph author still waits for their own upload to finish
   before the post exists. What changes is that they are not held hostage by
   it: they press Post and go, and the outbox finishes the work. Making the
@@ -173,3 +273,6 @@ document updated, not beside them.
 - Held state: a post the scan holds is invisible to readers and visible to
   its author with the honest copy; a reversal restores it everywhere,
   including the author's own profile.
+- Resumable upload, when Phase 5 lands: a connection dropped after N chunks
+  resumes at the server's offset, never re-sends what was acknowledged, and
+  a second client id never merges into the first upload's session.
