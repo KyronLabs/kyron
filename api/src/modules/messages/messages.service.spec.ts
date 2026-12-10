@@ -6,6 +6,7 @@ import {
 import { MessagesService } from './messages.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 
 const ME = 'me';
 const THEM = 'them';
@@ -443,6 +444,115 @@ describe('sending', () => {
     await expect(service.send(ME, 'c1', 'hello')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('stores the client id a retrying send carries', async () => {
+    const { service, prisma, calls } = serviceWith({
+      conversation: membership(null),
+    });
+    // Not a replay: the send is new.
+    (prisma.message.findFirst as jest.Mock).mockResolvedValue(null);
+
+    await service.send(
+      ME,
+      'c1',
+      'hello',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+    );
+
+    expect(calls.messageCreates[0]).toEqual(
+      containing({
+        data: containing({
+          clientRequestId: '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+        }),
+      }),
+    );
+  });
+
+  it('answers a repeat of the same send with the first message, not a second one', async () => {
+    const { service, prisma, calls, realtime } = serviceWith({
+      conversation: membership(null),
+    });
+    // The first attempt landed; the retry's answer never reached the phone.
+    (prisma.message.findFirst as jest.Mock).mockResolvedValue({
+      id: 'm-first',
+      body: 'hello',
+      senderId: ME,
+      createdAt: new Date('2026-01-01'),
+      replyToId: null,
+      linkCard: null,
+      viewOnce: false,
+      event: null,
+      clientRequestId: '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+      media: [],
+      opens: [],
+      mediaGoneAt: null,
+      keyShares: [],
+    });
+
+    const sent = await service.send(
+      ME,
+      'c1',
+      'hello',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+    );
+
+    expect(sent.id).toBe('m-first');
+    // Nothing was written again, and nobody was told twice.
+    expect(calls.messageCreates).toHaveLength(0);
+    expect(realtime.told).toHaveLength(0);
+  });
+
+  it('answers a lost race for one client id with the message that won', async () => {
+    const { service, prisma, calls } = serviceWith({
+      conversation: membership(null),
+    });
+    // The dedup read finds nothing, the create loses the unique index, and
+    // the read that follows finds the winner.
+    (prisma.message.findFirst as jest.Mock)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'm-winner',
+        body: 'hello',
+        senderId: ME,
+        createdAt: new Date('2026-01-01'),
+        replyToId: null,
+        linkCard: null,
+        viewOnce: false,
+        event: null,
+        clientRequestId: '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+        media: [],
+        opens: [],
+        mediaGoneAt: null,
+        keyShares: [],
+      });
+    (prisma.message.create as jest.Mock).mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+
+    const sent = await service.send(
+      ME,
+      'c1',
+      'hello',
+      [],
+      undefined,
+      undefined,
+      undefined,
+      '3f2d9c1e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+    );
+
+    expect(sent.id).toBe('m-winner');
   });
 });
 

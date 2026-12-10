@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/composer_poll.dart';
+import '../models/conversation.dart';
 import '../models/feed_post.dart';
 import '../models/post_comment.dart';
 import '../models/post_media.dart';
@@ -16,9 +17,10 @@ import '../utils/api_error_message.dart';
 import 'app_log.dart';
 import 'platform_support.dart';
 
-/// One send held by the outbox: everything the repository needs -- a post, or
-/// a comment under [postId] answering [parentId] -- plus everything the
-/// writer would need to take it back if it never lands.
+/// One send held by the outbox: everything the repository needs -- a post, a
+/// comment under [postId] answering [parentId], or a message into
+/// [conversationId] -- plus everything the writer would need to take it back
+/// if it never lands.
 class OutboxSend {
   /// The client-generated id minted when Post was pressed. Every attempt of
   /// this send carries it, so the server answers a retry with the post that
@@ -32,6 +34,32 @@ class OutboxSend {
   /// is a comment rather than a post. Both null on a post.
   final String? postId;
   final String? parentId;
+
+  /// The thread a message goes into, when this send is a message rather than
+  /// a post. Null on everything else.
+  ///
+  /// The body held here is the words as written, on this device only -- the
+  /// same trust a draft already has. Sealing happens at delivery, on the
+  /// device, in [MessageSender]: the one place a message is sealed, and the
+  /// reason the queue never carries ciphertext made for a key that may have
+  /// been replaced by the time the send goes out.
+  final String? conversationId;
+
+  /// The message this one answers, when it is a reply in a thread. The id
+  /// only, never the quoted words -- the server stores what the phone sends
+  /// and must never be handed a reason to hold plaintext.
+  final String? replyToId;
+
+  /// The card for the first link in a message's words, as the device encoded
+  /// it. Sealed with the words at delivery, and dropped if the words go
+  /// unsealed -- an open card would hand the address to the server, which is
+  /// exactly what sealing the words was for.
+  final String? linkCard;
+
+  /// The one attachment to be opened once by each person it goes to. Held as
+  /// the file on this device, and uploaded to the private bucket at delivery
+  /// -- a reference from an earlier attempt outlives nothing.
+  final PendingMedia? once;
 
   final String? quotedPostId;
   final ReplyPolicy replyPolicy;
@@ -51,6 +79,10 @@ class OutboxSend {
     this.media = const [],
     this.postId,
     this.parentId,
+    this.conversationId,
+    this.replyToId,
+    this.linkCard,
+    this.once,
     this.quotedPostId,
     this.replyPolicy = ReplyPolicy.everyone,
     this.poll,
@@ -63,12 +95,19 @@ class OutboxSend {
   /// says so.
   bool get isComment => postId != null;
 
+  /// A message: written into a thread, answering [replyToId] when it says so.
+  bool get isMessage => conversationId != null;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'content': content,
         'media': [for (final item in media) _pendingToJson(item)],
         if (postId != null) 'postId': postId,
         if (parentId != null) 'parentId': parentId,
+        if (conversationId != null) 'conversationId': conversationId,
+        if (replyToId != null) 'replyToId': replyToId,
+        if (linkCard != null) 'linkCard': linkCard,
+        if (once != null) 'once': _pendingToJson(once!),
         if (quotedPostId != null) 'quotedPostId': quotedPostId,
         'replyPolicy': replyPolicy.wire,
         if (poll != null)
@@ -98,6 +137,12 @@ class OutboxSend {
       ],
       postId: json['postId'] as String?,
       parentId: json['parentId'] as String?,
+      conversationId: json['conversationId'] as String?,
+      replyToId: json['replyToId'] as String?,
+      linkCard: json['linkCard'] as String?,
+      once: json['once'] is Map<String, dynamic>
+          ? _pendingFromJson(json['once'] as Map<String, dynamic>)
+          : null,
       quotedPostId: json['quotedPostId'] as String?,
       replyPolicy: ReplyPolicy.fromJson(json['replyPolicy']),
       poll: poll is Map<String, dynamic>
@@ -293,6 +338,24 @@ class SendOutbox {
   /// for the one that exists.
   final void Function(String clientId, PostComment comment)? onCommentPosted;
 
+  /// Turns a queued message into a sent one: seals it, settles its
+  /// attachments, and answers with the message as its own thread shows it.
+  ///
+  /// Messaging owns this -- the queue is what holds the words and tries
+  /// again, and sealing stays where it has always been, on the device, in
+  /// [MessageSender]. [waiting] is the uploads still running in the composer
+  /// when Send was pressed, by file path; whatever they never answer is the
+  /// deliverer's to fight for from the file on disk.
+  final Future<DirectMessage> Function(
+    OutboxSend send,
+    Map<String, Future<PendingMedia?>> waiting,
+  )? onDeliverMessage;
+
+  /// Told when a queued send became a message, so the thread it was written
+  /// in can swap the bubble it drew for the one that exists.
+  final void Function(OutboxSend send, DirectMessage message)?
+      onMessagePosted;
+
   /// Told when a send will not land, with its reason.
   final Future<void> Function(OutboxSend send, String error)? onGiveUp;
 
@@ -321,6 +384,8 @@ class SendOutbox {
     OutboxStore? store,
     this.onPosted,
     this.onCommentPosted,
+    this.onDeliverMessage,
+    this.onMessagePosted,
     this.onGiveUp,
     this.retryDelays = const [Duration(seconds: 5), Duration(seconds: 30)],
     Future<bool> Function(String path)? fileExists,
@@ -357,6 +422,12 @@ class SendOutbox {
   /// Puts anything the last process left behind back in flight. Called once,
   /// at launch, before anybody is watching for the post.
   Future<void> resume() async => _pump();
+
+  /// Takes a queued send back out, at its writer's word: the bubble it drew
+  /// was taken away, and a message delivered to nobody the writer meant to
+  /// spare is worse than one never sent. An attempt already in flight
+  /// finishes; nothing starts after this.
+  Future<void> forget(String id) => _store.delete(id);
 
   /// Waits until nothing is queued, sending or scheduled to be retried.
   /// A convenience for tests, which would otherwise have to guess when the
@@ -411,7 +482,19 @@ class SendOutbox {
   Future<void> _attempt(PersistedSend row) async {
     final send = row.send;
     try {
-      if (send.isComment) {
+      if (send.isMessage) {
+        // The uploads still going up when Send was pressed belong to the
+        // send now, and go with it to whoever seals and delivers it.
+        final waiting =
+            _uploads.remove(send.id) ?? const <String, Future<PendingMedia?>>{};
+        final message = await _deliverMessage(send, waiting);
+        await _store.delete(send.id);
+        AppLog.instance.info(
+          'outbox',
+          'Message ${message.id} delivered from the queue.',
+        );
+        onMessagePosted?.call(send, message);
+      } else if (send.isComment) {
         final comment = await _deliverComment(send);
         await _store.delete(send.id);
         AppLog.instance.info(
@@ -500,6 +583,20 @@ class SendOutbox {
     }
 
     return post;
+  }
+
+  /// A message is sealed and delivered by messaging itself -- see
+  /// [onDeliverMessage]. The queue holds the words, the retries and the
+  /// client id; it does not know a key from a kickstand.
+  Future<DirectMessage> _deliverMessage(
+    OutboxSend send,
+    Map<String, Future<PendingMedia?>> waiting,
+  ) async {
+    final deliver = onDeliverMessage;
+    if (deliver == null) {
+      throw StateError('No message deliverer was wired into the send queue.');
+    }
+    return deliver(send, waiting);
   }
 
   /// A comment is a post with a parent: the same queue, the same retries, the
