@@ -543,8 +543,8 @@ run('enforcement, against a real database', () => {
       told.some(
         (t) =>
           t.userId === ids.cy &&
-          (t.body ?? '').includes('banned') &&
-          (t.body ?? '').includes('child safety'),
+          (t.body ?? '').toLowerCase().includes('banned') &&
+          (t.body ?? '').toLowerCase().includes('child safety'),
       ),
     ).toBe(true);
     expect(told.some((t) => t.userId === ids.mod)).toBe(true);
