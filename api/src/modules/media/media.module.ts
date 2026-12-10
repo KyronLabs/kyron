@@ -3,6 +3,7 @@ import { SupabaseModule } from '../../infrastructure/supabase/supabase.module';
 import { SupabaseTokenModule } from '../auth/supabase-token.module';
 import { PrismaModule } from '../../infrastructure/prisma/prisma.module';
 import { MediaController } from './media.controller';
+import { MediaChunksService } from './media-chunks.service';
 import { MediaQueue } from './media-queue.service';
 import { MediaWorker } from './media-worker.service';
 import { MediaService } from './media.service';
@@ -21,7 +22,13 @@ import { TranscodeService } from './transcode.service';
     PrismaModule,
   ],
   controllers: [MediaController],
-  providers: [MediaService, TranscodeService, MediaQueue, MediaWorker],
+  providers: [
+    MediaService,
+    MediaChunksService,
+    TranscodeService,
+    MediaQueue,
+    MediaWorker,
+  ],
   exports: [MediaService],
 })
 export class MediaModule {}

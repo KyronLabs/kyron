@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../models/explore_entry.dart';
@@ -181,25 +184,34 @@ class FeedRepository {
     return FeedPost.fromJson(res.data ?? const {});
   }
 
+  /// How much of a clip one request carries. Small enough that a lost piece
+  /// costs a few seconds on a phone network, large enough that the whole
+  /// ceiling is a handful of requests rather than fifty.
+  static const _chunkBytes = 4 * 1024 * 1024;
+
   /// Uploads one attachment and answers with what to attach.
   ///
   /// Separate from creating the post so a slow upload does not hold a
   /// half-typed post hostage, and a failed post does not lose the pictures.
   ///
-  /// A clip goes up with the still the composer pulled out of it, in the
-  /// same request, so every list that later draws the post has a picture
-  /// rather than having to open a decoder for it. The server stores the
-  /// still beside the clip, at the address the post will draw, and its queue
-  /// later replaces the still's bytes with a frame cut from the clip that was
-  /// actually stored -- behind the same URL, so nothing pointing at it
-  /// changes and nobody waits for any of it.
+  /// A clip goes up in chunks, under an id this device made up: asking the
+  /// server first how much of the named clip it already holds means a drop
+  /// at 90% on a phone network costs the pieces after 90%, not the clip.
+  /// Each piece is acknowledged on its own and retried on its own; the piece
+  /// that completes the clip is the one that answers with it. The still the
+  /// composer pulled out of the clip rides ahead of the pieces, so every
+  /// list that later draws the post has a picture rather than having to
+  /// open a decoder for it. Photos stay one request: the ceiling bounds
+  /// them, and their senders are not the ones on the trains.
   Future<PendingMedia> uploadMedia(PendingMedia pending) async {
-    final uploaded = await _uploadFile(
-      pending.path,
-      width: pending.width,
-      height: pending.height,
-      poster: pending.thumbnailPath,
-    );
+    final uploaded = pending.isVideo
+        ? await _uploadClip(pending.path, poster: pending.thumbnailPath)
+        : await _uploadFile(
+            pending.path,
+            width: pending.width,
+            height: pending.height,
+            poster: pending.thumbnailPath,
+          );
     return pending.copyWith(
       url: uploaded.url,
       thumbnailUrl: uploaded.thumbnailUrl,
@@ -236,10 +248,148 @@ class FeedRepository {
 
     final url = res.data?['url'] as String?;
     if (url == null) throw StateError('The upload returned no URL.');
+    return _uploadedFrom(res.data ?? const {});
+  }
+
+  /// Puts a clip up a piece at a time, resuming from wherever the server
+  /// already has it. Its shape is read off the bytes when the pieces are
+  /// assembled, like any other clip's.
+  Future<_Uploaded> _uploadClip(String path, {String? poster}) async {
+    final file = File(path);
+    final total = await file.length();
+    final id = _uploadId(path, total);
+
+    // Where an earlier attempt of this same upload got to -- a retry of the
+    // send, or a run the app did not survive. Zero when there was none.
+    var offset = await _chunkOffset(id);
+
+    // The still rides ahead of the pieces: the piece that completes the clip
+    // is the one that answers, and the picture has to be there by then.
+    // Re-sending it after a resume is harmless; it lands at one path.
+    if (poster != null) await _postPoster(id, poster);
+
+    final handle = await file.open();
+    try {
+      while (offset < total) {
+        final end =
+            offset + _chunkBytes < total ? offset + _chunkBytes : total;
+        await handle.setPosition(offset);
+        final bytes = await handle.read(end - offset);
+        final answer = await _putChunk(id, bytes, offset, total);
+        final done = answer.media;
+        if (done != null) return done;
+        offset = answer.received;
+      }
+
+      // Every byte is on the server and the answer that finishes the clip
+      // never arrived -- the app died between the last piece landing and its
+      // acknowledgement being read. One empty piece asks it to finish what
+      // it already holds.
+      final done = await _putChunk(id, Uint8List(0), total, total);
+      return done.media ??
+          (throw StateError('The upload answered with nothing.'));
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /// An id this device made up for one clip's upload, the same on every
+  /// retry: a hash of where the clip lives and how big it is. The server
+  /// never receives a path, only this name.
+  String _uploadId(String path, int total) {
+    var hash = 5381;
+    for (final code in path.codeUnits) {
+      hash = (hash * 33 + code) & 0x7fffffff;
+    }
+    return 'clip-$hash-$total';
+  }
+
+  /// How much of the named clip the server already holds. An upload it has
+  /// never heard of reads as zero, which is the answer before the first
+  /// piece too.
+  Future<int> _chunkOffset(String id) async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/media/chunks/$id');
+    return (res.data?['received'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Holds the composer's still for the clip that is on its way up.
+  Future<void> _postPoster(String id, String poster) async {
+    final form = FormData.fromMap({
+      'poster': await MultipartFile.fromFile(
+        poster,
+        filename: poster.split('/').last,
+      ),
+    });
+    await _api.dio.post<void>(
+      '/media/chunks/$id/poster',
+      data: form,
+      options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+    );
+  }
+
+  /// Sends one piece and answers with where the next one starts -- or, when
+  /// this piece was the last, with the finished clip.
+  Future<({int received, _Uploaded? media})> _putChunk(
+    String id,
+    Uint8List bytes,
+    int offset,
+    int total,
+  ) async {
+    for (var attempt = 0;; attempt++) {
+      try {
+        final res = await _api.dio.put<Map<String, dynamic>>(
+          '/media/chunks/$id',
+          data: bytes,
+          options: Options(
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'x-offset': '$offset',
+              'x-total': '$total',
+            },
+          ),
+        );
+        final mediaJson = res.data?['media'];
+        return (
+          received:
+              (res.data?['received'] as num?)?.toInt() ??
+                  offset + bytes.length,
+          media:
+              mediaJson is Map<String, dynamic> ? _uploadedFrom(mediaJson) : null,
+        );
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status == 409) {
+          // The server holds a different offset than this piece claimed --
+          // usually a piece whose answer was lost, so the retry met a chunk
+          // already counted. Its number is the truth; carry on from there.
+          final held =
+              (error.response?.data as Map<String, dynamic>?)?['received'];
+          final received = (held as num?)?.toInt();
+          if (received == null) rethrow;
+          return (received: received, media: null);
+        }
+        // The server saying no is an answer; the network saying nothing is a
+        // delay. The same rule the send queue keeps, applied to one piece:
+        // a 4xx fails the same way every time, so it is not retried -- with
+        // 408 and 429 excepted, which are the clock and the queue.
+        final refused =
+            status != null && status >= 400 && status < 500 &&
+                status != 408 && status != 429;
+        if (refused || attempt >= 2) rethrow;
+        await Future<void>.delayed(Duration(seconds: 1 << attempt));
+      }
+    }
+  }
+
+  _Uploaded _uploadedFrom(Map<String, dynamic> json) {
+    final url = json['url'] as String?;
+    if (url == null || url.isEmpty) {
+      throw StateError('The upload answered without an address.');
+    }
     return _Uploaded(
       url: url,
-      thumbnailUrl: res.data?['thumbnailUrl'] as String?,
-      durationMs: (res.data?['durationMs'] as num?)?.toInt(),
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      durationMs: (json['durationMs'] as num?)?.toInt(),
     );
   }
 

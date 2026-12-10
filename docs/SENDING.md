@@ -261,20 +261,21 @@ machine.
 
 ## Phase 5: clips resume
 
-Photos are one request and stay one request; the 25 MB ceiling is not the
-problem. A clip on a phone network is: X and Instagram chunk their uploads,
-retry the failed chunk, and ask the server where to pick up, because a drop
-at 90% of a 60-second clip is otherwise a full restart on the worst connection
-the sender has.
-
-The shape, when it comes: the upload request carries a client-generated
-upload id; re-sending it with the same id asks "how far did you get" and the
-answer is the byte offset to continue from; chunks are acknowledged
-individually and retried individually. Server side this is one table of
-offsets beside the stored object -- Supabase Storage holds the bytes either
-way -- and the existing per-attachment upload code gains a loop instead of a
-single call. Scoped to clips only, and honest about why: not size, which the
-ceiling bounds, but the mobile networks Kyron's senders are actually on.
+This phase has landed. A clip no longer rides on one request that one
+network blip can restart: it goes up a piece at a time under an id this
+device made up, and asking again with the same id -- which is what every
+retry of the send queue does -- is answered with the byte offset to continue
+from. Each piece is acknowledged on its own and retried on its own, so a
+drop at 90% of a 60-second clip costs the pieces after 90%, not the clip,
+and an app killed mid-upload resumes where it stopped on the next launch.
+The still the composer made rides ahead of the pieces, so the picture a feed
+tile draws is there the moment the clip finishes. The piece that completes
+the clip is the one that answers with it, and from there nothing changes:
+same sniffing, same ceilings, same public bucket, same queue. Photos stay
+one request -- the ceiling bounds them, and their senders are not the ones
+on the trains. The pieces live in the private bucket and a `MediaUpload` row
+holds the offset; anything never finished is swept after a day, pieces and
+row together. See [MEDIA_JOBS.md](MEDIA_JOBS.md) for the shape of it.
 
 This is the last phase because everything before it removes more waiting for
 less work. It is in the plan because "one network blip restarts everything"

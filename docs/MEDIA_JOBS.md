@@ -103,6 +103,34 @@ is recorded `SKIPPED` and costs a probe, not a file. A phone's own recording
 is usually already H.264 at a sane bitrate, and re-encoding it costs quality
 and CPU for nothing.
 
+## Clips that arrive a piece at a time
+
+A clip on a phone network does not travel in one request any more. It goes
+up in 4 MB pieces under an id the device made up: asking the server with
+that id is answered with how much of the clip it already holds, and each
+piece is acknowledged on its own. A drop at 90% costs the pieces after 90%,
+not the clip.
+
+- The pieces live in the **private bucket** at `chunk/{uploadId}/{offset}`
+  -- one addressable object per piece, nothing public until the clip is
+  whole.
+- A **`MediaUpload` row** holds the offset and the declared total. Every
+  piece is checked against the offset, so a piece whose answer was lost on
+  the wire cannot be written twice by its retry: the retry meets a 409
+  carrying the offset to move to.
+- The **last piece assembles** the clip: pieces are read back in offset
+  order and handed to the ordinary upload -- same sniffing, same ceilings,
+  same public bucket, same queue. The composer's still rides ahead of the
+  pieces, so the picture is there the moment the clip finishes. The pieces
+  and the row are swept only after the clip is safely stored; a failure
+  before that leaves the resume in place.
+- Anything **never finished** is swept after a day by the worker, about
+  once an hour -- pieces and row together. A day is the grace, long enough
+  that an upload paused overnight resumes rather than restarts.
+
+Photos stay one request. The ceiling bounds them, and their senders are not
+the ones on the trains.
+
 ## Sharing one machine
 
 The API and ffmpeg run on the same box, so the encoder is capped at

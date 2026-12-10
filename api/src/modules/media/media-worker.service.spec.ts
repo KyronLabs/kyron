@@ -73,6 +73,7 @@ function build(parts: {
     transcode,
     storage,
     new MetricsService(),
+    { sweep: jest.fn(() => Promise.resolve(0)) } as never,
   );
   return { worker, upload };
 }
