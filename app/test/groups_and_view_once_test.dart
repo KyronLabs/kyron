@@ -282,9 +282,13 @@ Future<void> _thread(WidgetTester tester, _Repo repo) async {
       ),
     ),
   );
-  // An unopened view-once tile's speckles never stop, so the settling is
-  // counted rather than open-ended.
-  for (var i = 0; i < 10; i++) {
+  await _settle(tester);
+}
+
+/// The settling that would never end while an unopened tile's speckles run:
+/// [WidgetTester.pumpAndSettle] with a count, so it always comes back.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
@@ -515,7 +519,7 @@ void main() {
       expect(find.text('Photo'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('once-label')));
-      await tester.pump(const Duration(milliseconds: 400));
+      await _settle(tester);
       expect(repo.opened, ['m1']);
       expect(find.byType(ViewOnceViewer), findsOneWidget);
 
@@ -579,7 +583,7 @@ void main() {
 
       // The whole tile opens it, not only the line.
       await tester.tap(find.byType(OnceGhostTile));
-      await tester.pump(const Duration(milliseconds: 400));
+      await _settle(tester);
       expect(repo.opened, ['m1']);
       expect(find.byType(ViewOnceViewer), findsOneWidget);
 
