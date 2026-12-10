@@ -273,7 +273,7 @@ class CaseMessageEdit {
 
   factory CaseMessageEdit.fromJson(Map<String, dynamic> json) =>
       CaseMessageEdit(
-        body: _text(json['body']),
+        body: _text(json['body']) ?? '',
         editedAt: _date(json['editedAt']) ?? DateTime.now(),
       );
 }
