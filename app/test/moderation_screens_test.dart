@@ -289,6 +289,34 @@ void main() {
     expect(find.byType(VoicePostPlayer), findsOneWidget);
   });
 
+  testWidgets('an edited chat message still says what the reports were about', (
+    tester,
+  ) async {
+    // The message above the list is what it says now; what was there when
+    // the reports landed cannot be quietly edited away.
+    final item = ReportCase.fromJson({
+      'target': 'COMMUNITY_MESSAGE',
+      'targetId': 'm1',
+      'content': 'you are all lovely',
+      'edits': [
+        {
+          'body': 'you are all idiots',
+          'editedAt': '2026-10-18T12:00:00Z',
+        },
+      ],
+      'reasons': [
+        {'reason': 'HARASSMENT', 'count': 1},
+      ],
+      'reports': [],
+      'firstAt': '2026-10-18T00:00:00Z',
+    });
+    expect(item.edits.single.body, 'you are all idiots');
+    await _open(tester, ReportCaseScreen(item: item));
+    expect(find.text('you are all lovely'), findsOneWidget);
+    expect(find.text('What it said before'), findsOneWidget);
+    expect(find.text('you are all idiots'), findsOneWidget);
+  });
+
   testWidgets('dismissing asks first, then closes the reports', (
     tester,
   ) async {

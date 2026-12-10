@@ -462,15 +462,21 @@ run('community chats, against a real database', () => {
       expect(report.snapshot).toContain(`c/${slug}`);
     });
 
-    it('shows in the team’s queue against its author', async () => {
+    it('shows in the team’s queue against its author, with what edits replaced', async () => {
+      // The words a report was about cannot be quietly replaced: the sender
+      // edits after the report, and the case still says what was there.
+      await chats.edit(ids.ben, general, rude, { body: 'you are all lovely' });
+
       const staff = { id: ids.staff, role: UserRole.MODERATOR };
       const { items } = await enforcement.reportQueue(staff);
       const item = items.find((i) => i.targetId === rude);
       expect(item).toMatchObject({
         target: ReportTarget.COMMUNITY_MESSAGE,
-        content: 'you are all idiots',
+        content: 'you are all lovely',
       });
       expect(item?.subject?.id).toBe(ids.ben);
+      expect(item?.edits).toHaveLength(1);
+      expect(item?.edits[0]?.body).toBe('you are all idiots');
     });
 
     it('comes down with a decision, and back up if it is reversed', async () => {
@@ -487,7 +493,7 @@ run('community chats, against a real database', () => {
         where: { id: rude },
       });
       expect(row.deletedAt).not.toBeNull();
-      expect(row.body).toBe('you are all idiots');
+      expect(row.body).toBe('you are all lovely');
       expect(
         (await chats.messages(ids.ada, general)).items.map((i) => i.id),
       ).not.toContain(rude);
