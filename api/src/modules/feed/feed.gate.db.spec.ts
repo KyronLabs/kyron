@@ -79,4 +79,12 @@ run('the strike gate, against a real database', () => {
       (await prisma.post.findUniqueOrThrow({ where: { id: plain.id } })).heldAt,
     ).toBeNull();
   });
+
+  it("the wait is the author's to see, and nobody else's", async () => {
+    const mine = await feed.createPost(gated, { content: 'waiting its turn' });
+    expect((await feed.getPost(mine.id, gated)).held).toBe(true);
+    // A reader with the link sees the post plain: the hold is the author's
+    // private wait, never a public label.
+    expect((await feed.getPost(mine.id, clean)).held).toBe(false);
+  });
 });

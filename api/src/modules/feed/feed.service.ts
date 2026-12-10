@@ -49,6 +49,15 @@ export interface FeedPost {
   createdAt: Date;
   /** When its words were last changed; null if never. */
   editedAt: Date | null;
+  /** The author only: the machine is looking at this post before anyone
+   * else sees it. A reader sees the post or does not, and is never told
+   * that a wait happened. See EnforcementService and
+   * docs/MODERATION_AUTOMATION.md, Phases 2 and 4. */
+  held: boolean;
+  /** The author only: the machine flagged it below the hold line, so it
+   * reaches fewer people. A reader sees the reach, never the flag. See
+   * docs/MODERATION_AUTOMATION.md, Phase 3. */
+  demoted: boolean;
   author: {
     id: string;
     name: string | null;
@@ -367,7 +376,7 @@ export class FeedService {
         },
         select: this.shapeFor(authorId),
       });
-      if (replayed) return this.toFeedPost(replayed);
+      if (replayed) return this.toFeedPost(replayed, authorId);
     }
 
     if (media.length > FeedService.maxMedia) {
@@ -459,7 +468,7 @@ export class FeedService {
           where: { authorId, clientRequestId: input.clientRequestId },
           select: this.shapeFor(authorId),
         });
-        if (won) return this.toFeedPost(won);
+        if (won) return this.toFeedPost(won, authorId);
       }
       throw error;
     }
@@ -474,7 +483,7 @@ export class FeedService {
       targetId: post.id,
       userId: authorId,
     });
-    return this.toFeedPost(post);
+    return this.toFeedPost(post, authorId);
   }
 
   /** How many topics one post may be filed under. */
@@ -755,7 +764,7 @@ export class FeedService {
       items: order
         .map((id) => byId.get(id))
         .filter((row): row is (typeof page)[number] => row !== undefined)
-        .map((row) => this.toFeedPost(row)),
+        .map((row) => this.toFeedPost(row, viewerId)),
       nextCursor,
     };
   }
@@ -1247,7 +1256,7 @@ export class FeedService {
 
     const hasMore = rows.length > limit;
     const items = (hasMore ? rows.slice(0, limit) : rows).map((row) =>
-      this.toFeedPost(row),
+      this.toFeedPost(row, viewerId),
     );
 
     return {
@@ -1325,7 +1334,7 @@ export class FeedService {
     const page = hasMore ? rows.slice(0, limit) : rows;
 
     return {
-      items: page.map((row) => this.toFeedPost(row.post)),
+      items: page.map((row) => this.toFeedPost(row.post, viewerId)),
       nextCursor: hasMore ? page[page.length - 1].id : null,
     };
   }
@@ -1530,7 +1539,7 @@ export class FeedService {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const items = ids.flatMap((id) => {
       const row = byId.get(id);
-      return row ? [this.toFeedPost(row)] : [];
+      return row ? [this.toFeedPost(row, viewerId)] : [];
     });
 
     const next = offset + limit;
@@ -2042,7 +2051,7 @@ export class FeedService {
       select: this.shapeFor(viewerId),
     });
     if (!post) throw new NotFoundException('Post not found.');
-    return this.toFeedPost(post);
+    return this.toFeedPost(post, viewerId);
   }
 
   /**
@@ -3079,6 +3088,11 @@ export class FeedService {
       createdAt: true,
       editedAt: true,
       replyPolicy: true,
+      // The machine's two states on the post. Selected for every reader and
+      // exposed to the author alone, in toFeedPost: what they are waiting on
+      // and what it costs is their business, and nobody else's.
+      heldAt: true,
+      demotedAt: true,
       // Ranking needs these three and the shape is read everywhere, so they
       // are here rather than in a second query per page.
       authorId: true,
@@ -3191,13 +3205,18 @@ export class FeedService {
     waveform: true,
   } as const;
 
-  private toFeedPost(row: PostRow): FeedPost {
+  private toFeedPost(row: PostRow, viewerId: string): FeedPost {
     const quoted = row.quotedPost;
+    const own = row.authorId === viewerId;
     return {
       id: row.id,
       content: row.content,
       createdAt: row.createdAt,
       editedAt: row.editedAt ?? null,
+      // The author sees the machine's two states on their own copy; a
+      // reader sees neither, whatever the row carries.
+      held: own && row.heldAt != null,
+      demoted: own && row.demotedAt != null,
       author: this.toAuthor(row.author),
       followingAuthor: (row.author.followers?.length ?? 0) > 0,
       likes: row.likeCount,
@@ -3288,6 +3307,10 @@ interface PostRow {
   content: string;
   createdAt: Date;
   editedAt?: Date | null;
+  authorId: string;
+  /** Present in rows read through shapeFor, which selects both. */
+  heldAt?: Date | null;
+  demotedAt?: Date | null;
   replyPolicy: ReplyPolicy;
   poll: PollRow | null;
   author: AuthorRow;

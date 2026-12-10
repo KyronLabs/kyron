@@ -96,4 +96,13 @@ run('demoted posts, against a real database', () => {
     const mine = await feed.listByAuthor(author, author);
     expect(mine.items.map((p) => p.id)).toContain(demotedPost);
   });
+
+  it("the reach lost is the author's to know, and nobody else's", async () => {
+    const mine = await feed.listByAuthor(author, author);
+    expect(mine.items.find((p) => p.id === demotedPost)!.demoted).toBe(true);
+    expect(mine.items.find((p) => p.id === cleanPost)!.demoted).toBe(false);
+    // A reader sees the reach, never the flag that cost it.
+    const theirs = await feed.listByAuthor(author, viewer);
+    expect(theirs.items.find((p) => p.id === demotedPost)!.demoted).toBe(false);
+  });
 });

@@ -31,6 +31,23 @@ void main() {
       expect(post.author.handle, isNull);
     });
 
+    test("reads the machine's two states off the wire", () {
+      final post = FeedPost.fromJson({
+        'id': 'p1',
+        'content': 'x',
+        'createdAt': '2026-08-31T10:00:00.000Z',
+        'held': true,
+        'demoted': true,
+      });
+      expect(post.held, isTrue);
+      expect(post.demoted, isTrue);
+
+      // A reader's row carries neither, and a missing field is a false.
+      final plain = FeedPost.fromJson({'id': 'p2', 'content': 'x'});
+      expect(plain.held, isFalse);
+      expect(plain.demoted, isFalse);
+    });
+
     test('survives an unparseable timestamp', () {
       final post = FeedPost.fromJson({
         'id': 'p1',

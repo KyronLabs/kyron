@@ -1,6 +1,6 @@
-# Automated moderation: the funnel the large platforms run, and what Kyron should build
+# Automated moderation: the funnel the large platforms run, and the one Kyron runs
 
-Phases 1 and 2 below have landed; the rest is a proposal. [docs/MODERATION.md](MODERATION.md)
+All five phases below have landed. [docs/MODERATION.md](MODERATION.md)
 describes what was already there. The two are meant to join: every machine
 decision below lands as an ordinary `ModerationAction`, so the notices, the
 appeals, the standing rules and the record this codebase already keeps carry
