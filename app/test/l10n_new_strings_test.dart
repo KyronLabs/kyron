@@ -157,6 +157,8 @@ void main() {
     'ui_comment_failed',
     'ui_post_held',
     'ui_post_demoted',
+    'ui_post_held_short',
+    'ui_post_demoted_short',
   };
 
   final used = <String, String>{};
