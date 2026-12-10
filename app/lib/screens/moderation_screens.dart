@@ -113,7 +113,8 @@ class _ModerationQueueScreenState extends ConsumerState<ModerationQueueScreen>
               onRefresh: () async => ref.invalidate(reportQueueProvider),
               emptyTitle: 'Nothing reported',
               emptyDetail: 'Reports land here, one entry per reported '
-                  'thing, with the urgent ones first.',
+                  'thing, with the urgent ones first, then anything a burst '
+                  'of reports or a widely seen post has pushed ahead.',
               item: (item) => _ReportTile(item, () => _openReport(item)),
             ),
             _Queue<AppealCase>(
@@ -191,6 +192,13 @@ class _Queue<T> extends StatelessWidget {
   }
 }
 
+/// Why a case is ahead of its arrival time, in the queue's own words.
+String _boostLabel(String boost) => switch (boost) {
+      'reports' => 'jumped the line: a burst of reports',
+      'reach' => 'jumped the line: widely seen',
+      _ => 'jumped the line',
+    };
+
 String _whose(ReportCase item) {
   final who = item.subject?.handle ?? 'a deleted account';
   return switch (item.target) {
@@ -230,6 +238,7 @@ class _ReportTile extends StatelessWidget {
               for (final r in item.reasons)
                 r.count > 1 ? '${r.reason.label} ×${r.count}' : r.reason.label,
               'since ${standingDay(item.firstAt)}',
+              if (item.boost != null) _boostLabel(item.boost!),
             ].join(' · '),
             style: TextStyle(color: item.urgent ? scheme.error : faint),
           ),
@@ -557,6 +566,17 @@ class _ReportCaseScreenState extends ConsumerState<ReportCaseScreen> {
               'authorities, not only taken down: see docs/MODERATION.md.',
             ),
             const SizedBox(height: SpacingTokens.space16),
+          ],
+          if (item.boost != null) ...[
+            Text(
+              item.boost == 'reports'
+                  ? 'A burst of reports within an hour moved this case up '
+                      'the queue.'
+                  : 'This post has been seen widely enough that what is '
+                      'said about it moved the case up the queue.',
+              style: TextStyle(color: faint),
+            ),
+            const SizedBox(height: SpacingTokens.space8),
           ],
           Text(
             _whose(item),

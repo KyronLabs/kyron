@@ -155,6 +155,7 @@ class ReportCase {
       ],
       firstAt: _date(json['firstAt']) ?? DateTime.now(),
       urgent: json['urgent'] as bool? ?? false,
+      boost: json['boost'] as String?,
     );
   }
 }

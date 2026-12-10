@@ -168,7 +168,8 @@ class _Me extends CurrentUserNotifier {
   }
 }
 
-ReportCase _report({bool urgent = false, String id = 'p1'}) => ReportCase(
+ReportCase _report({bool urgent = false, String? boost, String id = 'p1'}) =>
+    ReportCase(
       target: ReportTarget.post,
       targetId: id,
       subject: _ada,
@@ -192,6 +193,7 @@ ReportCase _report({bool urgent = false, String id = 'p1'}) => ReportCase(
       ],
       firstAt: DateTime(2026, 10, 18),
       urgent: urgent,
+      boost: boost,
     );
 
 Future<_Team> _open(
@@ -243,6 +245,23 @@ void main() {
   testWidgets('an urgent case says what to do beyond the app', (tester) async {
     await _open(tester, ReportCaseScreen(item: _report(urgent: true)));
     expect(find.textContaining('emergency services'), findsOneWidget);
+  });
+
+  testWidgets('a case that jumped the line says why, in list and detail', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      const ModerationQueueScreen(),
+      team: _Team(reports: [_report(boost: 'reports')]),
+    );
+    expect(find.textContaining('burst of reports'), findsOneWidget);
+
+    await _open(
+      tester,
+      ReportCaseScreen(item: _report(boost: 'reach')),
+    );
+    expect(find.textContaining('seen widely enough'), findsOneWidget);
   });
 
   testWidgets('a reported chat message shows what it carried', (
