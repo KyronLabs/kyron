@@ -806,11 +806,13 @@ run('enforcement, against a real database', () => {
     });
 
     await svc.act(mod, {
+      subjectId: striker,
       kind: ModerationKind.WARN,
       rule: ReportReason.SPAM,
       message: 'A first note on the record.',
     });
     await svc.act(mod, {
+      subjectId: striker,
       kind: ModerationKind.WARN,
       rule: ReportReason.HARASSMENT,
       message: 'A second note on the record.',
@@ -859,6 +861,7 @@ run('enforcement, against a real database', () => {
     // A fourth decision repeats the proposal to nobody: one open case is
     // the review, two is noise.
     await svc.act(mod, {
+      subjectId: striker,
       kind: ModerationKind.WARN,
       rule: ReportReason.SPAM,
       message: 'A fourth decision on a record already proposed.',
