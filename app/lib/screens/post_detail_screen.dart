@@ -737,6 +737,30 @@ class _Post extends ConsumerWidget {
           ),
           const SizedBox(height: SpacingTokens.space12),
 
+          // The machine's two states on this post, for the author's eyes
+          // only: a reader is never shown either -- the hold is a private
+          // wait, and the flag that costs reach is the author's to know.
+          // See docs/MODERATION_AUTOMATION.md, Phases 2 to 4.
+          if (mine && post.held) ...[
+            _ModNote(
+              icon: Iconsax.clock_copy,
+              text: AppLocalizations.of(context).ui(
+                'ui_post_held',
+                'Your post is being checked by the team before anyone else sees it.',
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.space12),
+          ] else if (mine && post.demoted) ...[
+            _ModNote(
+              icon: Iconsax.graph_copy,
+              text: AppLocalizations.of(context).ui(
+                'ui_post_demoted',
+                'Fewer people will see this post while it may break the rules.',
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.space12),
+          ],
+
           // The gifts hang off the content's bottom-right corner, as on a
           // card; see GiftPillHost.
           GiftPillHost(
@@ -884,6 +908,47 @@ class _Post extends ConsumerWidget {
     final minute = at.minute.toString().padLeft(2, '0');
     final meridiem = at.hour < 12 ? 'AM' : 'PM';
     return '$hour:$minute $meridiem \u00b7 ${at.day} ${months[at.month - 1]} ${at.year}';
+  }
+}
+
+/// The machine's note on the author's own post, under the header: held,
+/// waiting its turn for the scan, or demoted, reaching fewer people. Never
+/// drawn for a reader -- whatever the post carries, the two states are the
+/// author's private business. See docs/MODERATION_AUTOMATION.md.
+class _ModNote extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _ModNote({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SpacingTokens.space12,
+        vertical: SpacingTokens.space8,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(RadiusTokens.radius8),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: scheme.primary),
+          const SizedBox(width: SpacingTokens.space8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize2,
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

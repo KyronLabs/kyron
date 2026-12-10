@@ -46,6 +46,16 @@ class FeedPost {
   /// as "Edited", so a reply to the first version is not left looking wrong.
   final DateTime? editedAt;
 
+  /// The author only: the machine is looking at this post before anyone else
+  /// sees it. A reader sees the post or does not, and is never told that a
+  /// wait happened. See docs/MODERATION_AUTOMATION.md, Phases 2 and 4.
+  final bool held;
+
+  /// The author only: the machine flagged it below the hold line, so it
+  /// reaches fewer people. A reader sees the reach, never the flag. See
+  /// docs/MODERATION_AUTOMATION.md, Phase 3.
+  final bool demoted;
+
   /// How long after posting its words can still be changed. The server's
   /// rule (FeedService.editWindowMs), mirrored to know when to offer it.
   static const editWindow = Duration(minutes: 15);
@@ -109,6 +119,8 @@ class FeedPost {
     required this.createdAt,
     required this.author,
     this.editedAt,
+    this.held = false,
+    this.demoted = false,
     this.likes = 0,
     this.comments = 0,
     this.reposts = 0,
@@ -139,6 +151,8 @@ class FeedPost {
         ),
         editedAt:
             DateTime.tryParse(json['editedAt'] as String? ?? '')?.toLocal(),
+        held: json['held'] == true,
+        demoted: json['demoted'] == true,
         likes: (json['likes'] as num?)?.toInt() ?? 0,
         comments: (json['comments'] as num?)?.toInt() ?? 0,
         reposts: (json['reposts'] as num?)?.toInt() ?? 0,
@@ -187,6 +201,8 @@ class FeedPost {
         createdAt: createdAt,
         author: author,
         editedAt: editedAt,
+        held: held,
+        demoted: demoted,
         likes: likes ?? this.likes,
         comments: comments ?? this.comments,
         reposts: reposts ?? this.reposts,

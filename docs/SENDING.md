@@ -1,13 +1,14 @@
 # Sending: why it waits, and the plan for when it does not
 
-A plan. Phase 1 -- press Post whenever, the send waits for its own bytes
-rather than the button waiting for the writer, and one id per send so a retry
-cannot double-post -- is built, the outbox included: the send now leaves the
+A plan, now built: press Post whenever -- the send waits for its own bytes
+rather than the button waiting for the writer -- with one id per send so a
+retry cannot double-post. The send leaves the
 composer into a queue that outlives the screen, retries on its own, survives
 the process being killed, and hands a post that cannot land back with its
-reason. The phases after it are not yet. It covers how
+reason; the reader's side, the messages, the resumable clips and the
+publish-before-processing all landed with it. It covers how
 posts, replies and messages leave the device, and how that joins the automated
-moderation proposed in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
+moderation in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
 One boundary first:
 
 **Nothing in this plan or in MODERATION_AUTOMATION touches the Messages
@@ -185,9 +186,11 @@ on the server, so what a reader sees stays truthful. A reply written on a
 page that has since been closed simply appears the next time that page is
 loaded: the server has it.
 
-Not built yet: "being checked" and "held for review". Those belong to the
-media scan in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md) and arrive
-with it.
+"Being checked" and "held for review" are built now, with the scan in
+[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md): a post the machine
+holds -- or one born held under the strike gate -- tells its author so on the
+post's own screen, and a demoted one says its reach was lowered. The author
+only; a reader is never told that a wait happened or why.
 
 | State | What the author sees | What a reader sees |
 |:--|:--|:--|
