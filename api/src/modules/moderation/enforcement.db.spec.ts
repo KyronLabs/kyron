@@ -672,7 +672,9 @@ run('enforcement, against a real database', () => {
       }),
     ).toBe(1);
 
-    // A person looked and found nothing: the hold lifts, the case closes.
+    // A person looked and found nothing: the hold lifts, the case closes,
+    // and the author -- who could see their own post the whole time -- is
+    // told it is out.
     await svc.dismiss(admin, ReportTarget.POST, doubtful);
     const released = await prisma.post.findUniqueOrThrow({
       where: { id: doubtful },
@@ -683,6 +685,9 @@ run('enforcement, against a real database', () => {
       where: { id: filed.id },
     });
     expect(closed.status).toBe(ReportStatus.DISMISSED);
+    expect(
+      told.some((t) => t.userId === holder && (t.body ?? '').includes('up')),
+    ).toBe(true);
   });
 
   it('the machine removes a post: down, on the record, appealable, reports answered', async () => {

@@ -36,6 +36,8 @@ export const it: Copy = {
   mod_removed_other: 'Qualcosa che hai pubblicato è stato rimosso.',
   mod_demoted_post:
     'Meno persone vedranno il tuo post finché potrebbe violare le regole.',
+  mod_held_post_up: 'Il tuo post è online.',
+  mod_held_reply_up: 'La tua risposta è online.',
   mod_strikes_review:
     'Sul tuo account ci sono decisioni ripetute e una persona le esaminerà.',
   mod_gate_start:

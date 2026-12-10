@@ -755,16 +755,19 @@ describe("the machine's demotion", () => {
 });
 
 describe('dismissing a held case', () => {
-  it('the hold goes with the case', async () => {
+  it('the hold goes with the case, and the author hears their post is up', async () => {
     const tx = {
       report: {
         findMany: jest.fn().mockResolvedValue([{ reporterId: 'rep' }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      post: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({ authorId: 'author-1' }),
+      },
       comment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
-    const { svc } = service({
+    const { svc, delivery } = service({
       report: tx.report,
       post: tx.post,
       comment: tx.comment,
@@ -777,5 +780,38 @@ describe('dismissing a held case', () => {
       where: { id: 'post-1', heldAt: { not: null } },
       data: { heldAt: null },
     });
+    const [[to, , push]] = delivery.tell.mock.calls as [
+      [string, unknown, { body: PushText }],
+    ];
+    expect(to).toBe('author-1');
+    expect(render(push.body, 'en')).toContain('up');
+  });
+
+  it('a row that was not held tells nobody', async () => {
+    const tx = {
+      report: {
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      post: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn(),
+      },
+      comment: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn(),
+      },
+    };
+    const { svc, delivery } = service({
+      report: tx.report,
+      post: tx.post,
+      comment: tx.comment,
+    });
+
+    await svc.dismiss(ADMIN, ReportTarget.COMMENT, 'c-1');
+
+    expect(tx.comment.findUnique).not.toHaveBeenCalled();
+    expect(tx.post.findUnique).not.toHaveBeenCalled();
+    expect(delivery.tell).not.toHaveBeenCalled();
   });
 });

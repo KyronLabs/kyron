@@ -35,6 +35,8 @@ export const lv: Copy = {
   mod_removed_other: 'Kaut kas, ko publicēji, tika noņemts.',
   mod_demoted_post:
     'Mazāk cilvēku redzēs jūsu ierakstu, kamēr tas var pārkāpt noteikumus.',
+  mod_held_post_up: 'Jūsu ieraksts ir publicēts.',
+  mod_held_reply_up: 'Jūsu atbilde ir publicēta.',
   mod_strikes_review:
     'Jūsu kontā ir atkārtoti lēmumi, un cilvēks tos izskatīs.',
   mod_gate_start:

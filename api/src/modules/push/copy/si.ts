@@ -35,6 +35,8 @@ export const si: Copy = {
   mod_removed_other: 'ඔබ පළ කළ දෙයක් ඉවත් කරන ලදී.',
   mod_demoted_post:
     'නීති කැඩීමට හැකිතුරු කල් ඔබේ පළ කිරීම අඩු පිරිසක් දකිනු ඇත.',
+  mod_held_post_up: 'ඔබේ සටහන පළ කර ඇත.',
+  mod_held_reply_up: 'ඔබේ පිළිතුර පළ කර ඇත.',
   mod_strikes_review:
     'ඔබේ ගිණුමේ නැවත නැවත තීරණ ඇත, පුද්ගලයෙක් ඒවා සමාලෝචනය කරනු ඇත.',
   mod_gate_start:

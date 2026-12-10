@@ -35,6 +35,8 @@ export const yo: Copy = {
   mod_removed_other: 'A ti yọ ohun kan tí o firánṣẹ́ kúrò.',
   mod_demoted_post:
     'Àwọn ènìyàn díẹ̀ soso ló yóò rí àtẹ̀jáde rẹ nígbà tí ó lè dé àwọn àlàkọ̀lé.',
+  mod_held_post_up: 'Àfihàn rẹ ti jáde.',
+  mod_held_reply_up: 'Èsì rẹ ti jáde.',
   mod_strikes_review:
     'Àwọn ìpinnu tí ó tún dédé wà ní orí àkántì rẹ, ènìyàn kan sì yóò ṣe àyọ̀kà wón.',
   mod_gate_start:

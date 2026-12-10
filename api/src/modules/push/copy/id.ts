@@ -35,6 +35,8 @@ export const id: Copy = {
   mod_removed_other: 'Sesuatu yang kamu posting dihapus.',
   mod_demoted_post:
     'Lebih sedikit orang akan melihat postingan Anda selama mungkin melanggar aturan.',
+  mod_held_post_up: 'Postinganmu sudah tayang.',
+  mod_held_reply_up: 'Balasanmu sudah tayang.',
   mod_strikes_review:
     'Ada keputusan berulang di akun Anda, dan seseorang akan meninjaunya.',
   mod_gate_start:

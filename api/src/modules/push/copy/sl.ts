@@ -36,6 +36,8 @@ export const sl: Copy = {
   mod_removed_other: 'Nekaj, kar ste objavili, je bilo odstranjeno.',
   mod_demoted_post:
     'Vašo objavo bo videlo manj ljudi, dokler lahko krši pravila.',
+  mod_held_post_up: 'Tvoja objava je zdaj vidna.',
+  mod_held_reply_up: 'Tvoj odgovor je zdaj viden.',
   mod_strikes_review:
     'Na vašem računu so ponovljene odločitve in oseba jih bo pregledala.',
   mod_gate_start:

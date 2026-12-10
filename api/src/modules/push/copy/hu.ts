@@ -36,6 +36,8 @@ export const hu: Copy = {
   mod_removed_other: 'Eltávolítottunk valamit, amit közzétettél.',
   mod_demoted_post:
     'Kevesebb ember látja a bejegyzésedet, amíg az esetleg szabályt szeghet.',
+  mod_held_post_up: 'A bejegyzésed már látható.',
+  mod_held_reply_up: 'A válaszod már látható.',
   mod_strikes_review:
     'A fiókodon ismétlődő döntések szerepelnek, és egy személy áttekinti őket.',
   mod_gate_start:

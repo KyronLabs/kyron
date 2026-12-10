@@ -35,6 +35,8 @@ export const sv: Copy = {
   mod_removed_other: 'Något du publicerade har tagits bort.',
   mod_demoted_post:
     'Färre personer ser ditt inlägg medan det möjligen bryter mot reglerna.',
+  mod_held_post_up: 'Ditt inlägg är nu publicerat.',
+  mod_held_reply_up: 'Ditt svar är nu publicerat.',
   mod_strikes_review:
     'Det finns upprepade beslut på ditt konto, och en person granskar dem.',
   mod_gate_start:

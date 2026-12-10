@@ -36,6 +36,8 @@ export const pl: Copy = {
   mod_removed_other: 'Coś, co opublikowałeś(-aś), zostało usunięte.',
   mod_demoted_post:
     'Mniej osób zobaczy Twój wpis, dopóki może naruszać zasady.',
+  mod_held_post_up: 'Twój post jest już opublikowany.',
+  mod_held_reply_up: 'Twoja odpowiedź jest już opublikowana.',
   mod_strikes_review:
     'Na Twoim koncie widnieją powtarzające się decyzje i człowiek je przejrzy.',
   mod_gate_start:

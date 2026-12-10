@@ -232,7 +232,8 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
           // And a hold with no case behind it was the strike gate's, not a
           // person's: the scan was the look the gate waited for, and the
           // scan saw nothing. A hold a case is waiting on -- the system
-          // report autoHold files -- stays held for that person.
+          // report autoHold files -- stays held for that person. Either way
+          // the release, when it happens, tells the author their post is up.
           const open = await this.prisma.report.findFirst({
             where: {
               target: job.target,
@@ -243,17 +244,7 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
             select: { id: true },
           });
           if (!open) {
-            if (job.target === ReportTarget.POST) {
-              await this.prisma.post.updateMany({
-                where: { id: job.targetId, heldAt: { not: null } },
-                data: { heldAt: null },
-              });
-            } else {
-              await this.prisma.comment.updateMany({
-                where: { id: job.targetId, heldAt: { not: null } },
-                data: { heldAt: null },
-              });
-            }
+            await this.enforcement.releaseHold(job.target, job.targetId);
           }
         }
       }

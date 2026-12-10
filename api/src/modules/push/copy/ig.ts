@@ -35,6 +35,8 @@ export const ig: Copy = {
   mod_removed_other: 'Ewepụrụ ihe ị bipụtara.',
   mod_demoted_post:
     'Ọtụtụ mmadụ ole na ole ga-ahụ postị gị ruo mgalle ọ nwere ike imebi iwu.',
+  mod_held_post_up: 'Postu gị dị ugbu a.',
+  mod_held_reply_up: 'Azịza gị dị ugbu a.',
   mod_strikes_review:
     'Enwere mkpebi ndị a na-emegharị emegharị na akaụntụ gị, ma onye ga-enyocha ha.',
   mod_gate_start:

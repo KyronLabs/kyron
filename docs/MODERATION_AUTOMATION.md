@@ -184,7 +184,11 @@ and its comment counterparts -- except to its author, who still sees a post
 of theirs and can delete it, though a held comment vanishes for its author
 too, as a banned author's comment already did. A person's decision ends the
 hold: dismissing the case is a person saying the doubt was nothing, and
-acting on it supersedes the wait. A category the rule map does not know is
+acting on it supersedes the wait. And when a hold ends with nothing decided
+-- a person dismissing the case, or a clean scan letting a gate-held row out
+(Phase 4) -- the author is told their post or reply is up, the other half of
+the "being checked" the app shows them; nothing about why, because nothing
+about the row was decided. A category the rule map does not know is
 one the machine may not judge, so it holds rather than removes and hands the
 vendor's word to whoever picks the case up. What is scanned is what is
 stored and public: community chat media is not scanned before anybody has

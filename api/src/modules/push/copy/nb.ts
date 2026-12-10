@@ -35,6 +35,8 @@ export const nb: Copy = {
   mod_removed_other: 'Noe du publiserte, er fjernet.',
   mod_demoted_post:
     'Færre personer ser innlegget ditt mens det muligens bryter reglene.',
+  mod_held_post_up: 'Innlegget ditt er nå publisert.',
+  mod_held_reply_up: 'Svaret ditt er nå publisert.',
   mod_strikes_review:
     'Det er gjentatte avgjørelser på kontoen din, og et menneske gjennomgår dem.',
   mod_gate_start:

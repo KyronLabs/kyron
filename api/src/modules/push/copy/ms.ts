@@ -35,6 +35,8 @@ export const ms: Copy = {
   mod_removed_other: 'Sesuatu yang anda siarkan telah dialih keluar.',
   mod_demoted_post:
     'Lebih kurang orang akan melihat siaran anda selagi ia mungkin melanggar peraturan.',
+  mod_held_post_up: 'Kiriman anda sudah disiarkan.',
+  mod_held_reply_up: 'Balasan anda sudah disiarkan.',
   mod_strikes_review:
     'Ada keputusan berulang pada akaun anda, dan seseorang akan menyemaknya.',
   mod_gate_start:

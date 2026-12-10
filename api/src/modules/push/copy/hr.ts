@@ -35,6 +35,8 @@ export const hr: Copy = {
   mod_removed_other: 'Nešto što ste objavili je uklonjeno.',
   mod_demoted_post:
     'Manje će ljudi vidjeti vašu objavu dok može kršiti pravila.',
+  mod_held_post_up: 'Tvoja je objava sada vidljiva.',
+  mod_held_reply_up: 'Tvoj je odgovor sada vidljiv.',
   mod_strikes_review:
     'Na vašem računu su ponovljene odluke i osoba će ih pregledati.',
   mod_gate_start:

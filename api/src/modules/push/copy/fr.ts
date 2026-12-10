@@ -36,6 +36,8 @@ export const fr: Copy = {
   mod_removed_other: 'Un de vos contenus a été supprimé.',
   mod_demoted_post:
     "Moins de personnes verront votre publication tant qu'elle pourrait enfreindre les règles.",
+  mod_held_post_up: 'Votre publication est en ligne.',
+  mod_held_reply_up: 'Votre réponse est en ligne.',
   mod_strikes_review:
     'Des décisions répétées figurent sur votre compte, et une personne les examinera.',
   mod_gate_start:

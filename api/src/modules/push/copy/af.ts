@@ -35,6 +35,8 @@ export const af: Copy = {
   mod_removed_other: 'Iets wat jy geplaas het, is verwyder.',
   mod_demoted_post:
     'Minder mense sal jou plasing sien terwyl dit moontlik die reëls breek.',
+  mod_held_post_up: 'Jou plasing is op.',
+  mod_held_reply_up: 'Jou antwoord is op.',
   mod_strikes_review:
     "Herhaalde beslissings staan teen jou rekening, en 'n persoon sal dit hersien.",
   mod_gate_start:

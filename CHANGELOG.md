@@ -20,6 +20,7 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **The wait ends out loud.** When a post or reply the machine held -- under the scan's doubt, or born held under the strike gate -- is let go, its author is told it is up: by a person dismissing the case, or by a clean scan. Nothing is said about why it waited, because nothing about it was decided.
 - **The author can see where the machine has their post.** A post being checked before anyone else sees it, one born held under the strike gate, or one the machine demoted, tells its author so on the post's own screen -- the wait, the hold, and the reach it costs. A reader is never shown any of it.
 - **The team's queue now says why a case is ahead of its arrival time.** A burst of reports within an hour, or a reported post seen widely enough, moves a case up the line, and the team's screens mark it with why -- under the urgent reasons, above everything else.
 - **Attention moves a case up the queue.** A crowd reporting the same thing within an hour, or a reported post seen by ten thousand distinct accounts, now jumps ahead of its arrival time -- marked in the queue with why it jumped, under the urgent reasons and above everything else. Nothing is filed and nothing pushes; the order is the only change.

@@ -35,6 +35,8 @@ export const fa: Copy = {
   mod_removed_other: 'چیزی که منتشر کرده بودید حذف شد.',
   mod_demoted_post:
     'تا زمانی که ممکن است قوانین را نقض کند، افراد کمتری پست شما را می‌بینند.',
+  mod_held_post_up: 'پست شما منتشر شد.',
+  mod_held_reply_up: 'پاسخ شما منتشر شد.',
   mod_strikes_review:
     'تصمیم‌های تکراری‌ای روی حساب شما ثبت شده و شخصی آن‌ها را بررسی خواهد کرد.',
   mod_gate_start:

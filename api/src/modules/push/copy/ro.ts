@@ -36,6 +36,8 @@ export const ro: Copy = {
   mod_removed_other: 'Ceva ce ai publicat a fost eliminat.',
   mod_demoted_post:
     'Mai puțini oameni vor vedea postarea ta cât timp poate încălca regulile.',
+  mod_held_post_up: 'Postarea ta a fost publicată.',
+  mod_held_reply_up: 'Răspunsul tău a fost publicat.',
   mod_strikes_review:
     'Pe contul tău există decizii repetate, iar o persoană le va examina.',
   mod_gate_start:

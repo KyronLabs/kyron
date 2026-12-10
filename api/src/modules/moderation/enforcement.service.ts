@@ -556,19 +556,56 @@ export class EnforcementService {
       say('report_dismissed'),
     );
     // A person looked and found nothing: the hold the machine left while it
-    // waited for exactly that answer lifts with the case.
-    if (target === ReportTarget.POST) {
-      await this.prisma.post.updateMany({
-        where: { id: targetId, heldAt: { not: null } },
-        data: { heldAt: null },
-      });
-    } else if (target === ReportTarget.COMMENT) {
-      await this.prisma.comment.updateMany({
-        where: { id: targetId, heldAt: { not: null } },
-        data: { heldAt: null },
-      });
-    }
+    // waited for exactly that answer lifts with the case, and the author,
+    // who has been able to see their own post the whole time, is told it is
+    // out.
+    await this.releaseHold(target, targetId);
     return { dismissed: count };
+  }
+
+  /**
+   * The wait is over: a person dismissed the case, or a clean scan let a
+   * gate-held row out, and the hold lifts. The author is told their post or
+   * reply is up -- the other half of the "being checked" the app shows
+   * them -- but nothing more: nothing here says why the wait happened,
+   * because nothing about the row was ever decided. A row with no hold
+   * tells nobody. See docs/SENDING.md and
+   * docs/MODERATION_AUTOMATION.md, Phases 2 and 4.
+   */
+  async releaseHold(target: ReportTarget, targetId: string): Promise<void> {
+    if (target === ReportTarget.POST) {
+      const lifted = await this.prisma.post.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+      if (lifted.count === 0) return;
+      const post = await this.prisma.post.findUnique({
+        where: { id: targetId },
+        select: { authorId: true },
+      });
+      if (post) {
+        this.tellSubject(post.authorId, {
+          title: 'Kyron',
+          body: say('mod_held_post_up'),
+        });
+      }
+    } else if (target === ReportTarget.COMMENT) {
+      const lifted = await this.prisma.comment.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+      if (lifted.count === 0) return;
+      const comment = await this.prisma.comment.findUnique({
+        where: { id: targetId },
+        select: { authorId: true },
+      });
+      if (comment) {
+        this.tellSubject(comment.authorId, {
+          title: 'Kyron',
+          body: say('mod_held_reply_up'),
+        });
+      }
+    }
   }
 
   // ---- Deciding --------------------------------------------------------------
