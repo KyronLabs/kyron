@@ -1,5 +1,6 @@
 import { ProfileService } from './profile.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
+import { MediaHashService } from '../media/media-hash.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
 import {
@@ -44,11 +45,22 @@ function serviceWith({
     },
   } as unknown as PrismaService;
   return {
-    service: new ProfileService(supabase, prisma, new RecordingDelivery()),
+    service: new ProfileService(
+      supabase,
+      prisma,
+      new RecordingDelivery(),
+      hashScreen(),
+    ),
     findFirst,
     updateMany,
   };
 }
+
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () =>
+  new MediaHashService({
+    autoAct: jest.fn().mockResolvedValue({ decided: true }),
+  } as never);
 
 describe('what a handle may be', () => {
   it('is stored as typed, less the @ and any capitals', () => {

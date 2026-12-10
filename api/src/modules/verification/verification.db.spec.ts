@@ -10,6 +10,7 @@ import {
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { SupabaseService } from '../../infrastructure/supabase/supabase.service';
 import { ProfileService } from '../profile/profile.service';
+import { MediaHashService } from '../media/media-hash.service';
 import type { DeliveryService } from '../push/delivery.service';
 import { VerificationService } from './verification.service';
 import { type PushText, render } from '../push/push-text';
@@ -22,6 +23,9 @@ import { type PushText, render } from '../push/push-text';
  */
 const url = process.env.MODERATION_TEST_DATABASE_URL;
 const run = url ? describe : describe.skip;
+
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () => new MediaHashService({ autoAct: jest.fn() } as never);
 
 run('verification, against a real database', () => {
   let prisma: PrismaClient;
@@ -48,6 +52,7 @@ run('verification, against a real database', () => {
       } as unknown as SupabaseService,
       prisma as PrismaService,
       delivery,
+      hashScreen(),
     );
 
     await prisma.user.create({

@@ -74,7 +74,8 @@ export interface QueueItem {
     reason: ReportReason;
     detail: string | null;
     createdAt: Date;
-    reporter: { id: string; username: string | null };
+    /** Null when the machine filed it and no person is behind it. */
+    reporter: { id: string; username: string | null } | null;
   }[];
   firstAt: Date;
   lastAt: Date;
@@ -160,6 +161,17 @@ const RULE_KEYS: Record<Exclude<ReportReason, 'SOMETHING_ELSE'>, PushKey> = {
   INTELLECTUAL_PROPERTY: 'rule_intellectual_property',
   ILLEGAL_GOODS: 'rule_illegal_goods',
 };
+
+/** What the machine asks [EnforcementService] to do, without a person. */
+export interface AutoActInput {
+  subjectId: string;
+  kind: ModerationKind;
+  rule: ReportReason;
+  /** What the account is told, in Kyron's words. */
+  message: string;
+  /** For the team only: what the machine saw, and why it acted. */
+  note: string;
+}
 
 /**
  * Enforcing the rules: deciding about reports, telling the account why,
@@ -451,7 +463,7 @@ export class EnforcementService {
       },
     });
     this.tellReporters(
-      open.map((r) => r.reporterId),
+      open.map((r) => r.reporterId).filter((id): id is string => !!id),
       say('report_dismissed'),
     );
     return { dismissed: count };
@@ -571,7 +583,12 @@ export class EnforcementService {
         });
       }
 
-      return { created, reporters: reporters.map((r) => r.reporterId) };
+      return {
+        created,
+        reporters: reporters
+          .map((r) => r.reporterId)
+          .filter((id): id is string => !!id),
+      };
     });
 
     this.logger.log(
@@ -582,6 +599,126 @@ export class EnforcementService {
     this.tellReporters(action.reporters, say('report_actioned'));
 
     return this.staffAction(action.created.id);
+  }
+
+  /**
+   * One decision made by the machine, with nobody's name on it.
+   *
+   * The same record a person's decision would leave: an ordinary
+   * `ModerationAction`, told about and appealable like any other, and an
+   * urgent case in the same queue reports land in, filed by nobody because
+   * nobody reported it. Nothing here decides about a member of the team:
+   * the machine files the case and a person decides, which is the rule the
+   * guard holds everybody else to too. See docs/MODERATION_AUTOMATION.md.
+   */
+  async autoAct(input: AutoActInput): Promise<{ decided: boolean }> {
+    const subject = await this.prisma.user.findUnique({
+      where: { id: input.subjectId },
+      select: { id: true, role: true, status: true, email: true },
+    });
+    if (!subject || subject.status === AccountStatus.DELETED) {
+      return { decided: false };
+    }
+    // Anything about the team stays human, whatever the machine saw.
+    const decided = subject.role === UserRole.USER;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      type Case = {
+        id: string;
+        number: number;
+        kind: ModerationKind;
+        rule: ReportReason;
+        target: ReportTarget | null;
+        endsAt: Date | null;
+      };
+      let action: Case | null = null;
+      let fresh = false;
+      if (decided) {
+        // A decision that already stands does not need making again: an
+        // account uploading the same material again must not pile up
+        // identical bans on the record.
+        const standing = await tx.moderationAction.findFirst({
+          where: {
+            subjectId: subject.id,
+            kind: input.kind,
+            rule: input.rule,
+            reversedAt: null,
+          },
+          select: {
+            id: true,
+            number: true,
+            kind: true,
+            rule: true,
+            target: true,
+            endsAt: true,
+          },
+        });
+        if (standing) {
+          action = standing;
+        } else {
+          fresh = true;
+          action = await tx.moderationAction.create({
+            data: {
+              subjectId: subject.id,
+              moderatorId: null,
+              kind: input.kind,
+              rule: input.rule,
+              message: input.message.trim(),
+              note: input.note.trim() || null,
+              removedContent: false,
+            },
+          });
+        }
+        if (input.kind === ModerationKind.BAN) {
+          await tx.bannedIdentity.upsert({
+            where: { emailHash: emailHash(subject.email) },
+            create: {
+              emailHash: emailHash(subject.email),
+              actionId: action.id,
+            },
+            update: { actionId: action.id },
+          });
+        }
+        await this.applyStanding(tx, subject.id);
+      }
+
+      // The case the team works from. One machine report per thing, however
+      // many uploads triggered it.
+      const open = await tx.report.findFirst({
+        where: {
+          target: ReportTarget.USER,
+          targetId: subject.id,
+          reason: input.rule,
+          reporterId: null,
+          status: { in: OPEN },
+        },
+        select: { id: true },
+      });
+      if (!open) {
+        await tx.report.create({
+          data: {
+            reporterId: null,
+            target: ReportTarget.USER,
+            targetId: subject.id,
+            reason: input.rule,
+            detail: input.note.trim(),
+          },
+        });
+      }
+      return { action, fresh };
+    });
+
+    if (created.action && created.fresh) {
+      // Already-told news is not told again: the notice went out with the
+      // first decision, and this upload only found it standing.
+      this.logger.log(
+        `case ${created.action.number}: ${input.kind} ${subject.id} for ` +
+          `${input.rule} by the machine`,
+      );
+      this.tellSubject(subject.id, noticeFor(created.action));
+    }
+    await this.reportFiled(input.rule);
+    return { decided: decided && !!created.action };
   }
 
   /**

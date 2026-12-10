@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { ProfileService } from './profile.service';
+import { MediaHashService } from '../media/media-hash.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
@@ -27,6 +28,12 @@ function person(id: string, followers: number, joined: string): Person {
     createdAt: new Date(joined),
   };
 }
+
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () =>
+  new MediaHashService({
+    autoAct: jest.fn().mockResolvedValue({ decided: true }),
+  } as never);
 
 describe('ProfileService.listSuggested', () => {
   function serviceWith(options: {
@@ -71,7 +78,12 @@ describe('ProfileService.listSuggested', () => {
     } as unknown as PrismaService;
 
     return {
-      service: new ProfileService(supabase, prisma, new RecordingDelivery()),
+      service: new ProfileService(
+        supabase,
+        prisma,
+        new RecordingDelivery(),
+        hashScreen(),
+      ),
       userFindMany,
     };
   }
@@ -193,6 +205,7 @@ describe('ProfileService topics', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).listTopics('me');
     expect(items).toEqual([
       { slug: 'code', name: 'Code', people: 12, following: false },
@@ -218,6 +231,7 @@ describe('ProfileService topics', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).setTopic('me', 'Code', true);
 
     expect(upsert).toHaveBeenCalled();
@@ -240,6 +254,7 @@ describe('ProfileService topics', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).setTopic('me', 'code', false);
     expect(deleteMany).toHaveBeenCalled();
     expect(result.following).toBe(false);
@@ -251,11 +266,12 @@ describe('ProfileService topics', () => {
     } as unknown as PrismaService;
 
     await expect(
-      new ProfileService(supabase, prisma, new RecordingDelivery()).setTopic(
-        'me',
-        'nonsense',
-        true,
-      ),
+      new ProfileService(
+        supabase,
+        prisma,
+        new RecordingDelivery(),
+        hashScreen(),
+      ).setTopic('me', 'nonsense', true),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

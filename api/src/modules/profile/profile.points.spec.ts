@@ -1,6 +1,7 @@
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
+import { MediaHashService } from '../media/media-hash.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
@@ -40,6 +41,12 @@ function routes(): string[] {
     });
 }
 
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () =>
+  new MediaHashService({
+    autoAct: jest.fn().mockResolvedValue({ decided: true }),
+  } as never);
+
 describe('Kyron Points', () => {
   it('reads the route table it means to', () => {
     // Without this an empty list would pass the next test for the wrong
@@ -72,6 +79,7 @@ describe('Kyron Points', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).getPublicProfile('ada', 'viewer');
 
     expect(JSON.stringify(findUnique.mock.calls)).not.toContain('kyronPoints');
@@ -107,6 +115,7 @@ describe('Kyron Points', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).getMe('me');
 
     expect(JSON.stringify(findUnique.mock.calls)).not.toContain('kyronPoints');
@@ -137,6 +146,7 @@ describe('Kyron Points', () => {
       supabase,
       prisma,
       new RecordingDelivery(),
+      hashScreen(),
     ).listFollows('u1', 'followers', 'viewer');
 
     expect(JSON.stringify(findMany.mock.calls)).not.toContain('kyronPoints');

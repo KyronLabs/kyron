@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { MediaKind } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
+import { MediaHashService } from './media-hash.service';
 import { MediaQueue } from './media-queue.service';
 import { TranscodeService } from './transcode.service';
 
@@ -63,6 +64,7 @@ export class MediaService {
     private readonly supabase: SupabaseService,
     private readonly transcode: TranscodeService,
     private readonly jobs: MediaQueue,
+    private readonly hashes: MediaHashService,
   ) {}
 
   /**
@@ -326,6 +328,7 @@ export class MediaService {
     poster?: Buffer,
   ): Promise<UploadedMedia> {
     const { sniffed, kind, measured } = this.check(buffer, mimeType);
+    await this.hashes.screen(userId, buffer);
 
     // Read, not prepared: the probe answers the clip's shape in tens of
     // milliseconds, and the poster is nobody's reason to wait any more --
@@ -392,6 +395,10 @@ export class MediaService {
       poster &&
       MediaService.posterAccepted(poster)
     ) {
+      // The still is drawn in every feed tile before anybody presses play,
+      // and it is bytes the client chose: it is screened like any other
+      // picture before it gets a public home.
+      await this.hashes.screen(userId, poster);
       try {
         const still = await this.supabase.uploadFile(
           MediaService.folder,

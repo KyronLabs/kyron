@@ -10,6 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
+import { MediaHashService } from '../media/media-hash.service';
 import { MediaService } from '../media/media.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { DeliveryService } from '../push/delivery.service';
@@ -42,6 +43,7 @@ export class ProfileService {
     private readonly supabase: SupabaseService,
     private readonly prisma: PrismaService,
     private readonly delivery: DeliveryService,
+    private readonly hashes: MediaHashService,
   ) {}
 
   // ==========================================
@@ -501,6 +503,7 @@ export class ProfileService {
     void originalName;
     const checked = MediaService.checkPicture(fileBuffer);
     mimeType = checked.mimeType;
+    await this.hashes.screen(userId, fileBuffer);
     const filename = this.buildFileName(userId, 'avatar', checked.extension);
     const folder = this.supabase.getAvatarFolder();
 
@@ -547,6 +550,7 @@ export class ProfileService {
     void originalName;
     const checked = MediaService.checkPicture(fileBuffer);
     mimeType = checked.mimeType;
+    await this.hashes.screen(userId, fileBuffer);
     const filename = this.buildFileName(userId, 'cover', checked.extension);
     const folder = this.supabase.getCoverFolder();
 
