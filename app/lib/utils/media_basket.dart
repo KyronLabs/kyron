@@ -23,11 +23,13 @@ class MediaBasket extends ChangeNotifier {
 
   final List<PendingMedia> _items = [];
 
-  /// Uploads still running, by the attachment's path.
+  /// Uploads still running, by the attachment's path. Each answers the
+  /// attachment as it landed, or null when it failed -- which the send queue
+  /// fights for again from the file on disk.
   ///
   /// A send no longer asks [isUploading] at the button; it asks
   /// [waitUntilSettled] after it has been told to go.
-  final Map<String, Future<void>> _inFlight = {};
+  final Map<String, Future<PendingMedia?>> _inFlight = {};
 
   List<PendingMedia> get items => List.unmodifiable(_items);
 
@@ -49,6 +51,12 @@ class MediaBasket extends ChangeNotifier {
   /// calls this after it has been told to go, so the waiting happens on the
   /// way out rather than at the button.
   Future<void> waitUntilSettled() => Future.wait(_inFlight.values.toList());
+
+  /// The uploads still running, in the shape the send queue takes: it waits
+  /// for these rather than starting a second upload of the same bytes. The
+  /// futures are the basket's own -- they answer with what landed even after
+  /// the tray has been emptied by the send that took them.
+  Map<String, Future<PendingMedia?>> get uploads => Map.of(_inFlight);
 
   /// Picks photos and clips from the gallery in one go and starts the
   /// uploads. Returns a message to show the reader, or null when it went fine.
@@ -152,29 +160,36 @@ class MediaBasket extends ChangeNotifier {
 
   /// Runs one attachment's upload and records it while it runs, so a send can
   /// wait for exactly what is still moving.
-  Future<void> _track(PendingMedia pending) {
-    // The callback's value matters: an arrow here would return the removed
-    // entry, which is the very future whenComplete is chaining on, and the
-    // chain would wait for itself forever.
-    final running = _upload(pending).whenComplete(() {
-      _inFlight.remove(pending.path);
-    });
+  Future<void> _track(PendingMedia pending) async {
+    final running = _upload(pending);
     _inFlight[pending.path] = running;
-    return running;
+    try {
+      await running;
+    } finally {
+      // Removed by path, not by the future's own completion: a retried
+      // attachment has already put a newer future in its place.
+      if (identical(_inFlight[pending.path], running)) {
+        _inFlight.remove(pending.path);
+      }
+    }
   }
 
-  Future<void> _upload(PendingMedia pending) async {
+  /// One upload, settled: what landed, or null. Kept in the tray carrying its
+  /// error rather than dropped -- a picture that disappears on a bad
+  /// connection looks like the app lost it.
+  Future<PendingMedia?> _upload(PendingMedia pending) async {
     _items.add(pending);
     notifyListeners();
     try {
-      _replace(pending.path, await _repo.uploadMedia(pending));
+      final uploaded = await _repo.uploadMedia(pending);
+      _replace(pending.path, uploaded);
+      return uploaded;
     } catch (error) {
-      // Kept in the tray carrying its error rather than dropped: a picture
-      // that disappears on a bad connection looks like the app lost it.
       _replace(
         pending.path,
         pending.copyWith(error: describeApiError(error, sessionIsLive: true)),
       );
+      return null;
     }
   }
 

@@ -170,8 +170,20 @@ the tray shows them -- and gives it the send's own client id, so the delivered
 post replaces it in place rather than appearing twice. While the send is in
 flight the row carries a clock and nothing to press; if the queue gives up,
 the row dims, shows the reason, and offers Retry and Discard. A refresh keeps
-the rows still in flight on top. Replies take the same states in the comment
-thread; that part is still to come.
+the rows still in flight on top.
+
+Built too, for comments and replies: the comment box on the post's page and
+the reply box on a comment's page both hand the send to the queue and clear
+straight away, and the drawn row joins the thread it was written in -- at the
+top of the comments, or under its parent, with the parent's branch opened so
+the row is not hidden in a fold. A reply still going out is never the one cut
+off by "View more replies". The comment thread's pages hold no pending rows
+of their own; they read them from one registry both surfaces watch, so a
+delivery -- or a failure -- has one place to land and every open page sees it
+the same moment. A reply's parent count moves only when the reply is really
+on the server, so what a reader sees stays truthful. A reply written on a
+page that has since been closed simply appears the next time that page is
+loaded: the server has it.
 
 Not built yet: "being checked" and "held for review". Those belong to the
 media scan in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md) and arrive

@@ -17,8 +17,10 @@ import '../services/video_still.dart';
 import '../utils/api_error_message.dart';
 import '../utils/client_request_id.dart';
 import '../services/send_outbox.dart';
+import 'comment_thread_provider.dart';
 import 'current_user_provider.dart';
 import 'feed_provider.dart';
+import 'post_detail_provider.dart';
 import '../models/composer_poll.dart';
 
 /// Where saved drafts live.
@@ -57,7 +59,35 @@ final sendOutboxProvider = Provider<SendOutbox>((ref) {
         feed.replaceId(pending.display.id, post);
       }
     },
+    onCommentPosted: (clientId, comment) {
+      final registry = ref.read(pendingRepliesProvider.notifier);
+      final entry = registry.take(clientId);
+      final rootId = entry?.threadRootId;
+      if (rootId != null) {
+        // The thread page that drew the row: the server's comment takes its
+        // place there, the way the feed's drawn row is swapped. A page that
+        // has since been left is not instantiated -- the reply is on the
+        // server, and the page will show it when it is next opened.
+        if (ref.exists(commentThreadProvider(rootId))) {
+          ref.read(commentThreadProvider(rootId).notifier).added(comment);
+        }
+        return;
+      }
+      // A comment written on the post's own page, or one whose row is gone
+      // because the process that drew it was: the post's page takes it when
+      // it is open, and otherwise the next load of the thread shows it.
+      final postId = entry?.send.postId ?? comment.postId;
+      if (postId.isNotEmpty && ref.exists(postDetailProvider(postId))) {
+        ref.read(postDetailProvider(postId).notifier).commentDelivered(comment);
+      }
+    },
     onGiveUp: (send, error) async {
+      // A comment that cannot land dims in the registry, where every thread
+      // page that drew it is already watching.
+      if (send.isComment) {
+        ref.read(pendingRepliesProvider.notifier).markFailed(send.id, error);
+        return;
+      }
       final dimmed =
           ref.read(pendingPostsProvider.notifier).markFailed(send.id, error);
       if (dimmed != null) {

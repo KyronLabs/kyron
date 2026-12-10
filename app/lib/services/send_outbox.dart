@@ -9,14 +9,16 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/composer_poll.dart';
 import '../models/feed_post.dart';
+import '../models/post_comment.dart';
 import '../models/post_media.dart';
 import '../repositories/feed_repository.dart';
 import '../utils/api_error_message.dart';
 import 'app_log.dart';
 import 'platform_support.dart';
 
-/// One send held by the outbox: everything [FeedRepository.create] needs, plus
-/// everything the composer would need to take the post back if it never lands.
+/// One send held by the outbox: everything the repository needs -- a post, or
+/// a comment under [postId] answering [parentId] -- plus everything the
+/// writer would need to take it back if it never lands.
 class OutboxSend {
   /// The client-generated id minted when Post was pressed. Every attempt of
   /// this send carries it, so the server answers a retry with the post that
@@ -25,6 +27,12 @@ class OutboxSend {
 
   final String content;
   final List<PendingMedia> media;
+
+  /// The post this send is a comment on, and the comment it answers, when it
+  /// is a comment rather than a post. Both null on a post.
+  final String? postId;
+  final String? parentId;
+
   final String? quotedPostId;
   final ReplyPolicy replyPolicy;
   final ComposerPoll? poll;
@@ -41,6 +49,8 @@ class OutboxSend {
     required this.id,
     required this.content,
     this.media = const [],
+    this.postId,
+    this.parentId,
     this.quotedPostId,
     this.replyPolicy = ReplyPolicy.everyone,
     this.poll,
@@ -49,10 +59,16 @@ class OutboxSend {
     required this.createdAt,
   });
 
+  /// A comment: written under a post, answering a comment when [parentId]
+  /// says so.
+  bool get isComment => postId != null;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'content': content,
         'media': [for (final item in media) _pendingToJson(item)],
+        if (postId != null) 'postId': postId,
+        if (parentId != null) 'parentId': parentId,
         if (quotedPostId != null) 'quotedPostId': quotedPostId,
         'replyPolicy': replyPolicy.wire,
         if (poll != null)
@@ -80,6 +96,8 @@ class OutboxSend {
           for (final item in media)
             if (item is Map<String, dynamic>) _pendingFromJson(item),
       ],
+      postId: json['postId'] as String?,
+      parentId: json['parentId'] as String?,
       quotedPostId: json['quotedPostId'] as String?,
       replyPolicy: ReplyPolicy.fromJson(json['replyPolicy']),
       poll: poll is Map<String, dynamic>
@@ -270,6 +288,11 @@ class SendOutbox {
   /// top without waiting for the next refresh.
   final void Function(FeedPost post)? onPosted;
 
+  /// Told when a queued send became a comment, with the client id it was
+  /// queued under, so the thread it was drawn in can swap the row it drew
+  /// for the one that exists.
+  final void Function(String clientId, PostComment comment)? onCommentPosted;
+
   /// Told when a send will not land, with its reason.
   final Future<void> Function(OutboxSend send, String error)? onGiveUp;
 
@@ -297,6 +320,7 @@ class SendOutbox {
     required FeedRepository repository,
     OutboxStore? store,
     this.onPosted,
+    this.onCommentPosted,
     this.onGiveUp,
     this.retryDelays = const [Duration(seconds: 5), Duration(seconds: 30)],
     Future<bool> Function(String path)? fileExists,
@@ -387,17 +411,30 @@ class SendOutbox {
   Future<void> _attempt(PersistedSend row) async {
     final send = row.send;
     try {
-      final post = await _deliver(send);
-      await _store.delete(send.id);
-      AppLog.instance
-          .info('outbox', 'Post ${post.id} delivered from the queue.');
-      onPosted?.call(post);
+      if (send.isComment) {
+        final comment = await _deliverComment(send);
+        await _store.delete(send.id);
+        AppLog.instance.info(
+          'outbox',
+          'Reply ${comment.id} delivered from the queue.',
+        );
+        onCommentPosted?.call(send.id, comment);
+      } else {
+        final post = await _deliver(send);
+        await _store.delete(send.id);
+        AppLog.instance
+            .info('outbox', 'Post ${post.id} delivered from the queue.');
+        onPosted?.call(post);
+      }
     } on Object catch (error) {
       await _failed(row, error);
     }
   }
 
-  Future<FeedPost> _deliver(OutboxSend send) async {
+  /// Settles the send's attachments: the ones already uploaded, plus the
+  /// answers of the uploads still running when the send left its writer, plus
+  /// a fight for the rest from the files on disk.
+  Future<List<PendingMedia>> _settledAttachments(OutboxSend send) async {
     final settled = <PendingMedia>[];
     final waiting =
         _uploads.remove(send.id) ?? const <String, Future<PendingMedia?>>{};
@@ -416,17 +453,22 @@ class SendOutbox {
       } else {
         AppLog.instance.error(
           'outbox',
-          'Attachment ${item.path} is gone; the post goes without it.',
+          'Attachment ${item.path} is gone; the send goes without it.',
         );
       }
     }
 
     if (send.content.trim().isEmpty && settled.isEmpty) {
       // Said here rather than spent on a request the server has already
-      // refused once: the composer only enables Post when something is ready,
-      // so this is what is left when every attachment failed on the way.
+      // refused once: the writer only sends when something is there, so this
+      // is what is left when every attachment failed on the way.
       throw const OutboxRejection('A post needs text or an attachment.');
     }
+    return settled;
+  }
+
+  Future<FeedPost> _deliver(OutboxSend send) async {
+    final settled = await _settledAttachments(send);
 
     final post = await _repository.create(
       send.content,
@@ -458,6 +500,31 @@ class SendOutbox {
     }
 
     return post;
+  }
+
+  /// A comment is a post with a parent: the same queue, the same retries, the
+  /// same client id on every attempt, a different endpoint.
+  Future<PostComment> _deliverComment(OutboxSend send) async {
+    final settled = await _settledAttachments(send);
+    final comment = await _repository.addComment(
+      send.postId!,
+      send.content,
+      parentId: send.parentId,
+      media: settled,
+      clientRequestId: send.id,
+    );
+
+    // As with a post: written either way, so not a failure to retry -- but
+    // not a success to stay quiet about either.
+    if (settled.isNotEmpty && comment.media.length < settled.length) {
+      AppLog.instance.error(
+        'outbox',
+        'Reply ${comment.id} came back with ${comment.media.length} of '
+            '${settled.length} attachments.',
+      );
+    }
+
+    return comment;
   }
 
   Future<PendingMedia?> _settle(Future<PendingMedia?>? upload) async {

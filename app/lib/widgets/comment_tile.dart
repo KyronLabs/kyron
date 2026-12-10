@@ -4,12 +4,15 @@ import '../l10n/app_localizations.dart';
 import '../services/kyron_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../models/feed_post.dart' show FeedAuthor;
+import '../models/feed_post.dart' show FeedAuthor, PostSendState;
 import '../models/post_comment.dart';
+import '../providers/comment_thread_provider.dart';
+import '../providers/composer_provider.dart' show sendOutboxProvider;
 import 'action_sheet.dart';
 import '../utils/format_count.dart';
 
@@ -32,7 +35,7 @@ enum CommentAction { copy, report, delete, openThread }
 /// The avatar and the connector lines are not in here -- they belong to the
 /// [ThreadItem] this sits inside, which is what lets a rail run behind the
 /// whole row rather than stopping at the edge of a card.
-class CommentTile extends StatelessWidget {
+class CommentTile extends ConsumerWidget {
   final PostComment comment;
 
   /// Tapping the body opens this comment's own page. Null on the page that is
@@ -76,28 +79,28 @@ class CommentTile extends StatelessWidget {
   /// A link to this comment's own page, which is what sharing one means.
   static String linkTo(PostComment comment) => KyronLinks.comment(comment.id);
 
-  /// The post's own size. At 16 under 15-point words the buttons read as
-  /// footnotes; the hierarchy comes from the post's bigger words and face,
-  /// not from shrinking what a reader taps.
-  static const double _iconSize = 17;
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final visual = comment.media.where((m) => m.isVisual).toList();
+    // Drawn from the device's own state, before the server has the reply:
+    // only its author ever sees it, and nothing on it can be interacted with
+    // yet, because there is nothing on the server to interact with.
+    final optimistic = comment.sendState != PostSendState.live;
+    final failed = comment.sendState == PostSendState.failed;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Header(comment: comment, onAction: onAction),
+        _Header(comment: comment, onAction: onAction, optimistic: optimistic),
         // A breath between the name and the words, as a post has: run
         // together, the name read as the first word of the reply.
         const SizedBox(height: SpacingTokens.space2),
         if (comment.content.trim().isNotEmpty)
           PostText(
             content: comment.content,
-            onTap: onOpen,
+            onTap: optimistic ? null : onOpen,
             style: TextStyle(
               fontSize: isRoot
                   ? TypographyTokens.fontSize4
@@ -106,12 +109,19 @@ class CommentTile extends StatelessWidget {
             ),
           ),
         // Split the same way a post's are: a recording is a player, not a
-        // picture, and putting one through the grid draws an empty tile.
-        for (final voice in comment.media.where((m) => m.isVoice))
+        // picture, and putting one through the grid draws an empty tile. A
+        // recording the server does not have yet has nothing to play; the
+        // player arrives with the reply.
+        for (final voice
+            in comment.media.where((m) => m.isVoice && !optimistic))
           VoicePostPlayer(media: voice),
         if (visual.isNotEmpty) ...[
           const SizedBox(height: SpacingTokens.space8),
-          MediaGrid(media: visual, radius: RadiusTokens.radiusSm),
+          MediaGrid(
+            media: visual,
+            radius: RadiusTokens.radiusSm,
+            optimistic: optimistic,
+          ),
         ],
         // Room between what was said and what can be done about it -- 16,
         // and the buttons' own 4 on top: what Threads leaves. At 8 the
@@ -120,94 +130,106 @@ class CommentTile extends StatelessWidget {
         // Moved left by the buttons' own padding, so the heart's edge sits
         // on the text's edge above it -- and the share icon, at the far
         // end, lands in the column of the menu dots in the header.
-        Transform.translate(
-          offset: const Offset(-SpacingTokens.space4, 0),
-          child: Row(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: slot),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 1,
-                  // The post's own heart, so a comment's like is the same
-                  // red, throws the same burst, and holds for a gift the
-                  // same way -- not a lookalike drifting from it.
-                  child: PostAction(
-                    icon: comment.liked ? Iconsax.heart : Iconsax.heart_copy,
-                    iconSize: _iconSize,
-                    labelSize: TypographyTokens.fontSize2,
-                    label:
-                        comment.likes > 0 ? formatCount(comment.likes) : null,
-                    active: comment.liked,
-                    activeColor: PostActionColors.like,
-                    tooltip: l10n.ui('ui_like', 'Like'),
-                    burst: true,
-                    onTap: onLike,
-                    onLongPress: onGift,
-                    longPressHint: onGift == null
-                        ? null
-                        : l10n.ui('ui_gift_title', 'Send a gift'),
-                    topper: comment.topGifts.isEmpty
-                        ? null
-                        : GiftStack(comment.topGifts),
+        //
+        // A reply the server does not have yet has nothing to act on -- no
+        // like, no save, no share, because there is nothing there yet. One
+        // that was refused says so, with its way out.
+        if (optimistic)
+          if (failed)
+            _FailedReply(comment: comment)
+          else
+            const SizedBox.shrink()
+        else
+          Transform.translate(
+            offset: const Offset(-SpacingTokens.space4, 0),
+            child: Row(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: slot),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    // The post's own heart, so a comment's like is the same
+                    // red, throws the same burst, and holds for a gift the
+                    // same way -- not a lookalike drifting from it.
+                    child: PostAction(
+                      icon: comment.liked ? Iconsax.heart : Iconsax.heart_copy,
+                      labelSize: TypographyTokens.fontSize2,
+                      label:
+                          comment.likes > 0 ? formatCount(comment.likes) : null,
+                      active: comment.liked,
+                      activeColor: PostActionColors.like,
+                      tooltip: l10n.ui('ui_like', 'Like'),
+                      burst: true,
+                      onTap: onLike,
+                      onLongPress: onGift,
+                      longPressHint: onGift == null
+                          ? null
+                          : l10n.ui('ui_gift_title', 'Send a gift'),
+                      topper: comment.topGifts.isEmpty
+                          ? null
+                          : GiftStack(comment.topGifts),
+                    ),
                   ),
                 ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: slot),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 1,
-                  child: PostAction(
-                    icon: Iconsax.message_copy,
-                    iconSize: _iconSize,
-                    labelSize: TypographyTokens.fontSize2,
-                    label: comment.replies > 0
-                        ? formatCount(comment.replies)
-                        : null,
-                    tooltip: l10n.reply,
-                    onTap: onReply,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: slot),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: PostAction(
+                      icon: Iconsax.message_copy,
+                      labelSize: TypographyTokens.fontSize2,
+                      label: comment.replies > 0
+                          ? formatCount(comment.replies)
+                          : null,
+                      tooltip: l10n.reply,
+                      onTap: onReply,
+                    ),
                   ),
                 ),
-              ),
-              // No repost. A comment cannot be reposted -- there is no
-              // endpoint and no model for it -- and a glyph that only ever
-              // does nothing is worse than a shorter row.
-              const Spacer(),
-              // Keeping and passing on, together at the far end, as a post
-              // has them: what you do with it, apart from what you say to it.
-              PostAction(
-                icon: comment.saved
-                    ? Iconsax.archive_tick
-                    : Iconsax.archive_add_copy,
-                iconSize: _iconSize,
-                active: comment.saved,
-                activeColor: PostActionColors.save,
-                tooltip:
-                    comment.saved ? l10n.literalremoveFromSaved : l10n.save,
-                onTap: onSave,
-              ),
-              const SizedBox(width: SpacingTokens.space8),
-              PostAction(
-                icon: Iconsax.export_1_copy,
-                iconSize: _iconSize,
-                tooltip: l10n.ui('ui_share', 'Share'),
-                onTap: () => Share.share(linkTo(comment)),
-              ),
-              // The menu above is a 40-point button -- Material's least --
-              // so its dots are centred 20 in from the edge. This puts the
-              // share icon's centre there too: one column down the right.
-              const SizedBox(width: SpacingTokens.space4),
-            ],
+                // No repost. A comment cannot be reposted -- there is no
+                // endpoint and no model for it -- and a glyph that only ever
+                // does nothing is worse than a shorter row.
+                const Spacer(),
+                // Keeping and passing on, together at the far end, as a post
+                // has them: what you do with it, apart from what you say to it.
+                PostAction(
+                  icon: comment.saved
+                      ? Iconsax.archive_tick
+                      : Iconsax.archive_add_copy,
+                  active: comment.saved,
+                  activeColor: PostActionColors.save,
+                  tooltip:
+                      comment.saved ? l10n.literalremoveFromSaved : l10n.save,
+                  onTap: onSave,
+                ),
+                const SizedBox(width: SpacingTokens.space8),
+                PostAction(
+                  icon: Iconsax.export_1_copy,
+                  tooltip: l10n.ui('ui_share', 'Share'),
+                  onTap: () => Share.share(linkTo(comment)),
+                ),
+                // The menu above is a 40-point button -- Material's least --
+                // so its dots are centred 20 in from the edge. This puts the
+                // share icon's centre there too: one column down the right.
+                const SizedBox(width: SpacingTokens.space4),
+              ],
+            ),
           ),
-        ),
       ],
     );
 
-    if (onOpen == null) return body;
+    // Nowhere to open on a reply the server does not have. Dimmed, not
+    // gone: the send did not land, and the tile says so without pretending
+    // the reply exists anywhere but here.
+    final opened = optimistic ? null : onOpen;
+    if (opened == null) {
+      return Opacity(opacity: failed ? 0.55 : 1.0, child: body);
+    }
 
     return InkWell(
-      onTap: onOpen,
+      onTap: opened,
       // Transparent rather than a tint: a highlight here would fight the rail
       // running behind the row.
       splashFactory: NoSplash.splashFactory,
@@ -251,7 +273,15 @@ class _Header extends StatelessWidget {
   final PostComment comment;
   final void Function(CommentAction) onAction;
 
-  const _Header({required this.comment, required this.onAction});
+  /// Drawn by the device, not answered for by the server: a clock where the
+  /// age would be, or the error's mark once the send was refused.
+  final bool optimistic;
+
+  const _Header({
+    required this.comment,
+    required this.onAction,
+    this.optimistic = false,
+  });
 
   /// How tall the line is: the name's own height, not the menu button's.
   ///
@@ -293,13 +323,27 @@ class _Header extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: SpacingTokens.space8),
-                Text(
-                  age(comment.createdAt),
-                  style: TextStyle(
-                    fontSize: TypographyTokens.fontSize1,
-                    color: scheme.onSurface.withValues(alpha: 0.45),
+                // In the server's place, the truth about where this row is:
+                // going out, or refused. A clock, not a spinner -- sending
+                // is a state, not work to watch.
+                if (optimistic)
+                  Icon(
+                    comment.sendState == PostSendState.failed
+                        ? Iconsax.close_circle_copy
+                        : Iconsax.clock_copy,
+                    size: TypographyTokens.fontSize2,
+                    color: comment.sendState == PostSendState.failed
+                        ? scheme.error
+                        : scheme.onSurface.withValues(alpha: 0.45),
+                  )
+                else
+                  Text(
+                    age(comment.createdAt),
+                    style: TextStyle(
+                      fontSize: TypographyTokens.fontSize1,
+                      color: scheme.onSurface.withValues(alpha: 0.45),
+                    ),
                   ),
-                ),
                 if (comment.byAuthor) ...[
                   const SizedBox(width: SpacingTokens.space8),
                   const AuthorBadge(),
@@ -311,7 +355,9 @@ class _Header extends StatelessWidget {
             AuthorLikedBadge(author: authorLike),
             const SizedBox(width: SpacingTokens.space4),
           ],
-          _Overflow(comment: comment, onAction: onAction),
+          // Nothing to open a menu on: no comment is there to report,
+          // delete or copy.
+          if (!optimistic) _Overflow(comment: comment, onAction: onAction),
         ],
       ),
     );
@@ -587,5 +633,63 @@ class ThreadMoreReplies extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// What a refused reply offers, under its words: the reason, and the two
+/// ways out. The same row the feed's own refused sends carry, because a
+/// reply is a post with a parent and its failure is no different.
+class _FailedReply extends ConsumerWidget {
+  final PostComment comment;
+
+  const _FailedReply({required this.comment});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: SpacingTokens.space4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              comment.sendError ??
+                  l10n.ui('ui_comment_failed', 'Could not send your reply.'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize2,
+                color: scheme.error,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _retry(ref),
+            child: Text(l10n.ui('ui_retry', 'Try again')),
+          ),
+          TextButton(
+            onPressed: () =>
+                ref.read(pendingRepliesProvider.notifier).discard(comment.id),
+            child: Text(
+              l10n.ui('ui_post_discard', 'Discard'),
+              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Back into the queue, with the same send -- the same words, the same
+  /// attachments, the same client id, so a reply the server actually took on
+  /// a lost answer cannot be written twice.
+  void _retry(WidgetRef ref) {
+    final registry = ref.read(pendingRepliesProvider.notifier);
+    final entry = registry.find(comment.id);
+    if (entry == null) return;
+    registry.markSending(comment.id);
+    ref.read(sendOutboxProvider).enqueue(entry.send);
   }
 }

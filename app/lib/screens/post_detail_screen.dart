@@ -13,6 +13,8 @@ import '../models/current_user.dart';
 import '../models/feed_post.dart';
 import '../models/post_comment.dart';
 import '../providers/current_user_provider.dart';
+import '../providers/comment_thread_provider.dart'
+    show PendingReplyEntry, pendingRepliesProvider;
 import '../providers/feed_provider.dart';
 import '../widgets/post_action_colors.dart';
 import '../providers/follow_provider.dart';
@@ -251,7 +253,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
 
     // Once for the build, not once per row: this was rebuilding the whole
     // thread for every comment drawn.
-    final capped = _capped(state);
+    final capped = _capped(state, ref.watch(pendingRepliesProvider));
     final rows = buildThreadLayout(
       capped.comments,
       collapseAfter: 1 << 30,
@@ -494,11 +496,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
       replyingTo: replyingTo?.author.displayName,
       onCancelReply: () => setState(() => _replyingTo = null),
       onChanged: (_) => setState(() {}),
-      // A picture with no words is a reply; an empty box is not.
-      canSend: !(_controller.text.trim().isEmpty && state.media.isEmpty) &&
-          !state.isSending &&
-          !state.isUploading,
-      sending: state.isSending,
+      // A picture with no words is a reply; an empty box is not. An
+      // attachment still uploading is fine: the send hands it to the queue,
+      // which waits for it rather than the writer waiting for it.
+      canSend: !(_controller.text.trim().isEmpty && state.media.isEmpty),
       onSend: _send,
       canAttach: state.canAttach,
       onAddMedia: _attachFromGallery,
@@ -534,7 +535,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   }
 
   /// The rows to draw, from the comments loaded plus whichever reply runs
-  /// have been opened.
+  /// have been opened, plus the comments still going out -- drawn from the
+  /// device's own state, threaded under whichever comment they answer, the
+  /// same way every comment that did land is.
   ///
   /// Nothing folds here: the list only ever holds what has been fetched, and
   /// the "show replies" button below a comment is what pulls the rest in.
@@ -544,17 +547,28 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   ///
   /// Then cut to a preview: each conversation shows its first three replies
   /// and a way to the rest ([capBranches]).
-  CappedThread _capped(PostDetailState state) => capBranches(
-        assembleThread(
-          comments: state.comments,
-          replies: state.replies,
-          expanded: state.expanded,
-        ),
-        maxReplies: maxRepliesShown,
-      );
-
-  /// How many replies a conversation shows on the post's page.
-  static const maxRepliesShown = 3;
+  CappedThread _capped(PostDetailState state, List<PendingReplyEntry> pending) {
+    final comments = [...state.comments];
+    final replies = {
+      for (final entry in state.replies.entries) entry.key: [...entry.value],
+    };
+    for (final entry in pending) {
+      if (entry.send.postId != widget.postId) continue;
+      final parent = entry.display.parentId;
+      if (parent == null) {
+        comments.add(entry.display);
+      } else {
+        replies[parent] = [...(replies[parent] ?? const []), entry.display];
+      }
+    }
+    return capBranches(
+      assembleThread(
+        comments: comments,
+        replies: replies,
+        expanded: state.expanded,
+      ),
+    );
+  }
 
   void _openComment(PostComment comment) =>
       Navigator.pushNamed(context, Routes.comment, arguments: comment.id);
