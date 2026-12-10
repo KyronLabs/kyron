@@ -213,6 +213,11 @@ class ViewOnce {
   /// Deleted, or too old to open. Nothing to open.
   final bool gone;
 
+  /// Where the sender's own copy sits on disk, while the file is still
+  /// there. Never from the wire: only the sending device knows it, and the
+  /// bubble blurs the real thing only while it lasts.
+  final String? localPath;
+
   const ViewOnce({
     required this.kind,
     this.duration,
@@ -221,6 +226,7 @@ class ViewOnce {
     this.openedCount = 0,
     this.recipients = 1,
     this.gone = false,
+    this.localPath,
   });
 
   /// From a message that says it is one. Its attachment carries no address,
@@ -261,6 +267,7 @@ class ViewOnce {
         openedCount: openedCount ?? this.openedCount,
         recipients: recipients,
         gone: gone ?? this.gone,
+        localPath: localPath,
       );
 }
 

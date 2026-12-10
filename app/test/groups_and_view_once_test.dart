@@ -282,7 +282,15 @@ Future<void> _thread(WidgetTester tester, _Repo repo) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _settle(tester);
+}
+
+/// The settling that would never end while an unopened tile's speckles run:
+/// [WidgetTester.pumpAndSettle] with a count, so it always comes back.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 30; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 ProviderContainer _container(WidgetTester tester) =>
@@ -511,7 +519,7 @@ void main() {
       expect(find.text('Photo'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('once-label')));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(repo.opened, ['m1']);
       expect(find.byType(ViewOnceViewer), findsOneWidget);
 
@@ -538,7 +546,8 @@ void main() {
         find.text('Only the people you sent this to can open it, once.'),
         findsOneWidget,
       );
-      await tester.pumpAndSettle(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 300));
     });
 
     testWidgets('tells its sender, in a group, how many have opened it', (
@@ -550,42 +559,50 @@ void main() {
       );
       await _thread(tester, repo);
       _container(tester).read(threadProvider('g1').notifier).onceOpened('m1');
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Photo · Opened by 1 of 2'), findsOneWidget);
     });
 
-    testWidgets('is a pill the height of a line of text, not a card', (
+    testWidgets('an unopened picture is a blurred tile, not a pill', (
+      tester,
+    ) async {
+      final repo = _Repo(group: null, thread: [_once('m1', 'ada')]);
+      await _thread(tester, repo);
+      final tile = tester.getSize(find.byType(OnceGhostTile));
+      // The share of the screen a message's pictures take, four by three.
+      expect(tile.width, closeTo(390 * 0.66, 1));
+      expect(tile.height, closeTo(tile.width * 3 / 4, 1));
+      // The line rides on the tile.
+      expect(
+        find.descendant(
+          of: find.byType(OnceGhostTile),
+          matching: find.text('Photo'),
+        ),
+        findsOneWidget,
+      );
+
+      // The whole tile opens it, not only the line.
+      await tester.tap(find.byType(OnceGhostTile));
+      await _settle(tester);
+      expect(repo.opened, ['m1']);
+      expect(find.byType(ViewOnceViewer), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Opened'), findsOneWidget);
+    });
+
+    testWidgets('a voice note keeps its line in a bubble, not a tile', (
       tester,
     ) async {
       final repo = _Repo(
         group: null,
-        thread: [
-          DirectMessage(
-            id: 't1',
-            body: 'hello',
-            senderId: 'ada',
-            createdAt: DateTime(2026, 10, 20, 9),
-          ),
-          _once('m1', 'ada'),
-        ],
+        thread: [_once('m1', 'ada', kind: MediaKind.voice)],
       );
       await _thread(tester, repo);
-      Finder bubbleOf(Finder inside) => find
-          .ancestor(
-            of: inside,
-            matching: find.byWidgetPredicate(
-              (w) =>
-                  w is Container &&
-                  w.decoration is BoxDecoration &&
-                  (w.decoration! as BoxDecoration).borderRadius != null,
-            ),
-          )
-          .first;
-      final once =
-          tester.getSize(bubbleOf(find.byKey(const ValueKey('once-label'))));
-      final text = tester.getSize(bubbleOf(find.text('hello')));
-      // A hair over at most: the ring may stand a pixel proud of the line.
-      expect(once.height, lessThanOrEqualTo(text.height + 2));
+      expect(find.byType(OnceGhostTile), findsNothing);
+      expect(find.text('Voice note'), findsOneWidget);
+      expect(find.byKey(const ValueKey('once-label')), findsOneWidget);
     });
 
     test('counts an open only once the server has said something', () async {
