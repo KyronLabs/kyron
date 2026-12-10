@@ -498,37 +498,22 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   }
 
   Future<void> _handlePost() async {
-    final notifier = ref.read(composerProvider.notifier);
-    final posted = await notifier.post();
+    final posted = await ref.read(composerProvider.notifier).post();
     if (!mounted || !posted) return;
 
-    // Named rather than folded into "Posted": something that went out
-    // incomplete should not report the same success as something that did not.
-    final warning = notifier.takeWarning();
-    final postedId = notifier.takePostedId();
+    // Sending, not "Posted": the post is in the send queue now, not on the
+    // server yet, and the copy does not get ahead of the truth.
     final l10n = AppLocalizations.of(context);
 
-    if (warning == null) {
-      HapticFeedback.successNotification();
-    } else {
-      HapticFeedback.warningNotification();
-    }
+    HapticFeedback.successNotification();
     _textController.clear();
     // Held before the pop: the button is pressed after this screen has gone.
     final navigator = Navigator.of(context);
     navigator.pop();
     Toast.show(
       context,
-      warning ?? l10n.ui('ui_toast_posted', 'Posted'),
-      icon: warning == null ? Iconsax.tick_circle : Iconsax.info_circle,
-      // A warning is a sentence to read, not a word to glance at.
-      stay: warning == null ? null : const Duration(seconds: 6),
-      action: postedId == null
-          ? null
-          : ToastAction(
-              l10n.ui('ui_toast_view', 'View'),
-              () => navigator.pushNamed(Routes.postDetail, arguments: postedId),
-            ),
+      l10n.ui('ui_toast_sending', 'Sending…'),
+      icon: Iconsax.tick_circle,
     );
   }
 

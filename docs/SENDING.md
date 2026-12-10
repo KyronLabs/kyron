@@ -2,7 +2,10 @@
 
 A plan. Phase 1 -- press Post whenever, the send waits for its own bytes
 rather than the button waiting for the writer, and one id per send so a retry
-cannot double-post -- is built; the phases after it are not yet. It covers how
+cannot double-post -- is built, the outbox included: the send now leaves the
+composer into a queue that outlives the screen, retries on its own, survives
+the process being killed, and hands a post that cannot land back with its
+reason. The phases after it are not yet. It covers how
 posts, replies and messages leave the device, and how that joins the automated
 moderation proposed in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
 One boundary first:

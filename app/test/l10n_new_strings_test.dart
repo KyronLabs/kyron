@@ -151,6 +151,7 @@ void main() {
     'ui_profile_member_no',
     'ui_search_everything',
     'ui_search_everything_detail',
+    'ui_toast_sending',
   };
 
   final used = <String, String>{};

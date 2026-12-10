@@ -16,6 +16,7 @@ import '../services/draft_service.dart';
 import '../services/video_still.dart';
 import '../utils/api_error_message.dart';
 import '../utils/client_request_id.dart';
+import '../services/send_outbox.dart';
 import 'feed_provider.dart';
 import '../models/composer_poll.dart';
 
@@ -24,6 +25,28 @@ import '../models/composer_poll.dart';
 /// Behind a provider rather than constructed inline so it can be replaced --
 /// by a test, or by anything that has no local database to talk to.
 final draftServiceProvider = Provider<DraftService>((ref) => DraftService());
+
+/// The send queue a post leaves the composer into.
+///
+/// Behind a provider so a test can hand the composer its own outbox, and so
+/// the queue is born with the callbacks that make it useful: a delivered send
+/// goes to the top of the feed, and one that cannot land comes back to the
+/// composer -- or, if the writer has moved on, to drafts.
+final sendOutboxProvider = Provider<SendOutbox>((ref) {
+  final outbox = SendOutbox(
+    repository: ref.read(feedRepositoryProvider),
+    onPosted: (post) {
+      // Straight to the top of the feed, so the post is visible the moment it
+      // exists rather than after the next refresh.
+      ref.read(postListProvider(PostListSource.recent).notifier).prepend(post);
+    },
+    onGiveUp: (send, error) async {
+      await ref.read(composerProvider.notifier).receiveFailedSend(send, error);
+    },
+  );
+  ref.onDispose(outbox.dispose);
+  return outbox;
+});
 
 final composerProvider = StateNotifierProvider<ComposerNotifier, ComposerState>(
   (ref) => ComposerNotifier(ref, ref.read(draftServiceProvider)),
@@ -177,11 +200,13 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   final ImagePicker _picker = ImagePicker();
   Timer? _placeholderTimer;
 
-  /// Uploads still running, by the attachment's path.
+  /// Uploads still running, by the attachment's path, each answering with the
+  /// attachment as it settled -- uploaded, or carrying its error.
   ///
   /// Pressing Post does not wait for these to finish -- that is the point of
-  /// it being pressable -- so the send waits for them instead, in [post].
-  final Map<String, Future<void>> _inFlightUploads = {};
+  /// it being pressable -- so the send takes them with it ([post]) and the
+  /// outbox waits for them instead.
+  final Map<String, Future<PendingMedia?>> _inFlightUploads = {};
 
   /// A change waiting to be written, and the timer that will write it.
   bool _dirty = false;
@@ -396,7 +421,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   /// than after uploading it and being told 413.
   static const maxAttachmentBytes = 25 * 1024 * 1024;
 
-  Future<void> _attach(
+  Future<PendingMedia?> _attach(
     XFile file, {
     required bool video,
     MediaKind? kind,
@@ -413,7 +438,10 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     return running;
   }
 
-  Future<void> _attachNow(
+  /// Attaches and uploads one file, answering with it as it settled -- with a
+  /// url once it is up, or carrying its error. Null when the attachment is no
+  /// longer wanted: the composer may have been cleared while a frame decoded.
+  Future<PendingMedia?> _attachNow(
     XFile file, {
     required bool video,
     MediaKind? kind,
@@ -422,18 +450,16 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
 
     final bytes = await file.length();
     if (bytes > maxAttachmentBytes) {
-      state = state.copyWith(
-        media: [
-          ...state.media,
-          PendingMedia(
-            path: file.path,
-            kind: resolved,
-            error: 'That file is larger than '
-                '${maxAttachmentBytes ~/ (1024 * 1024)} MB.',
-          ),
-        ],
+      final refused = PendingMedia(
+        path: file.path,
+        kind: resolved,
+        error: 'That file is larger than '
+            '${maxAttachmentBytes ~/ (1024 * 1024)} MB.',
       );
-      return;
+      state = state.copyWith(
+        media: [...state.media, refused],
+      );
+      return refused;
     }
 
     // Measured here, where the image is already being decoded for the preview.
@@ -476,7 +502,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
         );
       }
       // The composer may have been cleared while the frame was decoding.
-      if (!state.media.any((m) => m.path == pending.path)) return;
+      if (!state.media.any((m) => m.path == pending.path)) return null;
       _replaceMedia(pending.path, pending);
     }
 
@@ -484,12 +510,13 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       final uploaded =
           await _ref.read(feedRepositoryProvider).uploadMedia(pending);
       _replaceMedia(pending.path, uploaded);
+      return uploaded;
     } catch (e) {
-      _replaceMedia(
-        pending.path,
-        pending.copyWith(error: describeApiError(e, sessionIsLive: true)),
-      );
+      final failed =
+          pending.copyWith(error: describeApiError(e, sessionIsLive: true));
+      _replaceMedia(pending.path, failed);
       AppLog.instance.error('composer', 'Attachment upload failed: $e');
+      return failed;
     }
   }
 
@@ -596,123 +623,110 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     await running;
   }
 
-  Future<void> _uploadVoice(PendingMedia recording) async {
+  Future<PendingMedia?> _uploadVoice(PendingMedia recording) async {
     try {
       final uploaded =
           await _ref.read(feedRepositoryProvider).uploadMedia(recording);
       _replaceMedia(recording.path, uploaded);
+      return uploaded;
     } catch (e) {
-      _replaceMedia(
-        recording.path,
-        recording.copyWith(error: describeApiError(e, sessionIsLive: true)),
-      );
-      AppLog.instance.error('composer', 'Voice upload failed: \$e');
+      final failed =
+          recording.copyWith(error: describeApiError(e, sessionIsLive: true));
+      _replaceMedia(recording.path, failed);
+      AppLog.instance.error('composer', 'Voice upload failed: $e');
+      return failed;
     }
   }
 
-  /// Set by [post] when the post went out but part of it did not come back.
+  /// Takes a send back that the outbox could not deliver.
   ///
-  /// Not part of the state: the composer clears itself on a successful post,
-  /// and this has to outlive that so the screen can say what happened.
-  String? _warning;
+  /// If the composer is idle and empty, the post opens right back up here --
+  /// its words, its attachments (the ones the device still has), its poll,
+  /// its quote -- with the reason it failed, exactly where a failed post
+  /// has always reappeared. If the writer has already started something
+  /// else, the send goes to drafts instead; nothing about it is thrown away.
+  Future<void> receiveFailedSend(OutboxSend send, String error) async {
+    if (state.isPosting || state.hasContent) {
+      await _parkFailedSend(send);
+      return;
+    }
 
-  /// The warning from the last post, if any. Reading it clears it.
-  String? takeWarning() {
-    final warning = _warning;
-    _warning = null;
-    return warning;
+    state = ComposerState(
+      content: send.content,
+      placeholderText: state.placeholderText,
+      media: [
+        for (final item in send.media)
+          if (File(item.path).existsSync()) item,
+      ],
+      replyPolicy: send.replyPolicy,
+      quoting: send.quoting,
+      poll: send.poll,
+      topics: send.topics,
+      error: error,
+    );
   }
 
-  /// The post the last [post] made, for the screen to offer to open. Kept
-  /// out of the state for the same reason as [_warning].
-  String? _postedId;
-
-  /// The id of the post just made, if one was. Reading it clears it.
-  String? takePostedId() {
-    final id = _postedId;
-    _postedId = null;
-    return id;
+  /// Writes a failed send into the drafts list without touching the draft the
+  /// composer is editing, if there is one. Only words worth keeping are
+  /// written: an empty post with nothing left to attach has nothing to keep.
+  Future<void> _parkFailedSend(OutboxSend send) async {
+    if (send.content.trim().isEmpty && send.poll == null) return;
+    try {
+      await _draftService.parkDraft(
+        content: send.content,
+        replyPolicy: send.replyPolicy,
+        poll: send.poll,
+        topics: send.topics,
+        quoting: send.quoting,
+      );
+    } catch (writeError) {
+      AppLog.instance
+          .error('composer', 'Failed send would not park: $writeError');
+    }
   }
 
+  /// Hands the post to the send queue and lets the writer go.
+  ///
+  /// Nothing here waits on bytes: the queue takes the uploads still running
+  /// and the create after them, retries when the network fails it, and hands
+  /// the post back with its reason if it cannot land at all. The composer
+  /// clears itself the moment the queue has the send, because everything the
+  /// send needs now lives there -- and on the device, where a killed process
+  /// finds it again.
   Future<bool> post() async {
     if (!state.canPost) return false;
 
     state = state.copyWith(isPosting: true, clearError: true);
     HapticFeedback.mediumImpact();
 
-    // The send waits for the bytes it names; the button did not wait for
-    // them, and that is the whole point of it being pressable. Attachments
-    // still going up settle here -- failures carry their own errors into the
-    // tray -- and only the ones that made it are named in the create.
-    if (_inFlightUploads.isNotEmpty) {
-      await Future.wait(_inFlightUploads.values.toList());
-    }
+    // One send, one id, minted here rather than at each attempt: every retry
+    // the queue makes carries the same one, so the server answers with the
+    // post that already exists rather than writing a second one.
+    final send = OutboxSend(
+      id: clientRequestId(),
+      content: state.content.trim(),
+      media: List.of(state.media),
+      quotedPostId: state.quoting?.id,
+      replyPolicy: state.replyPolicy,
+      poll: state.poll,
+      topics: List.of(state.topics),
+      quoting: state.quoting,
+      createdAt: DateTime.now(),
+    );
 
-    final attachedPoll = state.poll;
-    final attachedMedia = state.media.where((m) => m.isReady).length;
-    _warning = null;
-    _postedId = null;
+    // The uploads still going up belong to the send now. The queue waits for
+    // them and takes what landed; anything still airborne after that it
+    // fights for again from the file on disk.
+    await _ref
+        .read(sendOutboxProvider)
+        .enqueue(send, uploads: Map.of(_inFlightUploads));
 
-    try {
-      final FeedPost created = await _ref.read(feedRepositoryProvider).create(
-            state.content.trim(),
-            media: state.media,
-            quotedPostId: state.quoting?.id,
-            replyPolicy: state.replyPolicy,
-            poll: state.poll,
-            topics: state.topics,
-            // One send, one id: if the answer to this request never arrives
-            // and the send is tried again, the server answers with the post
-            // that already exists rather than writing a second one.
-            clientRequestId: clientRequestId(),
-          );
+    // The words live in the queue now, so the draft has served its purpose.
+    final draftId = _draftService.currentDraftId;
+    if (draftId != null) await _draftService.deleteDraft(draftId);
 
-      // The post is written either way, so this is not a failure to retry --
-      // but it is not a success to report as one. A poll that goes out and
-      // comes back missing means the server did not store it, and saying so
-      // is the difference between a bug and a mystery.
-      if (attachedPoll != null && created.poll == null) {
-        _warning = 'Your post went out, but its poll was not saved. '
-            'The server did not return one.';
-        AppLog.instance.error(
-          'composer',
-          'Post ${created.id} came back without the poll that was sent '
-              '(${attachedPoll.filled.length} answers).',
-        );
-      } else if (attachedMedia > 0 && created.media.length < attachedMedia) {
-        _warning = 'Your post went out, but not every attachment was saved.';
-        AppLog.instance.error(
-          'composer',
-          'Post ${created.id} came back with ${created.media.length} of '
-              '$attachedMedia attachments.',
-        );
-      }
-
-      _postedId = created.id;
-
-      // Straight to the top of the feed, so the post is visible the moment
-      // the screen closes rather than after the next refresh.
-      _ref
-          .read(postListProvider(PostListSource.recent).notifier)
-          .prepend(created);
-
-      final draftId = _draftService.currentDraftId;
-      if (draftId != null) await _draftService.deleteDraft(draftId);
-
-      clear();
-      return true;
-    } catch (e) {
-      final message = describeApiError(e, sessionIsLive: true);
-      AppLog.instance.error('composer', 'Post failed: $message');
-      // The text stays put. Losing what someone wrote because the network
-      // blinked is worse than the failure itself.
-      state = state.copyWith(isPosting: false, error: message);
-      // And written to the device now rather than at the next debounce: a
-      // failed post is exactly when somebody force-quits the app, and until
-      // this the text existed only in memory.
-      await saveDraft();
-      return false;
-    }
+    clear();
+    return true;
   }
 
   /// Keeps what has been written so it survives leaving the screen -- or the
