@@ -239,20 +239,25 @@ Blocking, reporting and account standing already reach messages the way
 
 ## Phase 4: publish before the pipeline is done
 
-`MediaService.upload` buffers the whole file, probes it, and cuts a poster
-before it answers -- measured in [MEDIA_JOBS.md](MEDIA_JOBS.md) at 388 ms of
-a 10-second 4K clip on the server, before the bytes have crossed the network
-a second time. The re-encode already moved off the request path by writing
-back over the same path; the poster follows the same shape, which is the
-YouTube move: hand out what exists, improve the bytes behind it later. The
-response needs the URL and the dimensions and little else: probe stays (the
-response carries duration), the poster becomes a job that improves the same
-path behind a URL the client already holds, and the client's own still covers
-the first seconds exactly as it does today when ffmpeg is missing.
+This phase has landed. The upload no longer cuts a poster before it answers:
+the composer's own still rides along in the same request as the clip, the
+upload stores it beside the clip and answers with that still's URL as the
+`thumbnailUrl`, so the feed has its picture the moment the request lands --
+and the bytes ffmpeg was going to spend on it come off the request entirely.
+The re-encode already moved off the request path by writing back over the
+same path; the poster follows the same shape, which is the YouTube move:
+hand out what exists, improve the bytes behind it later. The worker cuts a
+frame from the clip that was actually stored and writes it over the still's
+path, behind the URL the feed already holds; a clip the probe finds already
+within the ceiling is recorded skipped without an encode. For clips the
+composer could not send a still for, the worker's frame is the only picture,
+and it fills the post's row where the upload could not.
 
-This is the smallest phase by code and the one that touches the measured
-numbers in MEDIA_JOBS.md, so it lands with those numbers re-measured and the
-document updated, not beside them.
+The request now waits for the probe alone -- the smaller half of the 388 ms
+`prepare()` used to cost on a 10-second 4K clip, with the whole 4771 ms
+re-encode already off the path. [MEDIA_JOBS.md](MEDIA_JOBS.md) carries the
+numbers, what changed about them, and the script that restates them for any
+machine.
 
 ## Phase 5: clips resume
 

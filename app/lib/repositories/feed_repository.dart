@@ -5,7 +5,6 @@ import '../models/feed_post.dart';
 import '../models/post_media.dart';
 import '../models/post_comment.dart';
 import '../services/api_client.dart';
-import '../services/app_log.dart';
 import '../models/composer_poll.dart';
 import '../models/link_preview.dart';
 
@@ -187,53 +186,46 @@ class FeedRepository {
   /// Separate from creating the post so a slow upload does not hold a
   /// half-typed post hostage, and a failed post does not lose the pictures.
   ///
-  /// A clip goes up with the still the composer pulled out of it, so every
-  /// list that later draws the post has a picture rather than having to open a
-  /// decoder for it.
+  /// A clip goes up with the still the composer pulled out of it, in the
+  /// same request, so every list that later draws the post has a picture
+  /// rather than having to open a decoder for it. The server stores the
+  /// still beside the clip, at the address the post will draw, and its queue
+  /// later replaces the still's bytes with a frame cut from the clip that was
+  /// actually stored -- behind the same URL, so nothing pointing at it
+  /// changes and nobody waits for any of it.
   Future<PendingMedia> uploadMedia(PendingMedia pending) async {
     final uploaded = await _uploadFile(
       pending.path,
       width: pending.width,
       height: pending.height,
+      poster: pending.thumbnailPath,
     );
-    final url = uploaded.url;
-
-    // The server cuts a poster from a clip when it has ffmpeg. Preferred over
-    // the client's own: it comes from the file that was actually stored, and
-    // it exists even when the device could not make one.
-    var thumbnailUrl = uploaded.thumbnailUrl ?? pending.thumbnailUrl;
-    final still = pending.thumbnailPath;
-    if (thumbnailUrl == null && still != null) {
-      // Best effort, and deliberately not fatal: a clip whose still would not
-      // upload is still a clip worth posting, and the reader falls back to
-      // opening a player for it. Logged rather than swallowed so a run of
-      // these is visible.
-      try {
-        thumbnailUrl = (await _uploadFile(still)).url;
-      } catch (error) {
-        AppLog.instance.error(
-          'media',
-          'A clip went up without its still: $error',
-        );
-      }
-    }
-
     return pending.copyWith(
-      url: url,
-      thumbnailUrl: thumbnailUrl,
+      url: uploaded.url,
+      thumbnailUrl: uploaded.thumbnailUrl,
       clearError: true,
     );
   }
 
   /// Puts one file on the server and answers with what came back.
-  Future<_Uploaded> _uploadFile(String path, {int? width, int? height}) async {
+  Future<_Uploaded> _uploadFile(
+    String path, {
+    int? width,
+    int? height,
+    String? poster,
+  }) async {
     final form = FormData.fromMap({
+      if (width != null) 'width': '$width',
+      if (height != null) 'height': '$height',
       'file': await MultipartFile.fromFile(
         path,
         filename: path.split('/').last,
       ),
-      if (width != null) 'width': '$width',
-      if (height != null) 'height': '$height',
+      if (poster != null)
+        'poster': await MultipartFile.fromFile(
+          poster,
+          filename: poster.split('/').last,
+        ),
     });
 
     final res = await _api.dio.post<Map<String, dynamic>>(

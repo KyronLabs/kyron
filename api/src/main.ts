@@ -100,7 +100,10 @@ async function bootstrap() {
       fieldSize: 1_000_000,
       fields: 10,
       fileSize: MediaService.maxBytes,
-      files: 1,
+      // A clip and the still the composer made of it, in one request. Two
+      // files is also two anywhere else, and the handlers that want one read
+      // one and drop the rest.
+      files: 2,
     },
   });
 

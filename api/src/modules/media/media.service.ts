@@ -11,9 +11,10 @@ export interface UploadedMedia {
   kind: MediaKind;
   width: number | null;
   height: number | null;
-  /** A still cut from a clip, so every list drawing the post has something to
-   *  show before anybody presses play. Null for anything but video, and for a
-   *  clip no poster could be made from. */
+  /** A still of a clip, so every list drawing the post has something to
+   *  show before anybody presses play: the composer's own, stored beside the
+   *  clip, whose bytes the queue later improves behind the same URL. Null
+   *  for anything but video, and for a clip that came up without one. */
   thumbnailUrl?: string | null;
   /** How long a clip runs. Null when it could not be measured. */
   durationMs?: number | null;
@@ -322,44 +323,53 @@ export class MediaService {
     buffer: Buffer,
     mimeType: string | undefined,
     dimensions: { width?: number; height?: number } = {},
+    poster?: Buffer,
   ): Promise<UploadedMedia> {
     const { sniffed, kind, measured } = this.check(buffer, mimeType);
 
-    // A clip gets probed and a poster cut from it, both of which are quick.
-    // Re-encoding is not, so it is queued rather than waited for -- see
-    // docs/MEDIA_JOBS.md. Without ffmpeg on the server none of it happens and
-    // the clip is stored exactly as it arrived.
-    let poster: Buffer | null = null;
+    // Read, not prepared: the probe answers the clip's shape in tens of
+    // milliseconds, and the poster is nobody's reason to wait any more --
+    // see docs/MEDIA_JOBS.md. Without ffmpeg on the server nothing is known
+    // and the clip is stored exactly as it arrived.
     let durationMs: number | null = null;
-    let reencodeLater = false;
-
     if (kind === MediaKind.VIDEO) {
-      const prepared = await this.transcode.prepare(buffer);
+      let shape: {
+        width: number | null;
+        height: number | null;
+        durationMs: number | null;
+      } | null;
+      try {
+        shape = await this.transcode.probe(buffer);
+      } catch (error) {
+        this.logger.warn(`A clip went up unprobed: ${String(error)}`);
+        shape = null;
+      }
+      const known = shape ?? {
+        width: null,
+        height: null,
+        durationMs: null,
+      };
       if (
-        prepared.durationMs !== null &&
-        prepared.durationMs > TranscodeService.maxDurationMs
+        known.durationMs !== null &&
+        known.durationMs > TranscodeService.maxDurationMs
       ) {
         const minutes = Math.round(TranscodeService.maxDurationMs / 60000);
         throw new BadRequestException(
           `A clip cannot run longer than ${minutes} minutes.`,
         );
       }
-      poster = prepared.poster;
-      durationMs = prepared.durationMs;
-      reencodeLater = prepared.needsReencode;
-      if (prepared.width) dimensions = { ...dimensions, width: prepared.width };
-      if (prepared.height) {
-        dimensions = { ...dimensions, height: prepared.height };
-      }
+      durationMs = known.durationMs;
+      if (known.width) dimensions = { ...dimensions, width: known.width };
+      if (known.height) dimensions = { ...dimensions, height: known.height };
     }
 
     // The name never comes from the client. An uploaded filename is attacker
     // input, and it ends up in a URL other people load.
     const filename = `${userId}_${Date.now()}_${randomUUID()}.${EXTENSIONS[sniffed]}`;
 
-    // The bytes exactly as they arrived. A queued re-encode writes a smaller
-    // version back over this same path later, which is why the URL can be
-    // handed out now.
+    // The bytes exactly as they arrived. What the queue does later -- a
+    // poster cut from them, a re-encode when the clip is worth one -- writes
+    // back over these paths, which is why the URLs can be handed out now.
     const { publicUrl, path } = await this.supabase.uploadFile(
       MediaService.folder,
       filename,
@@ -371,14 +381,17 @@ export class MediaService {
       throw new BadRequestException('That upload could not be stored.');
     }
 
-    if (reencodeLater) {
-      await this.jobs.enqueue({ path, userId, bytesIn: buffer.length });
-    }
-
-    // Best effort, and deliberately not fatal: a clip whose poster would not
-    // store is still a clip worth posting.
+    // The poster's address exists from the moment the clip is stored: the
+    // composer's own still is put there, so the URL the response hands out
+    // already shows a picture, and the queue later replaces its bytes with a
+    // frame cut from the stored clip behind the same URL. Best effort, and
+    // deliberately not fatal.
     let thumbnailUrl: string | null = null;
-    if (poster) {
+    if (
+      kind === MediaKind.VIDEO &&
+      poster &&
+      MediaService.posterAccepted(poster)
+    ) {
       try {
         const still = await this.supabase.uploadFile(
           MediaService.folder,
@@ -392,6 +405,12 @@ export class MediaService {
       }
     }
 
+    // Every clip is queued: the poster it owes, and the re-encode when the
+    // clip is worth one. The worker decides which, from the clip itself.
+    if (kind === MediaKind.VIDEO) {
+      await this.jobs.enqueue({ path, userId, bytesIn: buffer.length });
+    }
+
     this.logger.log(`media ${filename} uploaded by ${userId} (${kind})`);
     return {
       url: publicUrl,
@@ -403,6 +422,24 @@ export class MediaService {
       thumbnailUrl,
       durationMs,
     };
+  }
+
+  /**
+   * A still the composer sent beside its clip: really a picture, and no
+   * heavier than a picture.
+   *
+   * It is stored in a public bucket and drawn in a feed, so what it is comes
+   * from its own bytes, and its weight is held to what any picture in a post
+   * is held to. Anything else is dropped, not refused: the clip is still
+   * worth posting, and the queue cuts its own poster.
+   */
+  static posterAccepted(poster: Buffer): boolean {
+    const sniffed = MediaService.sniff(poster);
+    return (
+      sniffed !== undefined &&
+      ACCEPTED[sniffed] === MediaKind.IMAGE &&
+      poster.length <= MediaService.maxBytesFor(MediaKind.IMAGE)
+    );
   }
 
   /**

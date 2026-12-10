@@ -101,7 +101,14 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** One clip: fetch, re-encode, write back over the same path. */
+  /**
+   * One clip: the poster it owes, then the smaller file when it is worth one.
+   *
+   * Both write behind URLs handed out before this ran -- the clip over its
+   * own path, the poster beside it at `${path}.poster.jpg`, the address the
+   * upload response already made the feed's picture. See docs/MEDIA_JOBS.md
+   * for what overwriting costs.
+   */
   private async run(job: MediaJob): Promise<void> {
     const started = Date.now();
 
@@ -114,6 +121,41 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       }
 
       const original = await this.storage.downloadFile(job.path);
+
+      // The poster goes first, and for every clip: where the composer sent a
+      // still, these bytes replace it with one cut from the clip that was
+      // actually stored; where it could not send one, this is the only
+      // picture the clip will ever have. Best effort -- a poster that will
+      // not cut or store costs the feed a picture, never the clip.
+      try {
+        const poster = await this.transcode.cutPoster(original);
+        if (poster) {
+          const still = await this.storage.uploadToPath(
+            `${job.path}.poster.jpg`,
+            poster,
+            'image/jpeg',
+          );
+          if (still.publicUrl) {
+            await this.queue.fillThumbnail(
+              this.storage.publicUrl(job.path) ?? '',
+              still.publicUrl,
+            );
+          }
+        }
+      } catch (error) {
+        this.logger.warn(`A clip keeps its poster as it was: ${String(error)}`);
+      }
+
+      // A clip already inside the ceiling needs nothing from the encoder,
+      // and H.264 over it can only lose. Known from the clip's own shape
+      // rather than from a flag the upload left, because the queue outlives
+      // the request that made it.
+      const shape = await this.transcode.probe(original);
+      if (shape && !TranscodeService.shouldReencode(shape)) {
+        await this.queue.skip(job.id, 'already within the ceiling');
+        return;
+      }
+
       const smaller = await this.transcode.reencode(original);
 
       if (!smaller) {
