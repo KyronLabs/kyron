@@ -512,7 +512,7 @@ describe('sending', () => {
   });
 
   it('answers a lost race for one client id with the message that won', async () => {
-    const { service, prisma, calls } = serviceWith({
+    const { service, prisma } = serviceWith({
       conversation: membership(null),
     });
     // The dedup read finds nothing, the create loses the unique index, and
