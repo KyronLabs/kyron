@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.1.67",
+    "items": [
+      {
+        "title": "Kyron now checks what goes up before it lands: uploads are matched against a shared list of material that cannot be here, posts and comments are scanned once stored, and anything the machine half-doubts either waits for a person or quietly loses reach — its author always sees their own post either way.",
+        "detail": ""
+      },
+      {
+        "title": "Accounts that keep breaking the rules earn a look from the team, not an automatic punishment: decisions add up to strikes, and enough of them put what the account posts in front of a person first.",
+        "detail": ""
+      },
+      {
+        "title": "A burst of reports, or a reported post seen widely enough, jumps ahead in the review queue — and the team's screens say why.",
+        "detail": ""
+      },
+      {
+        "title": "When a held post or reply is let go, its author is told it is up; until then they see it marked “being checked” wherever it appears, and a reader sees nothing at all.",
+        "detail": ""
+      },
+      {
+        "title": "A dropped network no longer restarts a clip: uploads resume a piece at a time from where they stopped.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.66",
     "items": [
       {
@@ -67,23 +92,6 @@
       },
       {
         "title": "Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.62",
-    "items": [
-      {
-        "title": "A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.",
-        "detail": ""
-      },
-      {
-        "title": "The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.",
-        "detail": ""
-      },
-      {
-        "title": "Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier — MTN MoMo, Telecel Cash or AirtelTigo Cash — instead of a bare reference.",
         "detail": ""
       }
     ]
