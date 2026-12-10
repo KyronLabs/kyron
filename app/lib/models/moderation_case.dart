@@ -109,6 +109,12 @@ class ReportCase {
   final DateTime firstAt;
   final bool urgent;
 
+  /// Why this case jumped its arrival time, when it did: `reports` for a
+  /// crowd reporting the same thing within an hour, `reach` for a post seen
+  /// widely enough that what is said about it matters now. Null for a case
+  /// that is waiting its turn.
+  final String? boost;
+
   const ReportCase({
     required this.target,
     required this.targetId,
@@ -121,6 +127,7 @@ class ReportCase {
     this.postId,
     this.media = const [],
     this.urgent = false,
+    this.boost,
   });
 
   /// The reason most of its reports give: what a decision starts from.
