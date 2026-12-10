@@ -161,6 +161,7 @@ class FeedRepository {
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
     ComposerPoll? poll,
     List<String> topics = const [],
+    String? clientRequestId,
   }) async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/feed/posts',
@@ -175,6 +176,7 @@ class FeedRepository {
         if (poll != null) 'poll': poll.toJson(),
         if (topics.isNotEmpty) 'topics': topics,
         'replyPolicy': replyPolicy.wire,
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
       },
     );
     return FeedPost.fromJson(res.data ?? const {});
@@ -380,6 +382,7 @@ class FeedRepository {
     String content, {
     String? parentId,
     List<PendingMedia> media = const [],
+    String? clientRequestId,
   }) async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/feed/posts/$postId/comments',
@@ -389,6 +392,7 @@ class FeedRepository {
         if (media.isNotEmpty)
           'media':
               media.where((m) => m.isReady).map((m) => m.toJson()).toList(),
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
       },
     );
     return PostComment.fromJson(res.data ?? const {});

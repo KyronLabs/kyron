@@ -1,8 +1,11 @@
 # Sending: why it waits, and the plan for when it does not
 
-A plan, not yet built. It covers how posts, replies and messages leave the
-device, and how that joins the automated moderation proposed in
-[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md). One boundary first:
+A plan. Phase 1 -- press Post whenever, the send waits for its own bytes
+rather than the button waiting for the writer, and one id per send so a retry
+cannot double-post -- is built; the phases after it are not yet. It covers how
+posts, replies and messages leave the device, and how that joins the automated
+moderation proposed in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
+One boundary first:
 
 **Nothing in this plan or in MODERATION_AUTOMATION touches the Messages
 section.** Direct messages are end-to-end encrypted; the server holds nothing
