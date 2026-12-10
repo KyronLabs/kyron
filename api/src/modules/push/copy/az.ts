@@ -35,6 +35,8 @@ export const az: Copy = {
   mod_removed_other: 'Paylaşdığınız bir şey silindi.',
   mod_demoted_post:
     'Qaydalara zidd ola bilənə qədər paylaşımınızı daha az adam görəcək.',
+  mod_held_post_up: 'Postun dərc edildi.',
+  mod_held_reply_up: 'Cavabın dərc edildi.',
   mod_strikes_review:
     'Hesabınızda təkrarlanan qərarlar var və bir şəxs onları nəzərdən keçirəcək.',
   mod_gate_start:

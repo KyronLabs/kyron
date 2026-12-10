@@ -35,6 +35,8 @@ export const sw: Copy = {
   mod_removed_other: 'Kitu ulichochapisha kimeondolewa.',
   mod_demoted_post:
     'Watu wachache wataona chapisho lako kadiri inaweza kuvunja sheria.',
+  mod_held_post_up: 'Posti yako imewekwa mtandaoni.',
+  mod_held_reply_up: 'Jibu lako limewekwa mtandaoni.',
   mod_strikes_review:
     'Kuna maamuzi yanayojirudia kwenye akaunti yako, na mtu atayakagua.',
   mod_gate_start:

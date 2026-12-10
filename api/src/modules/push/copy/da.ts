@@ -35,6 +35,8 @@ export const da: Copy = {
   mod_removed_other: 'Noget, du har slået op, er fjernet.',
   mod_demoted_post:
     'Færre mennesker ser dit opslag, mens det muligvis bryder reglerne.',
+  mod_held_post_up: 'Dit opslag er nu online.',
+  mod_held_reply_up: 'Dit svar er nu online.',
   mod_strikes_review:
     'Der er gentagne afgørelser på din konto, og et menneske gennemgår dem.',
   mod_gate_start:

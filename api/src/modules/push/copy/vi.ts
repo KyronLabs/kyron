@@ -36,6 +36,8 @@ export const vi: Copy = {
   mod_removed_other: 'Một nội dung bạn đăng đã bị gỡ.',
   mod_demoted_post:
     'Ít người nhìn thấy bài đăng của bạn hơn trong khi nó có thể vi phạm quy tắc.',
+  mod_held_post_up: 'Bài đăng của bạn đã được đăng.',
+  mod_held_reply_up: 'Câu trả lời của bạn đã được đăng.',
   mod_strikes_review:
     'Có các quyết định lặp lại trên tài khoản của bạn và một người sẽ xem xét chúng.',
   mod_gate_start:

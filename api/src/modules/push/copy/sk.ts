@@ -35,6 +35,8 @@ export const sk: Copy = {
   mod_removed_other: 'Niečo, čo ste zverejnili, bolo odstránené.',
   mod_demoted_post:
     'Váš príspevok uvidí menej ľudí, kým môže porušovať pravidlá.',
+  mod_held_post_up: 'Váš príspevok je zverejnený.',
+  mod_held_reply_up: 'Vaša odpoveď je zverejnená.',
   mod_strikes_review:
     'Na vašom účte sú opakované rozhodnutia a človek ich preskúma.',
   mod_gate_start:

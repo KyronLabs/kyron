@@ -35,6 +35,8 @@ export const ur: Copy = {
   mod_removed_other: 'آپ کی شائع کی ہوئی کوئی چیز ہٹا دی گئی۔',
   mod_demoted_post:
     'جب تک یہ ممکن ہے کہ قواعد توڑ سکتا ہے، کم لوگ آپ کی پوسٹ دیکھیں گے۔',
+  mod_held_post_up: 'آپ کی پوسٹ شائع ہو گئی ہے۔',
+  mod_held_reply_up: 'آپ کا جواب شائع ہو گیا ہے۔',
   mod_strikes_review:
     'آپ کے اکاؤنٹ پر بار بار کے فیصلے درج ہیں، اور ایک شخص ان کا جائزہ لے گا۔',
   mod_gate_start:

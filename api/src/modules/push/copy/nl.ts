@@ -35,6 +35,8 @@ export const nl: Copy = {
   mod_removed_other: 'Iets wat je hebt geplaatst is verwijderd.',
   mod_demoted_post:
     'Minder mensen zien je bericht, zolang het mogelijk de regels overtreedt.',
+  mod_held_post_up: 'Je bericht staat nu online.',
+  mod_held_reply_up: 'Je reactie staat nu online.',
   mod_strikes_review:
     'Er staan herhaalde beslissingen op je account, en een persoon zal ze bekijken.',
   mod_gate_start:

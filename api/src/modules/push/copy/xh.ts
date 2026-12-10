@@ -35,6 +35,8 @@ export const xh: Copy = {
   mod_removed_other: 'Into othe wayipapasha isusiwe.',
   mod_demoted_post:
     'Abantu abambalwa baza kubona into oyiposileyo ngelixa inokwaphula imithetho.',
+  mod_held_post_up: 'Iposti yakho iphumele.',
+  mod_held_reply_up: 'Impendulo yakho iphumele.',
   mod_strikes_review:
     'Kunemigqibo ephindaphindiweyo kwi-akhawunti yakho, kwaye umntu uya kuyijonga.',
   mod_gate_start:

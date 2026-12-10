@@ -35,6 +35,8 @@ export const tr: Copy = {
   mod_removed_other: 'Paylaştığın bir şey kaldırıldı.',
   mod_demoted_post:
     'Kuralları ihlal edebileceği sürece gönderinizi daha az kişi görür.',
+  mod_held_post_up: 'Gönderin yayında.',
+  mod_held_reply_up: 'Yanıtın yayında.',
   mod_strikes_review:
     'Hesabınızda tekrarlanan kararlar var ve bir kişi bunları inceleyecek.',
   mod_gate_start:

@@ -35,6 +35,8 @@ export const tl: Copy = {
   mod_removed_other: 'May inalis na isang bagay na pinost mo.',
   mod_demoted_post:
     'Mas kaunting tao ang makakakita ng iyong post habang maaari nitong labagin ang mga patakaran.',
+  mod_held_post_up: 'Nai-post na ang iyong post.',
+  mod_held_reply_up: 'Nai-post na ang iyong sagot.',
   mod_strikes_review:
     'May mga paulit-ulit na desisyon sa iyong account, at titingnan ito ng isang tao.',
   mod_gate_start:

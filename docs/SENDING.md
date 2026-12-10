@@ -189,7 +189,9 @@ loaded: the server has it.
 "Being checked" and "held for review" are built now, with the scan in
 [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md): a post the machine
 holds -- or one born held under the strike gate -- tells its author so on the
-post's own screen, and a demoted one says its reach was lowered. The author
+post's own screen, and a demoted one says its reach was lowered. When the
+wait ends -- a person dismissing the case, or a clean scan under the gate --
+a push tells the author their post is up. The author
 only; a reader is never told that a wait happened or why.
 
 | State | What the author sees | What a reader sees |

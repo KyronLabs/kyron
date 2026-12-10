@@ -35,6 +35,8 @@ export const lt: Copy = {
   mod_removed_other: 'Kai kas, ką paskelbėte, pašalinta.',
   mod_demoted_post:
     'Mažiau žmonių matys jūsų įrašą, kol jis gali pažeisti taisykles.',
+  mod_held_post_up: 'Jūsų įrašas paskelbtas.',
+  mod_held_reply_up: 'Jūsų atsakymas paskelbtas.',
   mod_strikes_review:
     'Jūsų paskyroje yra pasikartojantys sprendimai, ir žmogus juos peržiūrės.',
   mod_gate_start:

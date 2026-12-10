@@ -35,6 +35,8 @@ export const fi: Copy = {
   mod_removed_other: 'Jotain julkaisemaasi poistettiin.',
   mod_demoted_post:
     'Vähemmän ihmisiä näkee julkaisusi, niin kauan kuin se voi rikkoa sääntöjä.',
+  mod_held_post_up: 'Julkaisusi on nyt näkyvissä.',
+  mod_held_reply_up: 'Vastauksesi on nyt näkyvissä.',
   mod_strikes_review:
     'Tililläsi on toistuvia päätöksiä, ja henkilö tarkistaa ne.',
   mod_gate_start:

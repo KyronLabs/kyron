@@ -35,6 +35,8 @@ export const uz: Copy = {
   mod_removed_other: 'Siz e’lon qilgan narsa o‘chirildi.',
   mod_demoted_post:
     "Qoidalarni buzishi mumkin bo'lguncha, postingizni kamroq odam ko'radi.",
+  mod_held_post_up: 'Postingiz joylashtirildi.',
+  mod_held_reply_up: 'Javobingiz joylashtirildi.',
   mod_strikes_review:
     "Hisobingizda takrorlangan qarorlar bor va bir kishi ularni ko'rib chiqadi.",
   mod_gate_start:

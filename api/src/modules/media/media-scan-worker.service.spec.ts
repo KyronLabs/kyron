@@ -82,6 +82,7 @@ function build(parts: {
     autoAct: jest.fn(() => Promise.resolve({ decided: true })),
     autoHold: jest.fn(() => Promise.resolve({ held: true })),
     autoDemote: jest.fn(() => Promise.resolve({ demoted: true })),
+    releaseHold: jest.fn(() => Promise.resolve()),
   };
   const prisma = {
     post: {
@@ -325,7 +326,7 @@ describe('MediaScanWorker', () => {
 
   it('a clean scan releases a gate hold when no system report stands for it', async () => {
     const queue = fakeQueue([job()]);
-    const { worker, prisma } = build({
+    const { worker, enforcement, prisma } = build({
       queue,
       text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
       subject: {
@@ -347,16 +348,14 @@ describe('MediaScanWorker', () => {
       },
       select: { id: true },
     });
-    expect(prisma.post.updateMany).toHaveBeenCalledWith({
-      where: { id: 'post-1', heldAt: { not: null } },
-      data: { heldAt: null },
-    });
+    // The release is enforcement's to run, hold and notice together.
+    expect(enforcement.releaseHold).toHaveBeenCalledWith('POST', 'post-1');
     expect(queue.finish).toHaveBeenCalledWith('scan-1');
   });
 
   it('a clean scan leaves a hold alone while a system report waits on it', async () => {
     const queue = fakeQueue([job()]);
-    const { worker, prisma } = build({
+    const { worker, enforcement, prisma } = build({
       queue,
       text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
       subject: {
@@ -372,10 +371,7 @@ describe('MediaScanWorker', () => {
 
     await worker.drain();
 
-    expect(prisma.post.updateMany).not.toHaveBeenCalledWith(
-      expect.objectContaining({ data: { heldAt: null } }),
-    );
-    expect(prisma.comment.updateMany).not.toHaveBeenCalled();
+    expect(enforcement.releaseHold).not.toHaveBeenCalled();
     expect(queue.finish).toHaveBeenCalledWith('scan-1');
   });
 
@@ -383,7 +379,7 @@ describe('MediaScanWorker', () => {
     const queue = fakeQueue([
       job({ target: ReportTarget.COMMENT, targetId: 'c-1' }),
     ]);
-    const { worker, prisma } = build({
+    const { worker, enforcement } = build({
       queue,
       text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
       subject: {
@@ -396,10 +392,7 @@ describe('MediaScanWorker', () => {
 
     await worker.drain();
 
-    expect(prisma.comment.updateMany).toHaveBeenCalledWith({
-      where: { id: 'c-1', heldAt: { not: null } },
-      data: { heldAt: null },
-    });
+    expect(enforcement.releaseHold).toHaveBeenCalledWith('COMMENT', 'c-1');
     expect(queue.finish).toHaveBeenCalledWith('scan-1');
   });
 

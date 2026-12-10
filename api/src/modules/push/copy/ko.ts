@@ -35,6 +35,8 @@ export const ko: Copy = {
   mod_removed_other: '게시한 콘텐츠가 삭제되었습니다.',
   mod_demoted_post:
     '규칙을 어길 가능성이 있는 동안에는 더 적은 사람이 게시물을 봅니다.',
+  mod_held_post_up: '게시물이 올라갔습니다.',
+  mod_held_reply_up: '답글이 올라갔습니다.',
   mod_strikes_review:
     '계정에 반복된 결정이 기록되어 있으며, 담당자가 검토할 것입니다.',
   mod_gate_start:

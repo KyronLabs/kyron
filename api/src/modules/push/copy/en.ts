@@ -52,6 +52,8 @@ export const en = {
   mod_removed_other: 'Something you posted was removed.',
   mod_demoted_post:
     'Fewer people will see your post while it may break the rules.',
+  mod_held_post_up: 'Your post is up.',
+  mod_held_reply_up: 'Your reply is up.',
   mod_strikes_review:
     'Repeated decisions stand on your account, and a person will review it.',
   mod_gate_start:

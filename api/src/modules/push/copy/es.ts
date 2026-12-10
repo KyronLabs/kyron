@@ -35,6 +35,8 @@ export const es: Copy = {
   mod_removed_other: 'Se eliminó algo que publicaste.',
   mod_demoted_post:
     'Menos personas verán tu publicación mientras pueda incumplir las normas.',
+  mod_held_post_up: 'Tu publicación ya está publicada.',
+  mod_held_reply_up: 'Tu respuesta ya está publicada.',
   mod_strikes_review:
     'Hay decisiones repetidas en tu cuenta y una persona las revisará.',
   mod_gate_start:

@@ -35,6 +35,8 @@ export const ha: Copy = {
   mod_removed_other: 'An cire wani abu da ka wallafa.',
   mod_demoted_post:
     'Kadan yiwuwar ya keta dokokin, mutanen da ba su da yawa za su ga sakonka.',
+  mod_held_post_up: 'An wallafa sakon ka.',
+  mod_held_reply_up: 'An wallafa amsar ka.',
   mod_strikes_review:
     'Akwai yanke shawuka masu maimaitawa a kan asusunka, kuma wani zai sake duba su.',
   mod_gate_start:

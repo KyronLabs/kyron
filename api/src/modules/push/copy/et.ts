@@ -35,6 +35,8 @@ export const et: Copy = {
   mod_removed_other: 'Midagi, mille avaldasid, eemaldati.',
   mod_demoted_post:
     'Vähem inimesi näeb su postitust, seni kuni see võib reegleid rikkuda.',
+  mod_held_post_up: 'Su postitus on nüüd nähtav.',
+  mod_held_reply_up: 'Su vastus on nüüd nähtav.',
   mod_strikes_review:
     'Sinu kontol on korduvad otsused ja inimene vaatab need üle.',
   mod_gate_start:

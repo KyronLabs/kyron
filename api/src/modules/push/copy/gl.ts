@@ -35,6 +35,8 @@ export const gl: Copy = {
   mod_removed_other: 'Eliminouse algo que publicaches.',
   mod_demoted_post:
     'Menos persoas verán a túa publicación mentres poida incumprir as normas.',
+  mod_held_post_up: 'A túa publicación xa está publicada.',
+  mod_held_reply_up: 'A túa resposta xa está publicada.',
   mod_strikes_review:
     'Hai decisións repetidas na túa conta e unha persoa revisaráas.',
   mod_gate_start:

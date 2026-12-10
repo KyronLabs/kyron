@@ -35,6 +35,8 @@ export const eu: Copy = {
   mod_removed_other: 'Argitaratu zenuen zerbait kendu da.',
   mod_demoted_post:
     'Jende gutxiagok ikusiko du zure argitalpena arauak hautsi ditzakeen bitartean.',
+  mod_held_post_up: 'Zure argitalpena argitaratu da.',
+  mod_held_reply_up: 'Zure erantzuna argitaratu da.',
   mod_strikes_review:
     'Zure kontuan erabaki errepikatuak daude eta pertsona batek berrikusiko ditu.',
   mod_gate_start:

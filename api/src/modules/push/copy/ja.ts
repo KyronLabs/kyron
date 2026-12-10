@@ -35,6 +35,8 @@ export const ja: Copy = {
   mod_removed_other: 'あなたが投稿したものが削除されました。',
   mod_demoted_post:
     'ルールに違反している可能性がある間、あなたの投稿はより少ない人に表示されます。',
+  mod_held_post_up: 'あなたの投稿は公開されました。',
+  mod_held_reply_up: 'あなたの返信は公開されました。',
   mod_strikes_review:
     'あなたのアカウントには繰り返しの決定が記録されており、担当者が確認します。',
   mod_gate_start:
