@@ -17,7 +17,7 @@ import 'action_sheet.dart';
 import '../utils/format_count.dart';
 
 import 'media_grid.dart';
-import 'post_card.dart' show PostAvatar, age, openAuthor;
+import 'post_card.dart' show PostAvatar, PostStateLine, age, openAuthor;
 import 'post_action_colors.dart';
 import 'post_actions_row.dart' show GiftStack, PostAction;
 import 'post_text.dart';
@@ -121,6 +121,17 @@ class CommentTile extends ConsumerWidget {
             media: visual,
             radius: RadiusTokens.radiusSm,
             optimistic: optimistic,
+          ),
+        ],
+        // One quiet line on the author's own copy, the same as a held post's
+        // card: the server marks the row for its writer alone, so no reader
+        // is ever told it is waiting. A row still going out has no state to
+        // show yet.
+        if (!optimistic && comment.held) ...[
+          const SizedBox(height: SpacingTokens.space8),
+          PostStateLine(
+            icon: Iconsax.clock_copy,
+            text: l10n.ui('ui_post_held_short', 'Being checked by the team'),
           ),
         ],
         // Room between what was said and what can be done about it -- 16,

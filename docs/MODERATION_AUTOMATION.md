@@ -181,8 +181,9 @@ marks the row `heldAt` and files the case, with no action and no notice:
 nothing restricts the account, so there is nothing to appeal and nothing to
 be told yet. Held content stays out of every listing through `withFilters`
 and its comment counterparts -- except to its author, who still sees a post
-of theirs and can delete it, though a held comment vanishes for its author
-too, as a banned author's comment already did. A person's decision ends the
+of theirs and can delete it. A held comment waits the same way now: its
+author sees it in the list and the thread, marked as being checked, and
+nobody else sees it at all. A person's decision ends the
 hold: dismissing the case is a person saying the doubt was nothing, and
 acting on it supersedes the wait. And when a hold ends with nothing decided
 -- a person dismissing the case, or a clean scan letting a gate-held row out

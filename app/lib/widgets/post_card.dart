@@ -291,7 +291,7 @@ class PostCard extends ConsumerWidget {
                             // still going out has no state yet to show.
                             if (mine && !optimistic && post.held) ...[
                               const SizedBox(height: SpacingTokens.space8),
-                              _StateLine(
+                              PostStateLine(
                                 icon: Iconsax.clock_copy,
                                 text: AppLocalizations.of(context).ui(
                                   'ui_post_held_short',
@@ -300,7 +300,7 @@ class PostCard extends ConsumerWidget {
                               ),
                             ] else if (mine && !optimistic && post.demoted) ...[
                               const SizedBox(height: SpacingTokens.space8),
-                              _StateLine(
+                              PostStateLine(
                                 icon: Iconsax.graph_copy,
                                 text: AppLocalizations.of(context).ui(
                                   'ui_post_demoted_short',
@@ -622,11 +622,11 @@ class _FollowGlyph extends CustomPainter {
 /// The machine's note on the author's own post, on the card: held, waiting
 /// its turn, or demoted, reaching fewer people. One quiet line -- the post's
 /// own screen says the whole of it -- and never drawn for a reader.
-class _StateLine extends StatelessWidget {
+class PostStateLine extends StatelessWidget {
   final IconData icon;
   final String text;
 
-  const _StateLine({required this.icon, required this.text});
+  const PostStateLine({required this.icon, required this.text});
 
   @override
   Widget build(BuildContext context) {
