@@ -107,41 +107,6 @@ class DraftService {
     );
   }
 
-  /// Writes a draft that is not the composer's current one, and leaves the
-  /// current-draft pointer alone.
-  ///
-  /// For a send the outbox could not deliver while the writer has already
-  /// started something else: the failed post must not overwrite the draft
-  /// they are typing now, and must not steal the pointer either, or the next
-  /// autosave would write over it. It lands in the drafts list as its own row.
-  Future<void> parkDraft({
-    required String content,
-    ReplyPolicy replyPolicy = ReplyPolicy.everyone,
-    ComposerPoll? poll,
-    List<String> topics = const [],
-    QuotedPost? quoting,
-  }) async {
-    if (!isAvailable) return;
-    final db = await database;
-    final now = DateTime.now();
-    final draft = ComposerDraft(
-      id: 'parked-${now.microsecondsSinceEpoch}',
-      content: content,
-      replyPolicy: replyPolicy,
-      poll: poll,
-      topics: topics,
-      quoting: quoting,
-      createdAt: now,
-      updatedAt: now,
-    );
-
-    await db.insert(
-      'drafts',
-      draft.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
   /// Every draft, most recently touched first.
   Future<List<ComposerDraft>> allDrafts() async {
     if (!isAvailable) return const [];

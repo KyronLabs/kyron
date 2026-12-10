@@ -152,6 +152,8 @@ void main() {
     'ui_search_everything',
     'ui_search_everything_detail',
     'ui_toast_sending',
+    'ui_post_failed',
+    'ui_post_discard',
   };
 
   final used = <String, String>{};

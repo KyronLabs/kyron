@@ -2,6 +2,23 @@ import 'post_media.dart';
 import 'poll.dart';
 import '../widgets/create_post/url_preview.dart' show firstLinkIn;
 
+/// Where a post is on its way to the server, when it is on its way at all.
+///
+/// Everything read back from the API is [live]: it exists there, and the
+/// word means what it says. The other two belong to the one post this device
+/// has sent but the server has not answered about yet -- a card drawn from
+/// the device's own state while the outbox finishes the work.
+enum PostSendState {
+  live,
+
+  /// In the send queue, not on the server yet.
+  sending,
+
+  /// The queue gave up on it. Still only on this device, with its reason,
+  /// until it is retried or discarded.
+  failed,
+}
+
 /// A post exactly as GET /feed/recent returns it.
 ///
 /// Deliberately not PostModel. That one carries likes, reposts, reach,
@@ -14,6 +31,16 @@ class FeedPost {
   final String content;
   final DateTime createdAt;
   final FeedAuthor author;
+
+  /// Whether this row exists on the server yet. Everything read back from
+  /// the API is [PostSendState.live]; only an optimistic row -- one drawn
+  /// from the send queue on the way out -- is [PostSendState.sending] or
+  /// [PostSendState.failed], and only its author ever sees it.
+  final PostSendState sendState;
+
+  /// Why the send failed, when it did. A sentence to read, shown on the
+  /// dimmed card beside its Retry.
+  final String? sendError;
 
   /// When its words were last changed by its author; null if never. Shown
   /// as "Edited", so a reply to the first version is not left looking wrong.
@@ -97,6 +124,8 @@ class FeedPost {
     this.poll,
     this.community,
     this.followingAuthor = false,
+    this.sendState = PostSendState.live,
+    this.sendError,
   });
 
   factory FeedPost.fromJson(Map<String, dynamic> json) => FeedPost(
@@ -148,6 +177,9 @@ class FeedPost {
     bool? saved,
     bool? reposted,
     Poll? poll,
+    PostSendState? sendState,
+    String? sendError,
+    bool clearSendError = false,
   }) =>
       FeedPost(
         id: id,
@@ -170,6 +202,8 @@ class FeedPost {
         poll: poll ?? this.poll,
         community: community,
         followingAuthor: followingAuthor,
+        sendState: sendState ?? this.sendState,
+        sendError: clearSendError ? null : (sendError ?? this.sendError),
       );
 
   /// The first link in the text, or null.

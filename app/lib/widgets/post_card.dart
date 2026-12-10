@@ -9,6 +9,7 @@ import 'package:kyron_design_system/kyron_design_system.dart';
 import '../l10n/app_localizations.dart';
 import '../models/country.dart';
 import '../models/feed_post.dart';
+import '../providers/composer_provider.dart';
 import '../providers/current_user_provider.dart';
 import '../providers/feed_provider.dart';
 import '../providers/follow_provider.dart';
@@ -72,6 +73,10 @@ class PostCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final handle = post.author.handle;
+    // Drawn from the device's own state, before the server has the post:
+    // only its author ever sees it, and nothing on it can be interacted with
+    // yet, because there is nothing on the server to interact with.
+    final optimistic = post.sendState != PostSendState.live;
     // Which community, unless this is that community's own page, where
     // saying so on every post is the same words fifty times -- and where the
     // post is drawn as any other post is.
@@ -86,204 +91,241 @@ class PostCard extends ConsumerWidget {
       ),
       child: InkWell(
         // The whole post opens the post, not its author. Tapping a post to
-        // land on somebody's profile is not what anyone means by it.
-        onTap: () =>
-            Navigator.pushNamed(context, Routes.postDetail, arguments: post.id),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: SpacingTokens.space16,
-            vertical: SpacingTokens.space12,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // From a community, everywhere but the community's own page:
-              // the author in front of the community's picture, so a post
-              // from a place reads as from that place at a glance. Two
-              // targets, as it is two things.
-              //
-              // The follow button rides on the plain picture only. On a
-              // community post there are two faces, and a "+" on either
-              // reads as joining the community.
-              community == null
-                  // Keyed by the post: its state is "followed from here",
-                  // which must not carry over to the next post a recycled
-                  // row is given.
-                  ? _AvatarWithFollow(key: ValueKey(post.id), post: post)
-                  : StackedPostAvatar(
-                      community: community,
-                      author: PostAvatar(author: post.author, radius: 11),
-                      onCommunityTap: () => openCommunity(context, community),
-                      onAuthorTap: () => openAuthor(context, post.author),
-                    ),
-              const SizedBox(width: SpacingTokens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Which community, when it came from one. A post from a
-                    // place you joined arriving in the home feed with nothing
-                    // to say so reads as somebody posting to everybody.
-                    if (community != null)
-                      PostCommunityLine(community: community),
-                    // The name takes what it needs, up to most of the line;
-                    // the handle or the community has the rest. Three flex
-                    // children here -- name, handle, and a Spacer -- each got
-                    // a third of the free width, so "Yunnieee" was cut to
-                    // "Yunni…" with half the line empty after it.
-                    LayoutBuilder(
-                      builder: (context, line) => Row(
-                        children: [
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: line.maxWidth * _nameShare,
-                            ),
-                            child: GestureDetector(
-                              onTap: () => openAuthor(context, post.author),
-                              child: NameWithBadge(
-                                name: post.author.displayName,
-                                verified: post.author.verified,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: TypographyTokens.fontSize3,
+        // land on somebody's profile is not what anyone means by it. A post
+        // the server does not have yet has nowhere to open.
+        onTap: optimistic
+            ? null
+            : () => Navigator.pushNamed(context, Routes.postDetail,
+                arguments: post.id),
+        // Dimmed, not gone: the send did not land, and the card says so
+        // without pretending the post exists anywhere but here.
+        child: Opacity(
+          opacity: post.sendState == PostSendState.failed ? 0.55 : 1.0,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: SpacingTokens.space16,
+              vertical: SpacingTokens.space12,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // From a community, everywhere but the community's own page:
+                // the author in front of the community's picture, so a post
+                // from a place reads as from that place at a glance. Two
+                // targets, as it is two things.
+                //
+                // The follow button rides on the plain picture only. On a
+                // community post there are two faces, and a "+" on either
+                // reads as joining the community.
+                community == null
+                    // Keyed by the post: its state is "followed from here",
+                    // which must not carry over to the next post a recycled
+                    // row is given.
+                    ? _AvatarWithFollow(key: ValueKey(post.id), post: post)
+                    : StackedPostAvatar(
+                        community: community,
+                        author: PostAvatar(author: post.author, radius: 11),
+                        onCommunityTap: () => openCommunity(context, community),
+                        onAuthorTap: () => openAuthor(context, post.author),
+                      ),
+                const SizedBox(width: SpacingTokens.space12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Which community, when it came from one. A post from a
+                      // place you joined arriving in the home feed with nothing
+                      // to say so reads as somebody posting to everybody.
+                      if (community != null)
+                        PostCommunityLine(community: community),
+                      // The name takes what it needs, up to most of the line;
+                      // the handle or the community has the rest. Three flex
+                      // children here -- name, handle, and a Spacer -- each got
+                      // a third of the free width, so "Yunnieee" was cut to
+                      // "Yunni…" with half the line empty after it.
+                      LayoutBuilder(
+                        builder: (context, line) => Row(
+                          children: [
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: line.maxWidth * _nameShare,
+                              ),
+                              child: GestureDetector(
+                                onTap: () => openAuthor(context, post.author),
+                                child: NameWithBadge(
+                                  name: post.author.displayName,
+                                  verified: post.author.verified,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: TypographyTokens.fontSize3,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          // Only when the account actually has a handle. The
-                          // old feed printed "@user" for everyone.
-                          if (handle != null) ...[
+                            // Only when the account actually has a handle. The
+                            // old feed printed "@user" for everyone.
+                            if (handle != null) ...[
+                              const SizedBox(width: SpacingTokens.space4),
+                              Flexible(
+                                child: Text(
+                                  handle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: TypographyTokens.fontSize2,
+                                    color: scheme.onSurface
+                                        .withValues(alpha: 0.55),
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(width: SpacingTokens.space4),
-                            Flexible(
-                              child: Text(
-                                handle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            // In the server's place, the truth about where
+                            // this row is: going out, or refused. A clock,
+                            // not a spinner -- sending is a state, not work
+                            // to watch.
+                            if (optimistic)
+                              Icon(
+                                post.sendState == PostSendState.failed
+                                    ? Iconsax.close_circle_copy
+                                    : Iconsax.clock_copy,
+                                size: TypographyTokens.fontSize3,
+                                color: post.sendState == PostSendState.failed
+                                    ? scheme.error
+                                    : scheme.onSurface.withValues(alpha: 0.45),
+                              )
+                            else
+                              Text(
+                                // "Edited" beside the time, quietly, so a
+                                // reply to the first version is not left
+                                // looking wrong.
+                                post.editedAt == null
+                                    ? '· ${age(post.createdAt)}'
+                                    : '· ${age(post.createdAt)} · '
+                                        '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
                                 style: TextStyle(
                                   fontSize: TypographyTokens.fontSize2,
                                   color:
-                                      scheme.onSurface.withValues(alpha: 0.55),
+                                      scheme.onSurface.withValues(alpha: 0.45),
                                 ),
                               ),
-                            ),
                           ],
-                          const SizedBox(width: SpacingTokens.space4),
-                          Text(
-                            // "Edited" beside the time, quietly, so a
-                            // reply to the first version is not left
-                            // looking wrong.
-                            post.editedAt == null
-                                ? '· ${age(post.createdAt)}'
-                                : '· ${age(post.createdAt)} · '
-                                    '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
-                            style: TextStyle(
-                              fontSize: TypographyTokens.fontSize2,
-                              color: scheme.onSurface.withValues(alpha: 0.45),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                    // The gifts hang off the content's bottom-right corner;
-                    // see GiftPillHost.
-                    GiftPillHost(
-                      types: post.topGifts,
-                      count: post.gifts,
-                      yours: post.viewerGift != null,
-                      endsInText: GiftPillHost.endsInWords(post),
-                      // Who gave it what. Sending one is the heart's long
-                      // press, which still flies the gift to the pill.
-                      onTap: (_) => GiftGiversSheet.show(context, post),
-                      content: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (post.content.trim().isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: SpacingTokens.space2,
-                                bottom: SpacingTokens.space4,
-                              ),
-                              child: PostText(
-                                content: post.content,
-                                highlightTag: highlightTag,
-                                highlightQuery: highlightQuery,
-                                // The card's own tap, which the selectable words
-                                // would otherwise keep to themselves.
-                                onTap: () => Navigator.pushNamed(
-                                  context,
-                                  Routes.postDetail,
-                                  arguments: post.id,
+                      // The gifts hang off the content's bottom-right corner;
+                      // see GiftPillHost.
+                      GiftPillHost(
+                        types: post.topGifts,
+                        count: post.gifts,
+                        yours: post.viewerGift != null,
+                        endsInText: GiftPillHost.endsInWords(post),
+                        // Who gave it what. Sending one is the heart's long
+                        // press, which still flies the gift to the pill.
+                        onTap: (_) => GiftGiversSheet.show(context, post),
+                        content: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (post.content.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: SpacingTokens.space2,
+                                  bottom: SpacingTokens.space4,
+                                ),
+                                child: PostText(
+                                  content: post.content,
+                                  highlightTag: highlightTag,
+                                  highlightQuery: highlightQuery,
+                                  // The card's own tap, which the selectable words
+                                  // would otherwise keep to themselves.
+                                  onTap: () => Navigator.pushNamed(
+                                    context,
+                                    Routes.postDetail,
+                                    arguments: post.id,
+                                  ),
                                 ),
                               ),
-                            ),
-                          // Voice is a player, not a picture, so it does not go
-                          // through the grid -- a grid tile has no room for a
-                          // waveform and no way to play anything.
-                          for (final voice
-                              in post.media.where((m) => m.isVoice))
-                            VoicePostPlayer(media: voice),
-                          if (post.media.any((m) => m.isVisual)) ...[
-                            const SizedBox(height: SpacingTokens.space8),
-                            MediaGrid(
-                              media:
-                                  post.media.where((m) => m.isVisual).toList(),
-                            ),
-                          ],
-                          if (post.poll != null)
-                            PollCard(
-                              postId: post.id,
-                              poll: post.poll!,
-                              onVoted: (updated) => ref
-                                  .read(postListProvider(source).notifier)
-                                  .replace(updated),
-                            ),
-                          // Only when there is nothing else competing for the
-                          // space: a post with its own pictures does not also need a
-                          // thumbnail of the page it links to.
-                          if (post.media.isEmpty &&
-                              post.quotedPost == null &&
-                              post.firstLink != null)
-                            LinkPreviewCard(url: post.firstLink!),
-                          if (post.quotedPost != null) ...[
-                            const SizedBox(height: SpacingTokens.space8),
-                            QuotedPostCard(post: post.quotedPost!),
-                          ],
-                        ],
-                      ),
-                      footer: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Where the author is, from the list on their profile:
-                          // under the post, so it is there for whoever wants it
-                          // and out of the way of the name and the words.
-                          if (Countries.isCode(post.author.country))
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: SpacingTokens.space8,
+                            // Voice is a player, not a picture, so it does not go
+                            // through the grid -- a grid tile has no room for a
+                            // waveform and no way to play anything. A voice
+                            // note the server does not have yet has nothing to
+                            // play; the player arrives with the post.
+                            for (final voice in post.media
+                                .where((m) => m.isVoice && !optimistic))
+                              VoicePostPlayer(media: voice),
+                            if (post.media.any((m) => m.isVisual)) ...[
+                              const SizedBox(height: SpacingTokens.space8),
+                              MediaGrid(
+                                media: post.media
+                                    .where((m) => m.isVisual)
+                                    .toList(),
+                                optimistic: optimistic,
                               ),
-                              child: CountryLabel(
-                                post.author.country!,
-                                key: ValueKey('post-country-${post.id}'),
-                                style: TextStyle(
-                                  fontSize: TypographyTokens.fontSize1,
-                                  color:
-                                      scheme.onSurface.withValues(alpha: 0.5),
+                            ],
+                            if (post.poll != null && !optimistic)
+                              PollCard(
+                                postId: post.id,
+                                poll: post.poll!,
+                                onVoted: (updated) => ref
+                                    .read(postListProvider(source).notifier)
+                                    .replace(updated),
+                              ),
+                            // Only when there is nothing else competing for the
+                            // space: a post with its own pictures does not also need a
+                            // thumbnail of the page it links to.
+                            if (!optimistic &&
+                                post.media.isEmpty &&
+                                post.quotedPost == null &&
+                                post.firstLink != null)
+                              LinkPreviewCard(url: post.firstLink!),
+                            if (post.quotedPost != null) ...[
+                              const SizedBox(height: SpacingTokens.space8),
+                              QuotedPostCard(post: post.quotedPost!),
+                            ],
+                          ],
+                        ),
+                        footer: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Where the author is, from the list on their profile:
+                            // under the post, so it is there for whoever wants it
+                            // and out of the way of the name and the words.
+                            if (Countries.isCode(post.author.country))
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: SpacingTokens.space8,
+                                ),
+                                child: CountryLabel(
+                                  post.author.country!,
+                                  key: ValueKey('post-country-${post.id}'),
+                                  style: TextStyle(
+                                    fontSize: TypographyTokens.fontSize1,
+                                    color:
+                                        scheme.onSurface.withValues(alpha: 0.5),
+                                  ),
                                 ),
                               ),
-                            ),
-                          _Actions(post: post, source: source),
-                        ],
+                            if (optimistic)
+                              if (post.sendState == PostSendState.failed)
+                                _FailedSend(post: post, source: source)
+                              else
+                                const SizedBox.shrink()
+                            else
+                              _Actions(post: post, source: source),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              // A sibling of the avatar, not a child of the header row. Inside
-              // it the button sat after the timestamp behind a Spacer, so a
-              // long display name squeezed the Spacer to nothing and the menu
-              // drifted inwards -- its position depended on the author's name.
-              _OverflowButton(post: post, source: source),
-            ],
+                // A sibling of the avatar, not a child of the header row. Inside
+                // it the button sat after the timestamp behind a Spacer, so a
+                // long display name squeezed the Spacer to nothing and the menu
+                // drifted inwards -- its position depended on the author's name.
+                // Nothing to open on a post the server does not have: no post
+                // to edit, report or share.
+                if (!optimistic) _OverflowButton(post: post, source: source),
+              ],
+            ),
           ),
         ),
       ),
@@ -548,6 +590,75 @@ class _FollowGlyph extends CustomPainter {
   @override
   bool shouldRepaint(_FollowGlyph old) =>
       old.done != done || old.color != color;
+}
+
+/// A send the queue gave up on: the post, dimmed, with the reason it did not
+/// land and the way out -- put it back in flight, or throw it away.
+///
+/// The words are still only on this device, which is why the card does not
+/// open and its actions row is gone; but they are not lost, and the two
+/// buttons say so.
+class _FailedSend extends ConsumerWidget {
+  final FeedPost post;
+  final PostListSource source;
+
+  const _FailedSend({required this.post, required this.source});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: SpacingTokens.space8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              post.sendError ??
+                  l10n.ui('ui_post_failed', 'Could not send your post.'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize2,
+                color: scheme.error,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _retry(ref),
+            child: Text(l10n.ui('ui_retry', 'Try again')),
+          ),
+          TextButton(
+            onPressed: () => _discard(ref),
+            child: Text(
+              l10n.ui('ui_post_discard', 'Discard'),
+              style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.6)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Back into the queue, with the same send -- the same words, the same
+  /// attachments, the same client id, so a post the server actually took on a
+  /// lost answer cannot be written twice.
+  void _retry(WidgetRef ref) {
+    final registry = ref.read(pendingPostsProvider.notifier);
+    final entry = registry.find(post.id);
+    if (entry == null) return;
+    registry.markSending(post.id);
+    ref
+        .read(postListProvider(PostListSource.recent).notifier)
+        .replaceId(post.id, registry.find(post.id)!.display);
+    ref.read(sendOutboxProvider).enqueue(entry.send);
+  }
+
+  void _discard(WidgetRef ref) {
+    ref.read(pendingPostsProvider.notifier).discard(post.id);
+    ref.read(postListProvider(source).notifier).remove(post.id);
+  }
 }
 
 class _Actions extends ConsumerWidget {

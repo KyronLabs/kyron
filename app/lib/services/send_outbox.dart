@@ -230,7 +230,10 @@ class SqfliteOutboxStore implements OutboxStore {
 }
 
 /// Everything the app keeps in memory while a queue entry is between attempts.
-class _MemoryStore implements OutboxStore {
+///
+/// Where the device has no database -- the web, the tests -- the queue lives
+/// here instead: every behaviour except surviving a kill.
+class MemoryOutboxStore implements OutboxStore {
   final Map<String, PersistedSend> _rows = {};
 
   @override
@@ -242,6 +245,9 @@ class _MemoryStore implements OutboxStore {
 
   @override
   Future<void> delete(String id) async => _rows.remove(id);
+
+  /// For a test that wants to look inside the queue between statements.
+  List<PersistedSend> get rows => List.unmodifiable(_rows.values);
 }
 
 /// The queue a post leaves the composer into.
@@ -295,12 +301,12 @@ class SendOutbox {
     this.retryDelays = const [Duration(seconds: 5), Duration(seconds: 30)],
     Future<bool> Function(String path)? fileExists,
   })  : _repository = repository,
-        _store = store ?? _defaultStore(),
+        _store = store ?? defaultStore(),
         _fileExists = fileExists;
 
-  static OutboxStore _defaultStore() => PlatformSupport.current.localDatabase
+  static OutboxStore defaultStore() => PlatformSupport.current.localDatabase
       ? SqfliteOutboxStore()
-      : _MemoryStore();
+      : MemoryOutboxStore();
 
   /// Takes the send into the queue and gets on with it.
   ///
