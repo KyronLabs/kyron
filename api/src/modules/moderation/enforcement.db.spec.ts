@@ -1011,17 +1011,14 @@ run('enforcement, against a real database', () => {
         );
       }
 
-      // The quiet post is reported once, under the burst, and the loud post
-      // has been seen by exactly three accounts -- the reach line.
+      // The quiet post is reported once, under the burst, and nobody has
+      // seen it.
       await moderation.report(
         reporters[0],
         ReportTarget.POST,
         quiet,
         ReportReason.SPAM,
       );
-      await prisma.postImpression.createMany({
-        data: reporters.map((viewerId) => ({ viewerId, postId: quiet })),
-      });
 
       const { items } = await svc.reportQueue(mod);
       const loudItem = items.find((i) => i.targetId === loud);
