@@ -44,6 +44,30 @@ class FakeDrafts implements DraftService {
     );
   }
 
+  /// A send parked by a failed delivery lands here as its own row, exactly
+  /// as it does in the real store.
+  final parked = <ComposerDraft>[];
+
+  @override
+  Future<void> parkDraft({
+    required String content,
+    ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    ComposerPoll? poll,
+    List<String> topics = const [],
+    QuotedPost? quoting,
+  }) async {
+    parked.add(ComposerDraft(
+      id: 'parked-${parked.length}',
+      content: content,
+      replyPolicy: replyPolicy,
+      poll: poll,
+      topics: topics,
+      quoting: quoting,
+      createdAt: DateTime(2026, 9, 8),
+      updatedAt: DateTime(2026, 9, 8),
+    ));
+  }
+
   @override
   Future<ComposerDraft?> getLatestDraft() async {
     if (readDelay > Duration.zero) await Future<void>.delayed(readDelay);

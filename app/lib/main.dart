@@ -20,6 +20,7 @@ import 'routes.dart';
 // `hide AuthState`: this app and the Supabase SDK both define that name,
 // and only the SDK's is used here -- for the password-recovery event.
 import 'providers/auth_provider.dart' hide AuthState;
+import 'providers/composer_provider.dart';
 import 'providers/preferences_provider.dart';
 import 'providers/realtime_provider.dart';
 import 'screens/root_screen.dart';
@@ -223,6 +224,26 @@ class _KyronAppState extends ConsumerState<KyronApp> {
     ApiClient.onRestricted = _restricted;
   }
 
+  /// Whether the send queue has been given back what the last process left
+  /// in it. Once: a session restored later must not resume it twice.
+  bool _queueResumed = false;
+
+  /// Sends the outbox was holding when the process died go out now -- but
+  /// only for a signed-in account, because a send made while signed out is
+  /// refused, and a queue emptied into refusals is a queue emptied wrongly.
+  /// Signing in later picks it up from here.
+  void _resumeSendQueue() {
+    if (_queueResumed || !widget.enableLocalDatabase) return;
+    if (!ref.read(isAuthenticatedProvider)) return;
+    _queueResumed = true;
+    try {
+      ref.read(sendOutboxProvider).resume();
+    } on Object catch (error) {
+      AppLog.instance
+          .error('outbox', 'The send queue would not resume: $error');
+    }
+  }
+
   /// Whether the banned screen is up, so a burst of refusals -- every tab
   /// asking for its first page at once -- opens it once.
   bool _showingBan = false;
@@ -400,6 +421,11 @@ class _KyronAppState extends ConsumerState<KyronApp> {
       // Run bootstrap
       ref.read(authNotifierProvider.notifier).bootstrap();
 
+      // Anything the send queue was holding when the last run ended goes out
+      // now, before anybody is watching for the post. If the session has not
+      // finished restoring yet, the watch below catches it.
+      _resumeSendQueue();
+
       // Opening the store now rather than when the composer first asks, so the
       // first draft does not wait on a file being created. Only where there is
       // a store to open.
@@ -448,6 +474,12 @@ class _KyronAppState extends ConsumerState<KyronApp> {
     // in: the next ban, on whatever account, opens the screen again.
     ref.listen<AccountRestriction?>(restrictionProvider, (_, next) {
       if (next == null) _showingBan = false;
+    });
+
+    // The send queue waits for a signed-in account; this is how it catches
+    // one that arrived after start-up finished looking.
+    ref.listen<bool>(isAuthenticatedProvider, (previous, next) {
+      if (next && previous != true) _resumeSendQueue();
     });
 
     // Opens the socket and folds whatever arrives into the state it affects.
