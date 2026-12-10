@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.68",
+    "items": [
+      {
+        "title": "An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it — the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.",
+        "detail": ""
+      },
+      {
+        "title": "The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.67",
     "items": [
       {
@@ -71,27 +84,6 @@
       },
       {
         "title": "Tapping above the \"Add an interest\" sheet now closes it.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.63",
-    "items": [
-      {
-        "title": "Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.",
-        "detail": ""
-      },
-      {
-        "title": "Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.",
-        "detail": ""
-      },
-      {
-        "title": "Bottomsheets now open with their titles at full size, and the Kyron toggle — the Data Saver one — replaces the system switch across settings, its on-state wearing the theme colour.",
-        "detail": ""
-      },
-      {
-        "title": "Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.",
         "detail": ""
       }
     ]

@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.68] - 2026-12-10
+- An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it -- the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.
+- The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.
+
 ## [0.1.67] - 2026-12-10
 - Kyron now checks what goes up before it lands: uploads are matched against a shared list of material that cannot be here, posts and comments are scanned once stored, and anything the machine half-doubts either waits for a person or quietly loses reach -- its author always sees their own post either way.
 - Accounts that keep breaking the rules earn a look from the team, not an automatic punishment: decisions add up to strikes, and enough of them put what the account posts in front of a person first.
@@ -2555,7 +2559,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.67...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.68...HEAD
+[0.1.68]: https://github.com/KyronLabs/kyron/compare/v0.1.67...v0.1.68
 [0.1.67]: https://github.com/KyronLabs/kyron/compare/v0.1.66...v0.1.67
 [0.1.66]: https://github.com/KyronLabs/kyron/compare/v0.1.65...v0.1.66
 [0.1.65]: https://github.com/KyronLabs/kyron/compare/v0.1.64...v0.1.65
