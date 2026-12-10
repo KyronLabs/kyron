@@ -35,6 +35,10 @@ export const ko: Copy = {
   mod_removed_other: '게시한 콘텐츠가 삭제되었습니다.',
   mod_demoted_post:
     '규칙을 어길 가능성이 있는 동안에는 더 적은 사람이 게시물을 봅니다.',
+  mod_strikes_review:
+    '계정에 반복된 결정이 기록되어 있으며, 담당자가 검토할 것입니다.',
+  mod_gate_start:
+    '상황이 진정될 때까지 게시하는 내용은 다른 사람이 보기 전에 확인됩니다.',
   mod_warned: '계정에 경고가 있습니다.',
   mod_suspended_until: '계정이 {date}까지 일시 정지되었습니다.',
   mod_banned: '계정이 영구 정지되었습니다.',

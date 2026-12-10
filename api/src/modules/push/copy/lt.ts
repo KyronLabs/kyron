@@ -35,6 +35,10 @@ export const lt: Copy = {
   mod_removed_other: 'Kai kas, ką paskelbėte, pašalinta.',
   mod_demoted_post:
     'Mažiau žmonių matys jūsų įrašą, kol jis gali pažeisti taisykles.',
+  mod_strikes_review:
+    'Jūsų paskyroje yra pasikartojantys sprendimai, ir žmogus juos peržiūrės.',
+  mod_gate_start:
+    'Kol padėtis nurims, tai, ką skelbiate, patikrinama prieš kitam žmogui tai pamatant.',
   mod_warned: 'Jūsų paskyrai skirtas įspėjimas.',
   mod_suspended_until: 'Jūsų paskyra sustabdyta iki {date}.',
   mod_banned: 'Jūsų paskyra užblokuota.',

@@ -786,4 +786,175 @@ run('enforcement, against a real database', () => {
     expect(row.heldAt).toBeNull();
     expect(row.deletedAt).toBeNull();
   });
+
+  it('the record proposes a review at three strikes, and reverses with it', async () => {
+    // Fresh rows: these tests share a database, and earlier ones left
+    // decisions standing.
+    const striker = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: striker,
+        email: email(`stk_${striker.slice(0, 8)}`),
+        username: `stk_${striker.slice(0, 20)}`,
+      },
+    });
+    const first = await prisma.post.create({
+      data: { authorId: striker, content: 'a first decision' },
+    });
+    const second = await prisma.post.create({
+      data: { authorId: striker, content: 'a second decision' },
+    });
+
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SPAM,
+      message: 'A first note on the record.',
+    });
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.HARASSMENT,
+      message: 'A second note on the record.',
+    });
+    // Two strikes: under the line, so no proposal and no word to anybody.
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(0);
+
+    const before = told.length;
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'A third decision, this one taking the post down.',
+      target: ReportTarget.POST,
+      targetId: first.id,
+    });
+
+    // The machine proposes: one case, filed by nobody, naming the count.
+    const proposal = await prisma.report.findFirstOrThrow({
+      where: { target: ReportTarget.USER, targetId: striker },
+    });
+    expect(proposal).toMatchObject({
+      reporterId: null,
+      reason: ReportReason.SOMETHING_ELSE,
+      status: ReportStatus.RECEIVED,
+    });
+    expect(proposal.detail).toContain('3 decisions');
+
+    // The team hears a report arrived, and the account hears it crossed the
+    // line -- once, at the crossing.
+    expect(told.slice(before).some((t) => t.userId === ids.mod)).toBe(true);
+    expect(
+      told.some(
+        (t) =>
+          t.userId === striker &&
+          (t.body ?? '').includes('Repeated decisions stand'),
+      ),
+    ).toBe(true);
+
+    // The machine proposes a review; it does not suspend.
+    expect((await user(striker)).status).toBe(AccountStatus.ACTIVE);
+
+    // A fourth decision is a person's answer: the warning actions the
+    // proposal it reviewed, and while the strikes still stand, one fresh
+    // proposal replaces it -- never two open at once.
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SPAM,
+      message: 'A fourth decision on a record already proposed.',
+    });
+    expect(
+      (await prisma.report.findUniqueOrThrow({ where: { id: proposal.id } }))
+        .status,
+    ).toBe(ReportStatus.ACTIONED);
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.report.count({
+        where: {
+          target: ReportTarget.USER,
+          targetId: striker,
+          status: { in: [ReportStatus.RECEIVED, ReportStatus.REVIEWING] },
+        },
+      }),
+    ).toBe(1);
+
+    // The second live removal is the gate's crossing, and the account is
+    // told the change in what happens to what it posts.
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'A second removal: the gate starts.',
+      target: ReportTarget.POST,
+      targetId: second.id,
+    });
+    expect(
+      told.some(
+        (t) =>
+          t.userId === striker &&
+          (t.body ?? '').includes('what you post is checked'),
+      ),
+    ).toBe(true);
+    // The removal adds no third proposal: the open one stands, and the
+    // dedupe files nothing behind it.
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
+    expect(await svc.uploadGated(striker)).toBe(true);
+    expect(await moderation.uploadGated(striker)).toBe(true);
+
+    // An appeal overturning a removal drops it from the count, and the gate
+    // lifts with it: the record, not a stored step, is the state.
+    const overturned = await prisma.moderationAction.findFirstOrThrow({
+      where: {
+        subjectId: striker,
+        kind: ModerationKind.REMOVE,
+        targetId: second.id,
+      },
+    });
+    await svc.reverse(admin, overturned.id, 'Looked again; it was fine.');
+    expect(await svc.uploadGated(striker)).toBe(false);
+    expect((await user(striker)).status).toBe(AccountStatus.ACTIVE);
+  });
+
+  it('the gate counts only live removals, and team accounts are never gated', async () => {
+    const gater = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: gater,
+        email: email(`gat_${gater.slice(0, 8)}`),
+        username: `gat_${gater.slice(0, 20)}`,
+      },
+    });
+    expect(await svc.uploadGated(gater)).toBe(false);
+
+    // One removal is under the gate's line.
+    const only = await prisma.post.create({
+      data: { authorId: gater, content: 'one removal' },
+    });
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'One removal, under the line.',
+      target: ReportTarget.POST,
+      targetId: only.id,
+    });
+    expect(await svc.uploadGated(gater)).toBe(false);
+
+    // Reversed, it stops counting.
+    const action = await prisma.moderationAction.findFirstOrThrow({
+      where: { subjectId: gater, kind: ModerationKind.REMOVE },
+    });
+    await svc.reverse(admin, action.id, 'Wrong call.');
+    expect(await svc.uploadGated(gater)).toBe(false);
+  });
 });

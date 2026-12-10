@@ -36,6 +36,10 @@ export const it: Copy = {
   mod_removed_other: 'Qualcosa che hai pubblicato è stato rimosso.',
   mod_demoted_post:
     'Meno persone vedranno il tuo post finché potrebbe violare le regole.',
+  mod_strikes_review:
+    'Sul tuo account ci sono decisioni ripetute e una persona le esaminerà.',
+  mod_gate_start:
+    'Finché le cose non si calmano, quello che pubblichi viene controllato prima che qualcun altro lo veda.',
   mod_warned: 'Il tuo account ha un avvertimento.',
   mod_suspended_until: 'Il tuo account è sospeso fino al {date}.',
   mod_banned: 'Il tuo account è stato bannato.',

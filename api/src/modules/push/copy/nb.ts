@@ -35,6 +35,10 @@ export const nb: Copy = {
   mod_removed_other: 'Noe du publiserte, er fjernet.',
   mod_demoted_post:
     'Færre personer ser innlegget ditt mens det muligens bryter reglene.',
+  mod_strikes_review:
+    'Det er gjentatte avgjørelser på kontoen din, og et menneske gjennomgår dem.',
+  mod_gate_start:
+    'Inntil tingene roer seg, blir det du poster sjekket før noen andre ser det.',
   mod_warned: 'Kontoen din har fått en advarsel.',
   mod_suspended_until: 'Kontoen din er suspendert til {date}.',
   mod_banned: 'Kontoen din er utestengt.',

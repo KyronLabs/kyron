@@ -14,6 +14,7 @@ const noFilters = {
     mutedPostIds: [],
     mutedPhrases: [],
   }),
+  uploadGated: jest.fn(() => Promise.resolve(false)),
 } as unknown as ModerationService;
 
 type GroupByArgs = { where?: Record<string, unknown> };

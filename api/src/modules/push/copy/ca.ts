@@ -35,6 +35,10 @@ export const ca: Copy = {
   mod_removed_other: "S'ha eliminat una cosa que vas publicar.",
   mod_demoted_post:
     'Menys gent veurà la teva publicació mentre pugui trencar les normes.',
+  mod_strikes_review:
+    'Hi ha decisions repetides al teu compte i una persona les revisarà.',
+  mod_gate_start:
+    'Fins que les coses es calmin, el que publiques es revisa abans que ningú més el vegi.',
   mod_warned: 'El teu compte té un avís.',
   mod_suspended_until: 'El teu compte està suspès fins al {date}.',
   mod_banned: 'El teu compte ha estat bloquejat.',

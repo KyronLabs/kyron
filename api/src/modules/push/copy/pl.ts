@@ -36,6 +36,10 @@ export const pl: Copy = {
   mod_removed_other: 'Coś, co opublikowałeś(-aś), zostało usunięte.',
   mod_demoted_post:
     'Mniej osób zobaczy Twój wpis, dopóki może naruszać zasady.',
+  mod_strikes_review:
+    'Na Twoim koncie widnieją powtarzające się decyzje i człowiek je przejrzy.',
+  mod_gate_start:
+    'Dopóki sprawy się nie uspokoją, to, co publikujesz, jest sprawdzane, zanim zobaczy to ktoś inny.',
   mod_warned: 'Twoje konto otrzymało ostrzeżenie.',
   mod_suspended_until: 'Twoje konto jest zawieszone do {date}.',
   mod_banned: 'Twoje konto zostało zablokowane.',

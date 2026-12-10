@@ -205,6 +205,35 @@ export class EnforcementService {
   /** The longest suspension. Anything longer is a ban, and should say so. */
   static readonly MAX_SUSPENSION_DAYS = 365;
 
+  /**
+   * How far back a decision still counts as a strike against its account.
+   * Long, on purpose: the point is the pattern, and a warning from six
+   * weeks ago is the same account as this one.
+   */
+  static readonly strikeWindowDays = Number(
+    process.env.MODERATION_STRIKES_WINDOW_DAYS || 180,
+  );
+
+  /**
+   * At this many strikes the machine proposes that a person reviews the
+   * account. It proposes: the case waits in the queue, and only a person
+   * can suspend anybody.
+   */
+  static readonly strikesForReview = Number(
+    process.env.MODERATION_STRIKES_FOR_REVIEW || 3,
+  );
+
+  /** How far back a confirmed removal keeps an account's uploads gated. */
+  static readonly gateWindowDays = Number(
+    process.env.MODERATION_GATE_WINDOW_DAYS || 90,
+  );
+
+  /**
+   * At this many live removals in the gate window, what the account posts
+   * next waits for its scan before anyone but the author sees it.
+   */
+  static readonly gateAfter = Number(process.env.MODERATION_GATE_AFTER || 2);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly delivery: DeliveryService,
@@ -631,6 +660,14 @@ export class EnforcementService {
     );
     this.tellSubject(subjectId, noticeFor(action.created));
     this.tellReporters(action.reporters, say('report_actioned'));
+    // The decision stands whatever the escalation does: the strike ladder is
+    // a consequence of the record, not part of writing it, so a failure in
+    // it is logged and left for the next decision to catch up on.
+    await this.escalate(subjectId, subject.role).catch((error) =>
+      this.logger.error(
+        `escalation after case ${action.created.number} failed: ${String(error)}`,
+      ),
+    );
 
     return this.staffAction(action.created.id);
   }
@@ -803,6 +840,15 @@ export class EnforcementService {
       this.tellSubject(subject.id, noticeFor(created.action));
     }
     await this.reportFiled(input.rule);
+    // Only a fresh decision moves the count: an upload that found a
+    // standing decision learned nothing the record did not already say.
+    // As in act(): the decision stands whatever the escalation does.
+    if (created.fresh)
+      await this.escalate(subject.id, subject.role).catch((error) =>
+        this.logger.error(
+          `escalation after the machine's decision failed: ${String(error)}`,
+        ),
+      );
     return { decided: decided && !!created.action };
   }
 
@@ -936,6 +982,122 @@ export class EnforcementService {
       });
     }
     return { demoted: true };
+  }
+
+  /**
+   * Whether what this account posts next waits for its scan before anyone
+   * but the author sees it.
+   *
+   * The strike system's throttle-first step: not a punishment on the
+   * record, a change to what happens between posting and being seen. The
+   * account can still write everything it could, and its own posts are
+   * visible to it immediately; what changes is that the machine looks
+   * before the feed does.
+   *
+   * Derived from the record, like standing: a decision an appeal overturns
+   * stops counting here the moment it is reversed. See
+   * docs/MODERATION_AUTOMATION.md, Phase 4.
+   */
+  async uploadGated(userId: string): Promise<boolean> {
+    if (EnforcementService.gateAfter <= 0) return false;
+    const since = new Date(
+      Date.now() - EnforcementService.gateWindowDays * DAY,
+    );
+    const removals = await this.prisma.moderationAction.count({
+      where: {
+        subjectId: userId,
+        kind: ModerationKind.REMOVE,
+        reversedAt: null,
+        createdAt: { gte: since },
+      },
+    });
+    return removals >= EnforcementService.gateAfter;
+  }
+
+  /**
+   * What the record now says about an account, worked after a fresh
+   * decision lands on it.
+   *
+   * Strikes are the decisions that still stand -- WARN and REMOVE alike,
+   * whoever made them -- counted over the strike window. Past the review
+   * line, one case is filed proposing that a person looks at the account:
+   * deduplicated against the one already open, because a machine that
+   * files the same proposal every time a repeat upload trips it is noise.
+   * Crossing the line, or the gate's, tells the account -- both facts are
+   * visible on its own record, and platforms that say nothing at the
+   * threshold get the appeal only after the suspension. Nothing here
+   * suspends, bans, or restricts: the case asks, a person decides.
+   *
+   * Called outside the decision's transaction, on purpose: the escalation
+   * is a consequence of the record, not part of writing it, and a failure
+   * here must not unmake a decision that stands.
+   */
+  private async escalate(subjectId: string, role: UserRole): Promise<void> {
+    // Anything about the team stays human, whatever the record says.
+    if (role !== UserRole.USER) return;
+
+    const since = new Date(
+      Date.now() - EnforcementService.strikeWindowDays * DAY,
+    );
+    const recent = await this.prisma.moderationAction.findMany({
+      where: {
+        subjectId,
+        kind: { in: [ModerationKind.WARN, ModerationKind.REMOVE] },
+        reversedAt: null,
+        createdAt: { gte: since },
+      },
+      select: { number: true, kind: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const strikes = recent.length;
+    const removals = recent.filter(
+      (a) =>
+        a.kind === ModerationKind.REMOVE &&
+        a.createdAt.getTime() >=
+          Date.now() - EnforcementService.gateWindowDays * DAY,
+    ).length;
+
+    if (strikes >= EnforcementService.strikesForReview) {
+      const open = await this.prisma.report.findFirst({
+        where: {
+          target: ReportTarget.USER,
+          targetId: subjectId,
+          reporterId: null,
+          status: { in: OPEN },
+        },
+        select: { id: true },
+      });
+      if (!open) {
+        await this.prisma.report.create({
+          data: {
+            reporterId: null,
+            target: ReportTarget.USER,
+            targetId: subjectId,
+            reason: ReportReason.SOMETHING_ELSE,
+            detail:
+              `${strikes} decisions still stand on this account within ` +
+              `${EnforcementService.strikeWindowDays} days: cases ` +
+              `${recent.map((a) => a.number).join(', ')}. The machine ` +
+              `proposes a review; it does not suspend.`,
+          },
+        });
+        await this.reportFiled(ReportReason.SOMETHING_ELSE);
+        this.logger.log(
+          `account ${subjectId} proposed for review: ${strikes} strikes`,
+        );
+      }
+    }
+
+    const said: PushText[] = [];
+    if (strikes === EnforcementService.strikesForReview) {
+      said.push(say('mod_strikes_review'));
+    }
+    if (removals === EnforcementService.gateAfter) {
+      said.push(say('mod_gate_start'));
+    }
+    if (said.length > 0) {
+      this.tellSubject(subjectId, { title: 'Kyron', body: said });
+    }
   }
 
   /**

@@ -35,6 +35,10 @@ export const hr: Copy = {
   mod_removed_other: 'Nešto što ste objavili je uklonjeno.',
   mod_demoted_post:
     'Manje će ljudi vidjeti vašu objavu dok može kršiti pravila.',
+  mod_strikes_review:
+    'Na vašem računu su ponovljene odluke i osoba će ih pregledati.',
+  mod_gate_start:
+    'Dok se stvari ne smire, ono što objavljujete provjerava se prije nego što to vidi itko drugi.',
   mod_warned: 'Vaš račun ima upozorenje.',
   mod_suspended_until: 'Vaš račun je suspendiran do {date}.',
   mod_banned: 'Vaš račun je zabranjen.',

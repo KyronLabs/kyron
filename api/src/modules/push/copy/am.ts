@@ -34,6 +34,8 @@ export const am: Copy = {
   mod_removed_message: 'በማህበረሰብ ውይይት ውስጥ ያለው መልዕክትዎ ተወግዷል።',
   mod_removed_other: 'የለጠፉት አንድ ነገር ተወግዷል።',
   mod_demoted_post: 'ልጥፉዎ ደንቦችን ሊሰብር እስከሚችል ድረስ በጥቂት ሰዎች ይታያል።',
+  mod_strikes_review: 'በመለዮዎ ላይ ድጋሚ የተመዘገቡ ውሳኔዎች አሉ፣ አንድ ሰው እነሱን ይመረምራል።',
+  mod_gate_start: 'ነገሮች እስኪረጋጋ ድረስ የሚለጥፉት ነገር ሌሎች ሰዎች ከመመልከታቸው በፊት ይፈተሻል።',
   mod_warned: 'መለያዎ ማስጠንቀቂያ አለው።',
   mod_suspended_until: 'መለያዎ እስከ {date} ድረስ ታግዷል።',
   mod_banned: 'መለያዎ ታግዷል።',

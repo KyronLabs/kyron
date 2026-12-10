@@ -252,3 +252,11 @@ that loses reach rather than a case), and the queue row only ever says
 whether the look happened. A `FAILED` scan is not a hidden violation -- the
 content stays exactly as it was, and the hash list and the reports still
 catch what this missed. See docs/MODERATION_AUTOMATION.md, Phases 2 and 3.
+
+The clean verdict does one more thing since Phase 4: it releases the strike
+gate's hold. What a gated account posts is born held (Phase 2's hold state,
+set at creation), and a scan that saw nothing -- no removal, no hold, no
+demotion -- is the look the gate waited for, so the hold lifts. It does not
+lift while a system report stands for the row: a hold with a case behind it
+is a person's to spend, not the scan's. A hold the classifiers' doubt put
+there was never the gate's, and ends the way a person ends it, as before.

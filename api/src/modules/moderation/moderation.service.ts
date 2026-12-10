@@ -57,6 +57,23 @@ export class ModerationService {
    * posts after they have been sent is not blocking -- the content still
    * arrived, and anything that reads the response can see it.
    */
+  /**
+   * Whether what this account posts next waits for its scan before anyone
+   * but the author sees it: the strike system's throttle-first step. See
+   * EnforcementService.uploadGated and docs/MODERATION_AUTOMATION.md,
+   * Phase 4.
+   */
+  async uploadGated(userId: string): Promise<boolean> {
+    return this.enforcement.uploadGated(userId);
+  }
+
+  /**
+   * The reader's filters, gathered once per feed request.
+   *
+   * Applied in the query rather than in the client. Hiding a blocked account's
+   * posts after they have been sent is not blocking -- the content still
+   * arrived, and anything that reads the response can see it.
+   */
   async filtersFor(userId: string): Promise<FeedFilters> {
     const [blocks, blockedBy, mutes, hidden] = await Promise.all([
       this.prisma.block.findMany({

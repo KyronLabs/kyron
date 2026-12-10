@@ -34,6 +34,9 @@ export const zh: Copy = {
   mod_removed_message: '你在社区聊天中的消息已被移除。',
   mod_removed_other: '你发布的内容已被移除。',
   mod_demoted_post: '在可能违反规则期间，更少的人会看到你的帖子。',
+  mod_strikes_review: '您的账户上有多项重复的处置记录，将会有人进行复核。',
+  mod_gate_start:
+    '在情况平息之前，您发布的内容会先经过检查，然后其他人才会看到。',
   mod_warned: '你的账号收到了一次警告。',
   mod_suspended_until: '你的账号已被暂停至 {date}。',
   mod_banned: '你的账号已被封禁。',

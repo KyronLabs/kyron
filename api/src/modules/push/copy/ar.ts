@@ -34,6 +34,8 @@ export const ar: Copy = {
   mod_removed_message: 'أُزيلت رسالتك في دردشة مجتمع.',
   mod_removed_other: 'أُزيل شيء نشرته.',
   mod_demoted_post: 'سيشاهد منشورك عدد أقل من الأشخاص ما دام قد يخالف القواعد.',
+  mod_strikes_review: 'قرارات متكررة مسجلة على حسابك، وسيراجعها شخص.',
+  mod_gate_start: 'حتى تهدأ الأمور، يُفحص ما تنشره قبل أن يراه أي شخص آخر.',
   mod_warned: 'تلقى حسابك تحذيرًا.',
   mod_suspended_until: 'حسابك موقوف حتى {date}.',
   mod_banned: 'تم حظر حسابك نهائيًا.',

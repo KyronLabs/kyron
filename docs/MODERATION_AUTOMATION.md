@@ -227,6 +227,24 @@ removes the "no automatic escalation" known limit from
 every case; the machine proposes, the queue holds, a person confirms anything
 that restricts an account.
 
+Phase 4 has landed, with one deliberate narrowing: the machine never proposes
+a suspension, only a review. Strikes are not stored anywhere -- they are read
+off the record the way standing is -- so every live `WARN` and `REMOVE` on an
+account within `MODERATION_STRIKES_WINDOW_DAYS` (180) is one strike, whoever
+made it, and an appeal that overturns one drops the count the moment it is
+reversed. At `MODERATION_STRIKES_FOR_REVIEW` (3), one system case is filed
+proposing that a person looks at the account -- deduplicated against the one
+already open, because a machine that files the same proposal on every repeat
+is noise -- and the account is told at the crossing, not on every strike
+after. At `MODERATION_GATE_AFTER` (2) removals within
+`MODERATION_GATE_WINDOW_DAYS` (90), the account's uploads are born into the
+Phase 2 hold instead of the feeds: its posts and comments still reach it
+instantly, but the scan is the look the gate waited for, and a scan that saw
+nothing lets them out -- unless a system report stands for the row, in which
+case a person already has it. Both thresholds are environment settings; set
+either to 0 and that tier is off. `applyStanding` is untouched: nothing here
+suspends, bans, or restricts, and a team account is never escalated about.
+
 ### Phase 5: virality and report-velocity triggers
 
 A post crossing a view threshold, or a burst of reports in an hour, jumps

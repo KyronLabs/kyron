@@ -35,6 +35,10 @@ export const eu: Copy = {
   mod_removed_other: 'Argitaratu zenuen zerbait kendu da.',
   mod_demoted_post:
     'Jende gutxiagok ikusiko du zure argitalpena arauak hautsi ditzakeen bitartean.',
+  mod_strikes_review:
+    'Zure kontuan erabaki errepikatuak daude eta pertsona batek berrikusiko ditu.',
+  mod_gate_start:
+    'Gauzak baretu arte, argitaratzen duzuna beste inork ikusi aurretik egiaztatzen da.',
   mod_warned: 'Zure kontuak ohartarazpen bat du.',
   mod_suspended_until: 'Zure kontua {date} arte etenda dago.',
   mod_banned: 'Zure kontua debekatu da.',

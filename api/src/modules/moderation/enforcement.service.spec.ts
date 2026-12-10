@@ -333,6 +333,11 @@ describe("the machine's decision", () => {
         // One staff account, so telling the team has somewhere to go.
         findMany: jest.fn().mockResolvedValue([{ id: 'admin' }]),
       },
+      // What the strike ladder reads after a fresh decision: nothing here
+      // stands yet, so crossing no threshold is the answer every time.
+      moderationAction: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
     });
   }
@@ -484,6 +489,11 @@ describe("the machine's removal of content", () => {
         }),
         findMany: jest.fn().mockResolvedValue([{ id: 'admin' }]),
         update: jest.fn().mockResolvedValue({}),
+      },
+      // What the strike ladder reads after a fresh decision: nothing stands
+      // on this account yet, so no threshold is crossed.
+      moderationAction: {
+        findMany: jest.fn().mockResolvedValue([]),
       },
       $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
     });
