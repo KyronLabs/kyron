@@ -559,9 +559,15 @@ run('enforcement, against a real database', () => {
     expect(mine[0].reports[0].reporter).toBeNull();
     expect(mine[0].reports[0].detail).toContain('Machine decision');
 
-    // The record has the machine's name on it: nobody's.
+    // The record has the machine's name on it: nobody's. Only a decision
+    // that stands counts; this account's earlier ban was reversed above.
     const onRecord = await prisma.moderationAction.findFirstOrThrow({
-      where: { subjectId: ids.cy, kind: ModerationKind.BAN },
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
     });
     expect(onRecord.moderatorId).toBeNull();
 
@@ -578,7 +584,12 @@ run('enforcement, against a real database', () => {
       note: 'Machine decision, no human reviewed it. The hash list matched.',
     });
     const again = await prisma.moderationAction.findMany({
-      where: { subjectId: ids.cy, kind: ModerationKind.BAN },
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
     });
     expect(again).toHaveLength(1);
   });
