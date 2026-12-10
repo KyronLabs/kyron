@@ -36,6 +36,10 @@ export const de: Copy = {
   mod_removed_other: 'Etwas, das du gepostet hast, wurde entfernt.',
   mod_demoted_post:
     'Weniger Menschen sehen deinen Beitrag, solange er möglicherweise gegen die Regeln verstößt.',
+  mod_strikes_review:
+    'Auf deinem Konto liegen wiederholte Entscheidungen, und eine Person wird sie prüfen.',
+  mod_gate_start:
+    'Bis sich die Lage beruhigt, wird geprüft, was du postest, bevor es jemand anderes sieht.',
   mod_warned: 'Dein Konto hat eine Verwarnung.',
   mod_suspended_until: 'Dein Konto ist bis {date} gesperrt.',
   mod_banned: 'Dein Konto wurde dauerhaft gesperrt.',

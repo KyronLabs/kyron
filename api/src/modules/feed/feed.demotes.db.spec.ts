@@ -32,7 +32,9 @@ run('demoted posts, against a real database', () => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     const moderation = new ModerationService(
       prisma as PrismaService,
-      {} as unknown as EnforcementService,
+      {
+        uploadGated: () => Promise.resolve(false),
+      } as unknown as EnforcementService,
     );
     feed = new FeedService(
       prisma as PrismaService,

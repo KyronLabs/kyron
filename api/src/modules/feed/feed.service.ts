@@ -393,6 +393,16 @@ export class FeedService {
 
     const topicIds = await this.topicLinks(input.topics ?? []);
 
+    // The strike system's throttle: an account with repeated confirmed
+    // removals posts into the hold state, and its scan -- which is already
+    // queued below -- is the look that lets it out. See
+    // EnforcementService.uploadGated and docs/MODERATION_AUTOMATION.md,
+    // Phase 4. The author still sees their own held post, so the send
+    // behaves exactly as it does ungated from where they sit.
+    const held = (await this.moderation.uploadGated(authorId))
+      ? { heldAt: new Date() }
+      : {};
+
     let post;
     try {
       post = await this.prisma.post.create({
@@ -402,6 +412,7 @@ export class FeedService {
           communityId: input.communityId,
           replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
           quotedPostId: input.quotedPostId,
+          ...held,
           media: {
             create: media.map((item, index) => ({
               url: item.url,
@@ -2290,6 +2301,12 @@ export class FeedService {
     }[],
     clientRequestId?: string,
   ) {
+    // The same gate as a post: what a gated account says waits for its
+    // scan, like a held comment already does for everybody including its
+    // author.
+    const held = (await this.moderation.uploadGated(authorId))
+      ? { heldAt: new Date() }
+      : {};
     try {
       const comment = await this.prisma.comment.create({
         data: {
@@ -2298,6 +2315,7 @@ export class FeedService {
           parentId,
           content: content.trim(),
           ...(clientRequestId ? { clientRequestId } : {}),
+          ...held,
           media: {
             create: media.map((item, index) => ({
               url: item.url,

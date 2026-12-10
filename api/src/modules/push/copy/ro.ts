@@ -36,6 +36,10 @@ export const ro: Copy = {
   mod_removed_other: 'Ceva ce ai publicat a fost eliminat.',
   mod_demoted_post:
     'Mai puțini oameni vor vedea postarea ta cât timp poate încălca regulile.',
+  mod_strikes_review:
+    'Pe contul tău există decizii repetate, iar o persoană le va examina.',
+  mod_gate_start:
+    'Până când lucrurile se liniștesc, ceea ce postești este verificat înainte ca altcineva să-l vadă.',
   mod_warned: 'Contul tău are un avertisment.',
   mod_suspended_until: 'Contul tău este suspendat până la {date}.',
   mod_banned: 'Contul tău a fost interzis.',

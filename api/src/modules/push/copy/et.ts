@@ -35,6 +35,10 @@ export const et: Copy = {
   mod_removed_other: 'Midagi, mille avaldasid, eemaldati.',
   mod_demoted_post:
     'Vähem inimesi näeb su postitust, seni kuni see võib reegleid rikkuda.',
+  mod_strikes_review:
+    'Sinu kontol on korduvad otsused ja inimene vaatab need üle.',
+  mod_gate_start:
+    'Kuni asjad rahunevad, kontrollitakse seda, mida postitad, enne kui keegi muu seda näeb.',
   mod_warned: 'Sinu kontole anti hoiatus.',
   mod_suspended_until: 'Sinu konto on peatatud kuni {date}.',
   mod_banned: 'Sinu konto on blokeeritud.',

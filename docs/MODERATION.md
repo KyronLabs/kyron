@@ -224,9 +224,13 @@ holder is held to.
 - **Staff on an app from before community chats** see a community chat
   message report as a post, and acting on it fails safely ("No such post"):
   the app sends the message's id as a post's. Update the app to judge them.
-- **No automatic escalation.** Repeated warnings do not turn into a
-  suspension by themselves. The reviewer sees the account's record on every
-  case and decides.
+- **Escalation proposes, a person confirms.** The record escalates on its
+  own, but never into a restriction: at three decisions that still stand
+  within 180 days, one case is filed proposing that a person looks at the
+  account ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md), Phase 4),
+  and at two removals within 90 days what the account posts waits for its
+  scan. Overturn a decision and it stops counting that moment. Nothing here
+  suspends or bans without a person.
 - **Translated, except the team's own words.** Account status, a case, the
   appeal form, the ban screen, the report form, the rows in Notifications and
   Your reports, and the pushes are in every language the app has, dates

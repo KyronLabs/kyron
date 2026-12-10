@@ -35,6 +35,10 @@ export const ms: Copy = {
   mod_removed_other: 'Sesuatu yang anda siarkan telah dialih keluar.',
   mod_demoted_post:
     'Lebih kurang orang akan melihat siaran anda selagi ia mungkin melanggar peraturan.',
+  mod_strikes_review:
+    'Ada keputusan berulang pada akaun anda, dan seseorang akan menyemaknya.',
+  mod_gate_start:
+    'Sehingga keadaan reda, apa yang anda siarkan disemak sebelum orang lain melihatnya.',
   mod_warned: 'Akaun anda menerima amaran.',
   mod_suspended_until: 'Akaun anda digantung sehingga {date}.',
   mod_banned: 'Akaun anda telah diharamkan.',

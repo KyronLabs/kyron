@@ -35,6 +35,10 @@ export const af: Copy = {
   mod_removed_other: 'Iets wat jy geplaas het, is verwyder.',
   mod_demoted_post:
     'Minder mense sal jou plasing sien terwyl dit moontlik die reëls breek.',
+  mod_strikes_review:
+    "Herhaalde beslissings staan teen jou rekening, en 'n persoon sal dit hersien.",
+  mod_gate_start:
+    'Tot dinge bedaar, word wat jy plaas eers gekyk voordat iemand anders dit sien.',
   mod_warned: "Jou rekening het 'n waarskuwing.",
   mod_suspended_until: 'Jou rekening is opgeskort tot {date}.',
   mod_banned: 'Jou rekening is verban.',

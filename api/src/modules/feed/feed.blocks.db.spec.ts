@@ -36,7 +36,9 @@ run('hidden posts and blocks, against a real database', () => {
     delivery = new RecordingDelivery();
     moderation = new ModerationService(
       prisma as PrismaService,
-      {} as unknown as EnforcementService,
+      {
+        uploadGated: () => Promise.resolve(false),
+      } as unknown as EnforcementService,
     );
     feed = new FeedService(
       prisma as PrismaService,

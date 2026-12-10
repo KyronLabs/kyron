@@ -35,6 +35,10 @@ export const fi: Copy = {
   mod_removed_other: 'Jotain julkaisemaasi poistettiin.',
   mod_demoted_post:
     'Vähemmän ihmisiä näkee julkaisusi, niin kauan kuin se voi rikkoa sääntöjä.',
+  mod_strikes_review:
+    'Tililläsi on toistuvia päätöksiä, ja henkilö tarkistaa ne.',
+  mod_gate_start:
+    'Kunnes asiat rauhoittuvat, se mitä julkaiset tarkistetaan ennen kuin kukaan muu näkee sen.',
   mod_warned: 'Tilisi on saanut varoituksen.',
   mod_suspended_until: 'Tilisi on jäädytetty {date} asti.',
   mod_banned: 'Tilisi on suljettu pysyvästi.',

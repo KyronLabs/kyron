@@ -35,6 +35,10 @@ export const da: Copy = {
   mod_removed_other: 'Noget, du har slået op, er fjernet.',
   mod_demoted_post:
     'Færre mennesker ser dit opslag, mens det muligvis bryder reglerne.',
+  mod_strikes_review:
+    'Der er gentagne afgørelser på din konto, og et menneske gennemgår dem.',
+  mod_gate_start:
+    'Indtil tingene falder til ro, bliver det, du poster, tjekket, før andre ser det.',
   mod_warned: 'Din konto har fået en advarsel.',
   mod_suspended_until: 'Din konto er suspenderet indtil {date}.',
   mod_banned: 'Din konto er blevet udelukket.',

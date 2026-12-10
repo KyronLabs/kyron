@@ -185,6 +185,8 @@ describe('FeedService', () => {
         mutedPhrases: [] as string[],
       }),
     ),
+    // Nobody is behind the strike gate unless a test says so.
+    uploadGated: jest.fn(() => Promise.resolve(false)),
   };
 
   const relation = () => ({

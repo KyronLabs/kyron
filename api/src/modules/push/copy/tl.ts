@@ -35,6 +35,10 @@ export const tl: Copy = {
   mod_removed_other: 'May inalis na isang bagay na pinost mo.',
   mod_demoted_post:
     'Mas kaunting tao ang makakakita ng iyong post habang maaari nitong labagin ang mga patakaran.',
+  mod_strikes_review:
+    'May mga paulit-ulit na desisyon sa iyong account, at titingnan ito ng isang tao.',
+  mod_gate_start:
+    'Hanggang gumanda ang sitwasyon, tinitingnan muna ang iyong post bago ito makita ng iba.',
   mod_warned: 'May babala ang iyong account.',
   mod_suspended_until: 'Suspendido ang iyong account hanggang {date}.',
   mod_banned: 'Na-ban ang iyong account.',

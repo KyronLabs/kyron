@@ -36,6 +36,10 @@ export const fr: Copy = {
   mod_removed_other: 'Un de vos contenus a été supprimé.',
   mod_demoted_post:
     "Moins de personnes verront votre publication tant qu'elle pourrait enfreindre les règles.",
+  mod_strikes_review:
+    'Des décisions répétées figurent sur votre compte, et une personne les examinera.',
+  mod_gate_start:
+    "Jusqu'à ce que les choses se calment, ce que vous publiez est vérifié avant que quiconque d'autre le voie.",
   mod_warned: 'Votre compte a reçu un avertissement.',
   mod_suspended_until: 'Votre compte est suspendu jusqu’au {date}.',
   mod_banned: 'Votre compte a été banni.',

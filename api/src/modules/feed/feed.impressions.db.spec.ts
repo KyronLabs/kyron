@@ -41,7 +41,9 @@ run('For You, against a real database', () => {
       // Only its filters are read here, and they come from the database.
       new ModerationService(
         prisma as PrismaService,
-        {} as unknown as EnforcementService,
+        {
+          uploadGated: () => Promise.resolve(false),
+        } as unknown as EnforcementService,
       ),
       new RankingService(),
       { tell: () => undefined } as unknown as DeliveryService,

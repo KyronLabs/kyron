@@ -9,6 +9,7 @@ import {
   MediaScanJob,
   ModerationKind,
   ReportReason,
+  ReportStatus,
   ReportTarget,
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
@@ -24,6 +25,9 @@ const WORDS: Record<string, string> = {
   [ReportReason.VIOLENCE]: 'violence',
   [ReportReason.HATE]: 'hate speech',
 };
+
+/** What counts as a case still open, here and in EnforcementService. */
+const OPEN = [ReportStatus.RECEIVED, ReportStatus.REVIEWING];
 
 /**
  * Works the scan queue, one post or comment at a time.
@@ -215,13 +219,42 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
               ReportReason.SOMETHING_ELSE,
             note: `the classifier saw ${borderline.category} at ${this.percent(borderline.confidence)} confidence`,
           });
-        } else if (job.target === ReportTarget.POST) {
+        } else {
           // Nothing flagged this time. An edit that washed the post clean is
           // what asked for the look, so the edit gets its reach back.
-          await this.prisma.post.updateMany({
-            where: { id: job.targetId, demotedAt: { not: null } },
-            data: { demotedAt: null },
+          if (job.target === ReportTarget.POST) {
+            await this.prisma.post.updateMany({
+              where: { id: job.targetId, demotedAt: { not: null } },
+              data: { demotedAt: null },
+            });
+          }
+
+          // And a hold with no case behind it was the strike gate's, not a
+          // person's: the scan was the look the gate waited for, and the
+          // scan saw nothing. A hold a case is waiting on -- the system
+          // report autoHold files -- stays held for that person.
+          const open = await this.prisma.report.findFirst({
+            where: {
+              target: job.target,
+              targetId: job.targetId,
+              reporterId: null,
+              status: { in: OPEN },
+            },
+            select: { id: true },
           });
+          if (!open) {
+            if (job.target === ReportTarget.POST) {
+              await this.prisma.post.updateMany({
+                where: { id: job.targetId, heldAt: { not: null } },
+                data: { heldAt: null },
+              });
+            } else {
+              await this.prisma.comment.updateMany({
+                where: { id: job.targetId, heldAt: { not: null } },
+                data: { heldAt: null },
+              });
+            }
+          }
         }
       }
 

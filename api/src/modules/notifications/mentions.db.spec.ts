@@ -47,7 +47,9 @@ run('mentions, against a real database', () => {
       prisma as PrismaService,
       new ModerationService(
         prisma as PrismaService,
-        {} as unknown as EnforcementService,
+        {
+          uploadGated: () => Promise.resolve(false),
+        } as unknown as EnforcementService,
       ),
       new RankingService(),
       delivery,

@@ -35,6 +35,10 @@ export const cs: Copy = {
   mod_removed_other: 'Něco, co jste zveřejnili, bylo odstraněno.',
   mod_demoted_post:
     'Váš příspěvek uvidí méně lidí, dokud může porušovat pravidla.',
+  mod_strikes_review:
+    'Na vašem účtu jsou opakovaná rozhodnutí a člověk je přezkoumá.',
+  mod_gate_start:
+    'Dokud se věci uklidní, je to, co zveřejníte, zkontrolováno, než to uvidí kdokoli jiný.',
   mod_warned: 'Váš účet dostal varování.',
   mod_suspended_until: 'Váš účet je pozastaven do {date}.',
   mod_banned: 'Váš účet byl zablokován.',

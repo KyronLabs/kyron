@@ -102,6 +102,12 @@ function build(parts: {
     },
     comment: {
       findUnique: jest.fn(() => Promise.resolve(parts.subject ?? null)),
+      // What the machine's clean answer does to a gate hold.
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+    },
+    report: {
+      // No open system report stands for the subject unless a test says so.
+      findFirst: jest.fn(() => Promise.resolve(null)),
     },
   };
   if (parts.fetchBytes) {
@@ -315,6 +321,86 @@ describe('MediaScanWorker', () => {
       where: { id: 'post-1', demotedAt: { not: null } },
       data: { demotedAt: null },
     });
+  });
+
+  it('a clean scan releases a gate hold when no system report stands for it', async () => {
+    const queue = fakeQueue([job()]);
+    const { worker, prisma } = build({
+      queue,
+      text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+
+    await worker.drain();
+
+    expect(prisma.report.findFirst).toHaveBeenCalledWith({
+      where: {
+        target: 'POST',
+        targetId: 'post-1',
+        reporterId: null,
+        status: { in: ['RECEIVED', 'REVIEWING'] },
+      },
+      select: { id: true },
+    });
+    expect(prisma.post.updateMany).toHaveBeenCalledWith({
+      where: { id: 'post-1', heldAt: { not: null } },
+      data: { heldAt: null },
+    });
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('a clean scan leaves a hold alone while a system report waits on it', async () => {
+    const queue = fakeQueue([job()]);
+    const { worker, prisma } = build({
+      queue,
+      text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+    (prisma.report.findFirst as jest.Mock).mockReturnValue(
+      Promise.resolve({ id: 'r-1' }),
+    );
+
+    await worker.drain();
+
+    expect(prisma.post.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: { heldAt: null } }),
+    );
+    expect(prisma.comment.updateMany).not.toHaveBeenCalled();
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('a clean scan of a held comment releases it', async () => {
+    const queue = fakeQueue([
+      job({ target: ReportTarget.COMMENT, targetId: 'c-1' }),
+    ]);
+    const { worker, prisma } = build({
+      queue,
+      text: () => Promise.resolve(verdict(false, 0.01, 'ok')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+
+    await worker.drain();
+
+    expect(prisma.comment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c-1', heldAt: { not: null } },
+      data: { heldAt: null },
+    });
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
   });
 
   it('a clean scan of a demoted post gives it its reach back', async () => {

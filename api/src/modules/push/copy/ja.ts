@@ -35,6 +35,10 @@ export const ja: Copy = {
   mod_removed_other: 'あなたが投稿したものが削除されました。',
   mod_demoted_post:
     'ルールに違反している可能性がある間、あなたの投稿はより少ない人に表示されます。',
+  mod_strikes_review:
+    'あなたのアカウントには繰り返しの決定が記録されており、担当者が確認します。',
+  mod_gate_start:
+    '状況が落ち着くまで、あなたの投稿は他の人が見る前に確認されます。',
   mod_warned: 'アカウントに警告があります。',
   mod_suspended_until: 'アカウントは{date}まで一時停止されています。',
   mod_banned: 'アカウントが停止されました。',
