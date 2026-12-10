@@ -771,7 +771,8 @@ run('enforcement, against a real database', () => {
       (await prisma.post.findUniqueOrThrow({ where: { id: grey } })).heldAt,
     ).not.toBeNull();
 
-    // The warning leaves the post up, but the wait is over either way: a
+    // The warning leaves the post up -- the caller says so, the same way
+    // the earlier warning test does -- but the wait is over either way: a
     // person has decided.
     await svc.act(admin, {
       kind: ModerationKind.WARN,
@@ -779,6 +780,7 @@ run('enforcement, against a real database', () => {
       message: 'This post skirted the line. It stays up; the record notes it.',
       target: ReportTarget.POST,
       targetId: grey,
+      removeContent: false,
     });
     const row = await prisma.post.findUniqueOrThrow({ where: { id: grey } });
     expect(row.heldAt).toBeNull();

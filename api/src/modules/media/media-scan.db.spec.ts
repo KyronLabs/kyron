@@ -12,6 +12,12 @@ import { MediaScanQueue } from './media-scan-queue.service';
  * database. Run it before changing anything here:
  *
  *   MODERATION_TEST_DATABASE_URL=postgresql://... npx jest media-scan.db
+ *
+ * CI runs every db spec against one shared Postgres, and the feed specs
+ * running alongside really enqueue their own posts and comments -- so a bare
+ * `claim()` here can hand back a stranger's row. Every read of the queue
+ * therefore drains through `claimOurs`, which finishes foreign rows and
+ * keeps going until the subject under test comes out.
  */
 const url = process.env.MODERATION_TEST_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -26,6 +32,17 @@ run('the scan queue, against a real database', () => {
     userId: randomUUID(),
   });
 
+  async function claimOurs(targetId: string) {
+    for (let i = 0; i < 50; i++) {
+      const job = await queue.claim();
+      if (!job) return null;
+      if (job.targetId === targetId) return job;
+      // A feed spec running alongside enqueued real rows; let them go.
+      await queue.finish(job.id);
+    }
+    throw new Error('the queue never handed out the subject under test');
+  }
+
   beforeAll(() => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     queue = new MediaScanQueue(prisma as PrismaService);
@@ -39,7 +56,7 @@ run('the scan queue, against a real database', () => {
     const one = subject();
     await queue.enqueue(one);
 
-    const claimed = await queue.claim();
+    const claimed = await claimOurs(one.targetId);
     expect(claimed).toMatchObject({
       target: one.target,
       targetId: one.targetId,
@@ -47,8 +64,12 @@ run('the scan queue, against a real database', () => {
       attempts: 1,
     });
 
-    // Claimed by this worker: nobody else takes it while it runs.
-    await expect(queue.claim()).resolves.toBeNull();
+    // Claimed by this worker: the row stays RUNNING until it is finished,
+    // so nobody takes it again before the stale window passes.
+    const row = await prisma.mediaScanJob.findUniqueOrThrow({
+      where: { id: claimed!.id },
+    });
+    expect(row.status).toBe('RUNNING');
 
     await queue.finish(claimed!.id);
     await expect(
@@ -60,7 +81,7 @@ run('the scan queue, against a real database', () => {
     const one = subject();
     await queue.enqueue(one);
 
-    const first = await queue.claim();
+    const first = await claimOurs(one.targetId);
     expect(first).not.toBeNull();
 
     // The edit re-queues the same row: pending again, attempts back to zero.
@@ -72,8 +93,8 @@ run('the scan queue, against a real database', () => {
     expect(row.attempts).toBe(0);
     expect(row.claimedAt).toBeNull();
 
-    // Nothing left waiting for the tests after this one.
-    const drained = await queue.claim();
+    // Nothing left of this test's own work for the next one.
+    const drained = await claimOurs(one.targetId);
     await queue.finish(drained!.id);
   });
 
@@ -81,7 +102,7 @@ run('the scan queue, against a real database', () => {
     const one = subject();
     await queue.enqueue(one);
 
-    const job = await queue.claim();
+    const job = await claimOurs(one.targetId);
     await queue.fail(job!, 'the classifier answered 503');
     await expect(
       prisma.mediaScanJob.findUniqueOrThrow({ where: { id: job!.id } }),
@@ -91,7 +112,7 @@ run('the scan queue, against a real database', () => {
     });
 
     // The last attempt: failing it now gives up, with the content untouched.
-    const last = await queue.claim();
+    const last = await claimOurs(one.targetId);
     await prisma.mediaScanJob.update({
       where: { id: last!.id },
       data: { attempts: MediaScanQueue.maxAttempts },
@@ -109,7 +130,7 @@ run('the scan queue, against a real database', () => {
     const one = subject();
     await queue.enqueue(one);
 
-    const first = await queue.claim();
+    const first = await claimOurs(one.targetId);
     expect(first).not.toBeNull();
 
     // Nobody will ever finish it: the process died mid-scan. After the
@@ -120,7 +141,7 @@ run('the scan queue, against a real database', () => {
         claimedAt: new Date(Date.now() - MediaScanQueue.staleAfterMs - 1000),
       },
     });
-    const again = await queue.claim();
+    const again = await claimOurs(one.targetId);
     expect(again?.id).toBe(first!.id);
     await queue.finish(again!.id);
   });
