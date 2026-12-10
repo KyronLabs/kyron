@@ -110,7 +110,8 @@ void main() {
           'media': {
             'url': 'https://cdn.invalid/post-media/clip.mp4',
             'kind': 'VIDEO',
-            'thumbnailUrl': 'https://cdn.invalid/post-media/clip.mp4.poster.jpg',
+            'thumbnailUrl':
+                'https://cdn.invalid/post-media/clip.mp4.poster.jpg',
             'durationMs': 8000,
           },
         }),
@@ -122,7 +123,8 @@ void main() {
     ));
 
     expect(done.url, 'https://cdn.invalid/post-media/clip.mp4');
-    expect(done.thumbnailUrl, 'https://cdn.invalid/post-media/clip.mp4.poster.jpg');
+    expect(done.thumbnailUrl,
+        'https://cdn.invalid/post-media/clip.mp4.poster.jpg');
     expect(done.error, isNull);
     // The whole clip went up as one acknowledged piece.
     expect(adapter.bodies.last, hasLength(8192));

@@ -353,8 +353,7 @@ class SendOutbox {
 
   /// Told when a queued send became a message, so the thread it was written
   /// in can swap the bubble it drew for the one that exists.
-  final void Function(OutboxSend send, DirectMessage message)?
-      onMessagePosted;
+  final void Function(OutboxSend send, DirectMessage message)? onMessagePosted;
 
   /// Told when a send will not land, with its reason.
   final Future<void> Function(OutboxSend send, String error)? onGiveUp;

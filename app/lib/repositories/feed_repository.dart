@@ -271,8 +271,7 @@ class FeedRepository {
     final handle = await file.open();
     try {
       while (offset < total) {
-        final end =
-            offset + _chunkBytes < total ? offset + _chunkBytes : total;
+        final end = offset + _chunkBytes < total ? offset + _chunkBytes : total;
         await handle.setPosition(offset);
         final bytes = await handle.read(end - offset);
         final answer = await _putChunk(id, bytes, offset, total);
@@ -351,10 +350,10 @@ class FeedRepository {
         final mediaJson = res.data?['media'];
         return (
           received:
-              (res.data?['received'] as num?)?.toInt() ??
-                  offset + bytes.length,
-          media:
-              mediaJson is Map<String, dynamic> ? _uploadedFrom(mediaJson) : null,
+              (res.data?['received'] as num?)?.toInt() ?? offset + bytes.length,
+          media: mediaJson is Map<String, dynamic>
+              ? _uploadedFrom(mediaJson)
+              : null,
         );
       } on DioException catch (error) {
         final status = error.response?.statusCode;
@@ -372,9 +371,11 @@ class FeedRepository {
         // delay. The same rule the send queue keeps, applied to one piece:
         // a 4xx fails the same way every time, so it is not retried -- with
         // 408 and 429 excepted, which are the clock and the queue.
-        final refused =
-            status != null && status >= 400 && status < 500 &&
-                status != 408 && status != 429;
+        final refused = status != null &&
+            status >= 400 &&
+            status < 500 &&
+            status != 408 &&
+            status != 429;
         if (refused || attempt >= 2) rethrow;
         await Future<void>.delayed(Duration(seconds: 1 << attempt));
       }

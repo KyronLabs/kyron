@@ -169,7 +169,8 @@ void main() {
     expect(thread.state.messages.single.clientRequestId, drawn.id);
   });
 
-  test('a send the queue gave up on dims in its thread, and Retry hands it '
+  test(
+      'a send the queue gave up on dims in its thread, and Retry hands it '
       'back under the same id', () async {
     final repo = _Repo(const [])..fault = const SocketException('offline');
     final given = <OutboxSend>[];
@@ -235,7 +236,8 @@ void main() {
     expect(thread.state.messages.single.id, 'sent-1');
   });
 
-  test('a view-once send rides the queue, uploaded from its file when it '
+  test(
+      'a view-once send rides the queue, uploaded from its file when it '
       'goes out', () async {
     final repo = _Repo(const []);
     final (thread, outbox) = _wired(repo);
