@@ -917,7 +917,9 @@ model InterestSignal {
 
 model Report {
   id         String       @id @default(uuid()) @db.Uuid
-  reporterId String       @db.Uuid
+  /// Null when nobody human reported it: the machine did, and the queue
+  /// shows it as filed by the system. See EnforcementService.autoAct.
+  reporterId String?      @db.Uuid
   target     ReportTarget
   targetId   String       @db.Uuid
   reason     ReportReason
@@ -940,7 +942,7 @@ model Report {
   resolvedById String?   @db.Uuid
   actionId     String?   @db.Uuid
 
-  reporter   User              @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  reporter   User?             @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   resolvedBy User?             @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   action     ModerationAction? @relation(fields: [actionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 

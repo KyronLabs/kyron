@@ -517,4 +517,108 @@ run('enforcement, against a real database', () => {
     expect(inherited.actions[0].message).toContain(`case ${kept.number}`);
     expect(inherited.actions[0].appealBy).not.toBeNull();
   });
+
+  it('the machine bans, files an urgent case nobody reported, and stands behind it', async () => {
+    const cy = await user(ids.cy);
+    expect(cy.status).toBe(AccountStatus.ACTIVE);
+
+    const first = await svc.autoAct({
+      subjectId: ids.cy,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+    expect(first.decided).toBe(true);
+
+    const banned = await user(ids.cy);
+    expect(banned.status).toBe(AccountStatus.BANNED);
+    const restriction = restrictionOf(banned);
+    expect(restriction?.status).toBe('BANNED');
+    expect(refuses(restriction!, 'POST', undefined)).toBe(true);
+
+    // The account is told, in the words of the notice, and the team is told
+    // something urgent is waiting.
+    expect(
+      told.some(
+        (t) =>
+          t.userId === ids.cy &&
+          (t.body ?? '').toLowerCase().includes('banned') &&
+          (t.body ?? '').toLowerCase().includes('child safety'),
+      ),
+    ).toBe(true);
+    expect(told.some((t) => t.userId === ids.mod)).toBe(true);
+
+    // The case is in the queue, urgent, filed by nobody.
+    const { items } = await svc.reportQueue(mod);
+    const mine = items.filter(
+      (i) => i.target === ReportTarget.USER && i.targetId === ids.cy,
+    );
+    expect(mine).toHaveLength(1);
+    expect(mine[0].urgent).toBe(true);
+    expect(mine[0].reports[0].reporter).toBeNull();
+    expect(mine[0].reports[0].detail).toContain('Machine decision');
+
+    // The record has the machine's name on it: nobody's. Only a decision
+    // that stands counts; this account's earlier ban was reversed above.
+    const onRecord = await prisma.moderationAction.findFirstOrThrow({
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
+    });
+    expect(onRecord.moderatorId).toBeNull();
+
+    // The appeal exists for the day the match turns out wrong.
+    const standing = await svc.standing(ids.cy);
+    expect(standing.actions[0].appealBy).not.toBeNull();
+
+    // Uploading again makes no second case.
+    await svc.autoAct({
+      subjectId: ids.cy,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+    const again = await prisma.moderationAction.findMany({
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
+    });
+    expect(again).toHaveLength(1);
+  });
+
+  it('the machine never decides about the team: it only files the case', async () => {
+    const before = await prisma.moderationAction.count({
+      where: { subjectId: ids.mod },
+    });
+
+    await svc.autoAct({
+      subjectId: ids.mod,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+
+    expect(
+      await prisma.moderationAction.count({ where: { subjectId: ids.mod } }),
+    ).toBe(before);
+    const mod_ = await user(ids.mod);
+    expect(mod_.status).toBe(AccountStatus.ACTIVE);
+    // But the queue has it, urgent, for a person to decide.
+    const { items } = await svc.reportQueue(admin);
+    expect(
+      items.some(
+        (i) =>
+          i.target === ReportTarget.USER && i.targetId === ids.mod && i.urgent,
+      ),
+    ).toBe(true);
+  });
 });

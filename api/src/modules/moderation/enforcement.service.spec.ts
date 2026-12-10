@@ -313,3 +313,145 @@ describe('what the account is told', () => {
     );
   });
 });
+
+describe("the machine's decision", () => {
+  const input = {
+    subjectId: ADA.id,
+    kind: ModerationKind.BAN,
+    rule: ReportReason.CHILD_SAFETY,
+    message: 'Media you uploaded matched known child sexual abuse material.',
+    note: 'Machine decision, no human reviewed it. The hash list matched.',
+  };
+
+  function serviceWith(
+    subject: Record<string, unknown> | null,
+    tx: Record<string, unknown>,
+  ) {
+    return service({
+      user: {
+        findUnique: jest.fn().mockResolvedValue(subject),
+        // One staff account, so telling the team has somewhere to go.
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin' }]),
+      },
+      $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
+    });
+  }
+
+  function freshTx() {
+    return {
+      moderationAction: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        // What applyStanding reads back: the decision this very transaction
+        // has just written, as the database inside it would answer.
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ kind: ModerationKind.BAN, endsAt: null }]),
+        create: jest.fn().mockResolvedValue({
+          id: 'a1',
+          number: 12,
+          kind: ModerationKind.BAN,
+          rule: ReportReason.CHILD_SAFETY,
+          target: null,
+          endsAt: null,
+        }),
+      },
+      bannedIdentity: { upsert: jest.fn().mockResolvedValue({}) },
+      report: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+  }
+
+  it('bans, files the case in the queue, and tells the account', async () => {
+    const tx = freshTx();
+    const { svc, delivery } = serviceWith(
+      { id: ADA.id, role: UserRole.USER, status: 'ACTIVE', email: 'ada@x' },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: true });
+    const [[created]] = tx.moderationAction.create.mock.calls as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(created.data).toMatchObject({
+      subjectId: ADA.id,
+      moderatorId: null,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      removedContent: false,
+    });
+    expect(tx.bannedIdentity.upsert).toHaveBeenCalled();
+    const [[standing]] = tx.user.update.mock.calls as [
+      [{ data: { status: string } }],
+    ];
+    expect(standing.data.status).toBe('BANNED');
+    const [[filed]] = tx.report.create.mock.calls as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(filed.data).toMatchObject({
+      reporterId: null,
+      target: ReportTarget.USER,
+      targetId: ADA.id,
+      reason: ReportReason.CHILD_SAFETY,
+    });
+    // The account hears why, and the team hears that something is waiting.
+    expect(delivery.tell).toHaveBeenCalled();
+    expect(delivery.tellMany).toHaveBeenCalled();
+  });
+
+  it('never decides about the team: the case is filed, and a person decides', async () => {
+    const tx = freshTx();
+    const { svc, delivery } = serviceWith(
+      { id: 'mod', role: UserRole.MODERATOR, status: 'ACTIVE', email: 'm@x' },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: false });
+    expect(tx.moderationAction.create).not.toHaveBeenCalled();
+    expect(tx.bannedIdentity.upsert).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.report.create).toHaveBeenCalled();
+    expect(delivery.tell).not.toHaveBeenCalled();
+  });
+
+  it('a second match makes no second case and sends no second notice', async () => {
+    const tx = freshTx();
+    tx.moderationAction.findFirst.mockResolvedValue({
+      id: 'a0',
+      number: 3,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      target: null,
+      endsAt: null,
+    });
+    tx.report.findFirst.mockResolvedValue({ id: 'r0' });
+    const { svc, delivery } = serviceWith(
+      { id: ADA.id, role: UserRole.USER, status: 'BANNED', email: 'ada@x' },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: true });
+    expect(tx.moderationAction.create).not.toHaveBeenCalled();
+    expect(tx.report.create).not.toHaveBeenCalled();
+    expect(delivery.tell).not.toHaveBeenCalled();
+    // The team is still told: an attempt is worth knowing about.
+    expect(delivery.tellMany).toHaveBeenCalled();
+  });
+
+  it('a deleted account is nobody to decide about', async () => {
+    const tx = freshTx();
+    const { svc } = serviceWith(
+      { id: ADA.id, role: UserRole.USER, status: 'DELETED', email: 'ada@x' },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: false });
+    expect(tx.moderationAction.create).not.toHaveBeenCalled();
+    expect(tx.report.create).not.toHaveBeenCalled();
+  });
+});

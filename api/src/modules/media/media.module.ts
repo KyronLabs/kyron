@@ -4,6 +4,7 @@ import { SupabaseTokenModule } from '../auth/supabase-token.module';
 import { PrismaModule } from '../../infrastructure/prisma/prisma.module';
 import { MediaController } from './media.controller';
 import { MediaChunksService } from './media-chunks.service';
+import { MediaHashService } from './media-hash.service';
 import { MediaQueue } from './media-queue.service';
 import { MediaWorker } from './media-worker.service';
 import { MediaService } from './media.service';
@@ -25,10 +26,12 @@ import { TranscodeService } from './transcode.service';
   providers: [
     MediaService,
     MediaChunksService,
+    MediaHashService,
     TranscodeService,
     MediaQueue,
     MediaWorker,
   ],
-  exports: [MediaService],
+  // MediaHashService also screens what ProfileService stores publicly.
+  exports: [MediaService, MediaHashService],
 })
 export class MediaModule {}

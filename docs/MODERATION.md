@@ -209,7 +209,11 @@ holder is held to.
   from view; there is no separate image review. A community chat message's
   pictures are shown on its case (above), and kept when a community
   moderator deletes it; its author deleting it erases them, as it erases the
-  words.
+  words. What a public upload is, though, the machine now asks first: every
+  picture or clip attached to a post, and every profile picture or cover, is
+  matched against a shared hash list of material that cannot be on Kyron
+  before it is stored ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md),
+  Phase 1).
 - **Earlier versions of an edited chat message are kept but not yet shown**
   on the case. The snapshot is what it said when first reported.
 - **Community moderation is separate.** Community bans (`CommunityBan`) and
