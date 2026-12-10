@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/screens/splash_screen.dart';
+import 'package:kyron_app/widgets/app_logo.dart';
 
 /// The splash: the mark breathes while the app finds its bearings. It
 /// appears, vanishes, and appears again, and never settles.
@@ -9,7 +10,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
 
     double opacity() => tester
-        .widget<FadeTransition>(find.byType(FadeTransition))
+        .widget<FadeTransition>(
+          find.ancestor(
+            of: find.byType(AppLogo),
+            matching: find.byType(FadeTransition),
+          ),
+        )
         .opacity!
         .value;
 
