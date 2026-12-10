@@ -858,8 +858,9 @@ run('enforcement, against a real database', () => {
     // The machine proposes a review; it does not suspend.
     expect((await user(striker)).status).toBe(AccountStatus.ACTIVE);
 
-    // A fourth decision repeats the proposal to nobody: one open case is
-    // the review, two is noise.
+    // A fourth decision is a person's answer: the warning actions the
+    // proposal it reviewed, and while the strikes still stand, one fresh
+    // proposal replaces it -- never two open at once.
     await svc.act(mod, {
       subjectId: striker,
       kind: ModerationKind.WARN,
@@ -867,8 +868,21 @@ run('enforcement, against a real database', () => {
       message: 'A fourth decision on a record already proposed.',
     });
     expect(
+      (await prisma.report.findUniqueOrThrow({ where: { id: proposal.id } }))
+        .status,
+    ).toBe(ReportStatus.ACTIONED);
+    expect(
       await prisma.report.count({
         where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.report.count({
+        where: {
+          target: ReportTarget.USER,
+          targetId: striker,
+          status: { in: [ReportStatus.RECEIVED, ReportStatus.REVIEWING] },
+        },
       }),
     ).toBe(1);
 
@@ -888,6 +902,13 @@ run('enforcement, against a real database', () => {
           (t.body ?? '').includes('what you post is checked'),
       ),
     ).toBe(true);
+    // The removal adds no third proposal: the open one stands, and the
+    // dedupe files nothing behind it.
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
     expect(await svc.uploadGated(striker)).toBe(true);
     expect(await moderation.uploadGated(striker)).toBe(true);
 
