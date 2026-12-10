@@ -154,6 +154,7 @@ void main() {
     'ui_toast_sending',
     'ui_post_failed',
     'ui_post_discard',
+    'ui_comment_failed',
   };
 
   final used = <String, String>{};

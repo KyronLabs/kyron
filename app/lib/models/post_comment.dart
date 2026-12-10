@@ -66,6 +66,15 @@ class PostComment {
   /// no post in hand to say what it was a reply to.
   final FeedAuthor? onPostBy;
 
+  /// Where this row is in its journey to the server: drawn by the device
+  /// before the server has it ([PostSendState.sending]), refused and waiting
+  /// for its author's word ([PostSendState.failed]), or real
+  /// ([PostSendState.live]). Everything the server has answered for is live.
+  final PostSendState sendState;
+
+  /// Why the send failed, when it did. Shown on the row, under the words.
+  final String? sendError;
+
   const PostComment({
     required this.id,
     required this.content,
@@ -85,6 +94,8 @@ class PostComment {
     this.gifts = 0,
     this.topGifts = const [],
     this.onPostBy,
+    this.sendState = PostSendState.live,
+    this.sendError,
   });
 
   bool get isReply => parentId != null;
@@ -142,6 +153,9 @@ class PostComment {
     bool? saved,
     int? gifts,
     List<String>? topGifts,
+    PostSendState? sendState,
+    String? sendError,
+    bool clearSendError = false,
   }) =>
       PostComment(
         id: id,
@@ -162,6 +176,8 @@ class PostComment {
         gifts: gifts ?? this.gifts,
         topGifts: topGifts ?? this.topGifts,
         onPostBy: onPostBy,
+        sendState: sendState ?? this.sendState,
+        sendError: clearSendError ? null : (sendError ?? this.sendError),
       );
 
   /// This comment with the reader's like set to [wanted]. When the reader is

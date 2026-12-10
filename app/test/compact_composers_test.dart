@@ -53,7 +53,6 @@ Widget _bar(
           focus: FocusNode(),
           hintText: 'Add a comment',
           canSend: canSend,
-          sending: false,
           onSend: onSend ?? () {},
           canAttach: true,
           onAddMedia: () {},

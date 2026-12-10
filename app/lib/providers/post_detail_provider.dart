@@ -8,7 +8,12 @@ import '../models/feed_post.dart';
 import '../models/post_comment.dart';
 import '../models/post_media.dart';
 import '../repositories/feed_repository.dart';
+import '../services/send_outbox.dart';
 import '../utils/api_error_message.dart';
+import '../utils/client_request_id.dart';
+import 'comment_thread_provider.dart' show pendingRepliesProvider;
+import 'composer_provider.dart' show sendOutboxProvider;
+import 'current_user_provider.dart';
 import 'feed_provider.dart';
 
 /// One post and its thread.
@@ -437,16 +442,36 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
     }
   }
 
+  /// Uploads still running, by path -- handed to the send queue when the
+  /// comment leaves before they finish, so the same bytes are not sent twice.
+  final Map<String, Future<PendingMedia?>> _inFlightUploads = {};
+
   Future<void> _upload(PendingMedia pending) async {
     state = state.copyWith(media: [...state.media, pending]);
+    final running = _uploadOne(pending);
+    _inFlightUploads[pending.path] = running;
+    try {
+      await running;
+    } finally {
+      // Removed by path, not blindly: a retried attachment has already put a
+      // newer future in its place.
+      if (identical(_inFlightUploads[pending.path], running)) {
+        _inFlightUploads.remove(pending.path);
+      }
+    }
+  }
+
+  Future<PendingMedia?> _uploadOne(PendingMedia pending) async {
     try {
       final uploaded = await _repo.uploadMedia(pending);
       _replaceMedia(pending.path, uploaded);
+      return uploaded;
     } catch (e) {
       _replaceMedia(
         pending.path,
         pending.copyWith(error: describeApiError(e, sessionIsLive: true)),
       );
+      return null;
     }
   }
 
@@ -477,58 +502,100 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
     );
   }
 
-  /// Posts a comment, or a reply to [parentId]. Returns an error to show, or
-  /// null on success.
+  /// Sends a comment, or a reply to [parentId]. Returns an error to show, or
+  /// null when the send left for the queue.
+  ///
+  /// Nothing here waits on bytes: the comment is drawn from the device's own
+  /// state -- the words, the attachments as the tray shows them -- and the
+  /// queue takes the uploads still running and the create after them. What
+  /// the reader is looking at is what was written, with a clock saying it is
+  /// not on the server yet; when the queue cannot land it, the row dims in
+  /// place with its reason and its Retry.
   ///
   /// A comment carrying only a picture is a comment, which is what the server
   /// accepts too.
   Future<String?> comment(String content, {String? parentId}) async {
-    final hasContent = content.trim().isNotEmpty || state.media.isNotEmpty;
-    if (!hasContent || state.isSending || state.isUploading) return null;
+    final text = content.trim();
+    if (text.isEmpty && state.media.isEmpty) return null;
 
-    state = state.copyWith(isSending: true, clearError: true);
-    try {
-      final created = await _repo.addComment(
-        _postId,
-        content.trim(),
-        parentId: parentId,
-        media: state.media,
-      );
+    // One send, one id, minted here rather than at each attempt: every retry
+    // the queue makes carries the same one, so the server answers with the
+    // comment that already exists rather than writing a second one.
+    final send = OutboxSend(
+      id: clientRequestId(),
+      content: text,
+      media: List.of(state.media),
+      postId: _postId,
+      parentId: parentId,
+      createdAt: DateTime.now(),
+    );
 
-      if (parentId == null) {
-        // At the top, in either order: under Recent that is where the
-        // newest belongs, and under Top the reader has just written it and
-        // expects to see it -- not to hunt for it among the most liked.
-        state = state.copyWith(
-          comments: [created, ...state.comments],
-          isSending: false,
-          media: const [],
-        );
-      } else {
-        state = state.copyWith(
-          replies: {
-            ...state.replies,
-            parentId: [...(state.replies[parentId] ?? const []), created],
-          },
-          expanded: {...state.expanded, parentId},
-          isSending: false,
-          media: const [],
-        );
-        // The parent may be a reply itself, and its count lives wherever it
-        // is held. Bumping only the top-level list left a nested comment
-        // saying it had no answers while its answer was on screen under it.
-        final parent = _find(parentId);
-        if (parent != null) {
-          _replaceComment(parent.copyWith(replies: parent.replies + 1));
-        }
-      }
+    final me = _ref.read(currentUserProvider).value;
+    final drawn = PostComment(
+      id: send.id,
+      content: text,
+      createdAt: send.createdAt,
+      author: FeedAuthor(
+        id: me?.id ?? '',
+        name: me?.name,
+        username: me?.username,
+        avatarUrl: me?.avatarUrl,
+        verified: me?.verified ?? false,
+      ),
+      parentId: parentId,
+      mine: true,
+      postId: _postId,
+      media: [for (final item in send.media) item.asPlaceholder],
+      sendState: PostSendState.sending,
+    );
+    _ref.read(pendingRepliesProvider.notifier).add(drawn, send);
 
-      _bumpCommentCount(1);
-      return null;
-    } catch (e) {
-      state = state.copyWith(isSending: false);
-      return describeApiError(e, sessionIsLive: true);
+    // A reply's row is drawn under its parent, and a folded parent would
+    // hide it: the branch opens the moment the send leaves.
+    if (parentId != null) {
+      state = state.copyWith(expanded: {...state.expanded, parentId});
     }
+
+    // The uploads still going up belong to the send now. The queue waits for
+    // them and takes what landed; anything still airborne after that it
+    // fights for again from the file on disk.
+    await _ref
+        .read(sendOutboxProvider)
+        .enqueue(send, uploads: Map.of(_inFlightUploads));
+
+    // The words live in the queue now, so the tray has served its purpose.
+    state = state.copyWith(media: const [], clearError: true);
+    return null;
+  }
+
+  /// Puts the server's comment where the drawn row was, when the page is
+  /// open to see it. Called by the send queue, whose answer belongs to the
+  /// comment this page is about.
+  void commentDelivered(PostComment created) {
+    final parentId = created.parentId;
+    if (parentId == null) {
+      // At the top, in either order: under Recent that is where the
+      // newest belongs, and under Top the reader has just written it and
+      // expects to see it -- not to hunt for it among the most liked.
+      state = state.copyWith(comments: [created, ...state.comments]);
+    } else {
+      state = state.copyWith(
+        replies: {
+          ...state.replies,
+          parentId: [...(state.replies[parentId] ?? const []), created],
+        },
+        expanded: {...state.expanded, parentId},
+      );
+      // The parent may be a reply itself, and its count lives wherever it
+      // is held. Bumping only the top-level list left a nested comment
+      // saying it had no answers while its answer was on screen under it.
+      final parent = _find(parentId);
+      if (parent != null) {
+        _replaceComment(parent.copyWith(replies: parent.replies + 1));
+      }
+    }
+
+    _bumpCommentCount(1);
   }
 
   Future<String?> deleteComment(PostComment comment) async {

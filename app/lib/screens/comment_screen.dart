@@ -11,9 +11,12 @@ import '../models/post_comment.dart';
 import '../models/post_media.dart' show MediaKind;
 import '../providers/current_user_provider.dart';
 import '../providers/comment_thread_provider.dart';
+import '../providers/composer_provider.dart' show sendOutboxProvider;
 import '../providers/feed_provider.dart' show feedRepositoryProvider;
 import '../repositories/moderation_repository.dart' show ReportTarget;
 import '../routes.dart';
+import '../models/feed_post.dart' show PostSendState;
+import '../services/send_outbox.dart';
 import 'report_screen.dart';
 import '../utils/thread_layout.dart';
 import '../utils/media_basket.dart';
@@ -49,7 +52,6 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   PostComment? _replyingTo;
-  bool _sending = false;
 
   /// The same basket the post composer and the chat use, so a reply can carry
   /// a picture without this screen growing its own upload code.
@@ -147,10 +149,9 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
 
   /// Whether there is something to send. A picture on its own is a reply;
   /// an empty box is not. An attachment still uploading is fine: the send
-  /// waits for it ([MediaBasket.waitUntilSettled]) instead of the button
-  /// waiting for the writer to wait for it.
-  bool get _canSend =>
-      (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) && !_sending;
+  /// hands it to the queue, which waits for it rather than the writer
+  /// waiting for it.
+  bool get _canSend => _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
 
   Future<void> _send() async {
     final text = _box.text.trim();
@@ -159,33 +160,47 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
     final parent = _replyingTo ?? state.root;
     if (!_canSend || postId == null || parent == null) return;
 
-    setState(() => _sending = true);
-    try {
-      // The send waits for the bytes it names; the button did not wait for
-      // them. Failures stay in the tray carrying their errors, and only what
-      // landed goes with the reply.
-      await _media.waitUntilSettled();
-      final reply = await ref.read(feedRepositoryProvider).addComment(
-            postId,
-            text,
-            parentId: parent.id,
-            media: _media.ready,
-            // One send, one id: a retry cannot become a second reply.
-            clientRequestId: clientRequestId(),
-          );
-      _box.clear();
-      _media.clear();
-      setState(() => _replyingTo = null);
-      _notifier.added(reply);
-    } catch (error) {
-      if (mounted)
-        Toast.show(
-          context,
-          AppLocalizations.of(context).literalcouldNotPostThatReply,
-        );
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    // One send, one id: a retry cannot become a second reply.
+    final send = OutboxSend(
+      id: clientRequestId(),
+      content: text,
+      media: List.of(_media.items),
+      postId: postId,
+      parentId: parent.id,
+      createdAt: DateTime.now(),
+    );
+
+    // The reply appears now, from the device's own state -- the words, the
+    // attachments as the tray shows them -- with a clock saying it is not on
+    // the server yet. The queue does the work of making it true.
+    final me = ref.read(currentUserProvider).value;
+    final drawn = PostComment(
+      id: send.id,
+      content: text,
+      createdAt: send.createdAt,
+      author: FeedAuthor(
+        id: me?.id ?? '',
+        name: me?.name,
+        username: me?.username,
+        avatarUrl: me?.avatarUrl,
+        verified: me?.verified ?? false,
+      ),
+      parentId: parent.id,
+      mine: true,
+      postId: postId,
+      media: [for (final item in send.media) item.asPlaceholder],
+      sendState: PostSendState.sending,
+    );
+    ref
+        .read(pendingRepliesProvider.notifier)
+        .add(drawn, send, threadRootId: widget.commentId);
+
+    // The uploads still going up belong to the send now.
+    await ref.read(sendOutboxProvider).enqueue(send, uploads: _media.uploads);
+
+    _box.clear();
+    _media.clear();
+    setState(() => _replyingTo = null);
   }
 
   @override
@@ -248,12 +263,20 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
       ).scrollable;
     }
 
+    // The replies still going out belong on this page: drawn from the
+    // device's own state, threaded under whichever comment they answer, the
+    // same way every reply that did land is.
+    final pending = ref
+        .watch(pendingRepliesProvider)
+        .where((entry) => entry.threadRootId == widget.commentId)
+        .map((entry) => entry.display);
+
     // The root goes through the layout with everything else rather than being
     // drawn above it. Rendered separately it had no avatar and no rail, so its
     // text started a whole avatar's width left of every reply under it -- the
     // page read as a paragraph with an unrelated thread beneath.
     final layout = buildThreadLayout(
-      [root, ...state.replies],
+      [root, ...state.replies, ...pending],
       expanded: state.expanded,
       // Everything, on the page that exists to show everything. Folding here
       // would mean tapping into a reply and being shown one line of it.
@@ -348,7 +371,6 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
       onCancelReply: () => setState(() => _replyingTo = null),
       onChanged: (_) => setState(() {}),
       canSend: _canSend,
-      sending: _sending,
       onSend: _send,
       canAttach: _media.hasRoom,
       onAddMedia: _attachFromGallery,

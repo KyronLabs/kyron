@@ -15,6 +15,7 @@
 //
 // Kept out of the widget so it can be tested as a pure function, which matters
 // because a connector bug is invisible to a smoke test.
+import '../models/feed_post.dart' show PostSendState;
 import '../models/post_comment.dart';
 
 /// One rendered row of a thread.
@@ -282,7 +283,11 @@ CappedThread capBranches(List<PostComment> flat, {int maxReplies = 3}) {
     void walk(PostComment parent) {
       if (!walked.add(parent.id)) return;
       for (final reply in byParent[parent.id] ?? const <PostComment>[]) {
-        if (kept.length >= maxReplies) {
+        // A reply still going out is never cut: it is the conversation the
+        // reader is in this moment, and hiding it behind "View more replies"
+        // while it is being written would read as it not existing.
+        final optimistic = reply.sendState != PostSendState.live;
+        if (kept.length >= maxReplies && !optimistic) {
           cut = true;
           return;
         }
