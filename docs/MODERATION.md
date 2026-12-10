@@ -228,9 +228,6 @@ holder is held to.
   moderators and are not covered here ([MESSAGING.md](MESSAGING.md#community-chats)).
   A community chat message deleted by a community moderator keeps its words,
   so a report about it can still be judged.
-- **Staff on an app from before community chats** see a community chat
-  message report as a post, and acting on it fails safely ("No such post"):
-  the app sends the message's id as a post's. Update the app to judge them.
 - **Escalation proposes, a person confirms.** The record escalates on its
   own, but never into a restriction: at three decisions that still stand
   within 180 days, one case is filed proposing that a person looks at the
