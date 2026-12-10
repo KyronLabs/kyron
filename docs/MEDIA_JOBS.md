@@ -234,3 +234,20 @@ rows and left the `DONE` one alone, and a second `--commit` queued nothing.
 The download itself was served by a local stand-in, so what has **not** been
 exercised here is a real Supabase fetch — that path is the same
 `storage.downloadFile` the worker already uses in production.
+
+## The second queue: the scan stage
+
+The re-encode queue's shape earned a second tenant: the machine's look at
+what got stored. `MediaScanJob` is the same table shape claimed with
+`FOR UPDATE SKIP LOCKED`, worked by `MediaScanWorker` one post or comment at
+a time on the same five-second tick, retried the same bounded three times.
+
+It differs from the re-encode queue in two ways. One row per subject, not
+per file: a post's media and its words are judged together, and an edit
+re-queues the same row rather than adding a second one -- the newest look is
+the one that counts. And a finished scan is the normal end, not a
+side effect: the verdicts go to `EnforcementService` (a removal at high
+confidence, a hold for a person below it), and the queue row only ever says
+whether the look happened. A `FAILED` scan is not a hidden violation -- the
+content stays exactly as it was, and the hash list and the reports still
+catch what this missed. See docs/MODERATION_AUTOMATION.md, Phase 2.

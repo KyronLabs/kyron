@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { FeedService } from '../feed/feed.service';
 import { RankingService } from '../feed/ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import type { EnforcementService } from '../moderation/enforcement.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -465,6 +466,7 @@ run('gifts, against a real database', () => {
       ),
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     const [last] = await prisma.gift.findMany({
       where: { postId: post, senderId: ben },
@@ -500,6 +502,7 @@ run('gifts, against a real database', () => {
       ),
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     // Everyone sees the stack, not only those who gave: most valuable first,
     // three at most.
@@ -660,6 +663,7 @@ run('gifts, against a real database', () => {
         ),
         new RankingService(),
         delivery,
+        new MediaScanQueue(prisma as PrismaService),
       );
 
     it("pays the comment's author, counts on the comment, and leaves the post's gifts alone", async () => {

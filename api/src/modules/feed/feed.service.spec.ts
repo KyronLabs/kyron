@@ -10,6 +10,7 @@ import { FeedService, topGifts } from './feed.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { MediaService } from '../media/media.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import {
   RankingCandidate,
   RankingService,
@@ -242,6 +243,10 @@ describe('FeedService', () => {
       arg: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>),
     ) => (typeof arg === 'function' ? arg(prisma) : Promise.all(arg));
 
+    // The scan queue is only ever enqueued into; the specs below that pass
+    // through a create read it to say a post or comment was queued.
+    const scans = { enqueue: jest.fn(() => Promise.resolve()) };
+
     const moduleRef = await Test.createTestingModule({
       providers: [
         FeedService,
@@ -249,6 +254,7 @@ describe('FeedService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ModerationService, useValue: moderation },
         { provide: DeliveryService, useValue: delivery },
+        { provide: MediaScanQueue, useValue: scans },
       ],
     }).compile();
     return moduleRef.get(FeedService);
@@ -711,6 +717,9 @@ describe('FeedService', () => {
             authorId: 'author-9',
             deletedAt: null,
             author: { status: { not: 'BANNED' } },
+            // Held posts are spelled here, since this listing skips
+            // withFilters; the viewer sees none of them.
+            AND: [{ OR: [{ heldAt: null }, { authorId: VIEWER }] }],
           },
         }),
       );
@@ -1100,6 +1109,8 @@ describe('FeedService', () => {
             postId: 'p1',
             parentId: null,
             deletedAt: null,
+            // Nor a held comment, for anybody: it waits for its person.
+            heldAt: null,
             // Nor anything by a banned account.
             author: { status: { not: 'BANNED' } },
           },
@@ -1310,6 +1321,7 @@ describe('FeedService', () => {
           },
           { provide: ModerationService, useValue: moderation },
           { provide: DeliveryService, useValue: new RecordingDelivery() },
+          { provide: MediaScanQueue, useValue: { enqueue: jest.fn() } },
         ],
       }).compile();
 
@@ -1991,7 +2003,8 @@ describe('FeedService', () => {
       const args = post.findMany.mock.calls[0][0] as {
         where: { AND: { id?: { notIn: string[] } }[] };
       };
-      expect(args.where.AND[0].id).toEqual({
+      // AND[0] is the hold clause; what the reader hid comes after it.
+      expect(args.where.AND[1].id).toEqual({
         notIn: ['hidden-1', 'thread-1'],
       });
     });
@@ -2014,8 +2027,8 @@ describe('FeedService', () => {
       };
       // NOT at the clause level: Prisma's NestedStringFilter has no `mode`, so
       // `content: { not: { contains, mode } }` is rejected at query time and
-      // every feed request 500s once a word is muted.
-      expect(args.where.AND[0].NOT).toEqual({
+      // every feed request 500s once a word is muted. AND[0] is the hold.
+      expect(args.where.AND[1].NOT).toEqual({
         content: { contains: 'spoiler', mode: 'insensitive' },
       });
     });
@@ -2038,6 +2051,9 @@ describe('FeedService', () => {
             authorId: 'author-9',
             deletedAt: null,
             author: { status: { not: 'BANNED' } },
+            // Held posts are spelled here, since this listing skips
+            // withFilters; the viewer sees none of them.
+            AND: [{ OR: [{ heldAt: null }, { authorId: VIEWER }] }],
           },
         }),
       );
@@ -2056,7 +2072,9 @@ describe('FeedService', () => {
       const args = post.findMany.mock.calls[0][0] as {
         where: { AND: unknown[] };
       };
+      // The hold clause leads the AND; the words are the rest.
       expect(args.where.AND).toEqual([
+        { OR: [{ heldAt: null }, { authorId: VIEWER }] },
         { content: { contains: 'kyron', mode: 'insensitive' } },
         { content: { contains: 'wallet', mode: 'insensitive' } },
       ]);
@@ -2072,8 +2090,12 @@ describe('FeedService', () => {
       const args = post.findMany.mock.calls[0][0] as {
         where: { AND: unknown[] };
       };
-      expect(args.where.AND).toHaveLength(8);
-      expect(args.where.AND[7]).toEqual({
+      // Seven words, plus the hold clause ahead of them.
+      expect(args.where.AND).toHaveLength(8 + 1);
+      expect(args.where.AND[0]).toEqual({
+        OR: [{ heldAt: null }, { authorId: VIEWER }],
+      });
+      expect(args.where.AND[8]).toEqual({
         content: { contains: 'word7', mode: 'insensitive' },
       });
     });
@@ -2092,6 +2114,7 @@ describe('FeedService', () => {
         where: { AND: unknown[] };
       };
       expect(args.where.AND).toEqual([
+        { OR: [{ heldAt: null }, { authorId: VIEWER }] },
         { content: { contains: 'reading', mode: 'insensitive' } },
         { content: { contains: 'list', mode: 'insensitive' } },
         { content: { contains: 'http', mode: 'insensitive' } },

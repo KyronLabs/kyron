@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import type { DeliveryService } from '../push/delivery.service';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * For You against a real Postgres: the impressions statement, and paging a
@@ -44,6 +45,7 @@ run('For You, against a real database', () => {
       ),
       new RankingService(),
       { tell: () => undefined } as unknown as DeliveryService,
+      new MediaScanQueue(prisma as PrismaService),
     );
 
     for (const id of [reader, ...authors]) {

@@ -621,4 +621,167 @@ run('enforcement, against a real database', () => {
       ),
     ).toBe(true);
   });
+  it('the machine holds a doubtful post, and dismissing the case lets it go', async () => {
+    // Fresh rows: these tests share a database, and earlier ones left
+    // decisions standing.
+    const holder = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: holder,
+        email: email(`hold_${holder.slice(0, 8)}`),
+        username: `hold_${holder.slice(0, 20)}`,
+      },
+    });
+    const doubtful = (
+      await prisma.post.create({
+        data: { authorId: holder, content: 'the machine was not sure' },
+      })
+    ).id;
+
+    const { held } = await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: doubtful,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 70% confidence',
+    });
+    expect(held).toBe(true);
+
+    // The row says it is held, and the case says why -- filed by nobody.
+    const row = await prisma.post.findUniqueOrThrow({
+      where: { id: doubtful },
+    });
+    expect(row.heldAt).not.toBeNull();
+    expect(row.deletedAt).toBeNull();
+    const filed = await prisma.report.findFirstOrThrow({
+      where: { target: ReportTarget.POST, targetId: doubtful },
+    });
+    expect(filed.reporterId).toBeNull();
+    expect(filed.status).toBe(ReportStatus.RECEIVED);
+    expect(filed.detail).toContain('70%');
+
+    // Holding twice makes no second case.
+    await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: doubtful,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 70% confidence',
+    });
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.POST, targetId: doubtful },
+      }),
+    ).toBe(1);
+
+    // A person looked and found nothing: the hold lifts, the case closes.
+    await svc.dismiss(admin, ReportTarget.POST, doubtful);
+    const released = await prisma.post.findUniqueOrThrow({
+      where: { id: doubtful },
+    });
+    expect(released.heldAt).toBeNull();
+    expect(released.deletedAt).toBeNull();
+    const closed = await prisma.report.findUniqueOrThrow({
+      where: { id: filed.id },
+    });
+    expect(closed.status).toBe(ReportStatus.DISMISSED);
+  });
+
+  it('the machine removes a post: down, on the record, appealable, reports answered', async () => {
+    const poster = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: poster,
+        email: email(`rm_${poster.slice(0, 8)}`),
+        username: `rm_${poster.slice(0, 20)}`,
+      },
+    });
+    const gross = (
+      await prisma.post.create({
+        data: { authorId: poster, content: 'words the classifier was sure of' },
+      })
+    ).id;
+
+    const { decided } = await svc.autoAct({
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message:
+        'Your post was removed. It breaks the rules against sexual content.',
+      note: 'the classifier saw sexual at 97% confidence',
+      target: ReportTarget.POST,
+      targetId: gross,
+    });
+    expect(decided).toBe(true);
+
+    // Down the way its author deleting it would have taken it.
+    const row = await prisma.post.findUniqueOrThrow({ where: { id: gross } });
+    expect(row.deletedAt).not.toBeNull();
+
+    // On the record with nobody's name on it, the words kept as evidence.
+    const action = await prisma.moderationAction.findFirstOrThrow({
+      where: { subjectId: poster, kind: ModerationKind.REMOVE },
+    });
+    expect(action.moderatorId).toBeNull();
+    expect(action.removedContent).toBe(true);
+    expect(action.snapshot).toBe('words the classifier was sure of');
+
+    // The account is told why, and may appeal it.
+    expect(
+      told.some((t) => t.userId === poster && (t.body ?? '').length > 0),
+    ).toBe(true);
+    const standing = await svc.standing(poster);
+    expect(standing.actions[0].appealBy).not.toBeNull();
+
+    // Removing the same post again decides nothing new.
+    await svc.autoAct({
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message:
+        'Your post was removed. It breaks the rules against sexual content.',
+      note: 'the classifier saw sexual at 97% confidence',
+      target: ReportTarget.POST,
+      targetId: gross,
+    });
+    expect(
+      await prisma.moderationAction.count({
+        where: { subjectId: poster, kind: ModerationKind.REMOVE },
+      }),
+    ).toBe(1);
+  });
+
+  it('a person acting on a held post spends the hold, whichever way they call it', async () => {
+    const poster = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: poster,
+        email: email(`act_${poster.slice(0, 8)}`),
+        username: `act_${poster.slice(0, 20)}`,
+      },
+    });
+    const grey = (
+      await prisma.post.create({
+        data: { authorId: poster, content: 'held, then judged by a person' },
+      })
+    ).id;
+    await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: grey,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 75% confidence',
+    });
+    expect(
+      (await prisma.post.findUniqueOrThrow({ where: { id: grey } })).heldAt,
+    ).not.toBeNull();
+
+    // The warning leaves the post up, but the wait is over either way: a
+    // person has decided.
+    await svc.act(admin, {
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message: 'This post skirted the line. It stays up; the record notes it.',
+      target: ReportTarget.POST,
+      targetId: grey,
+    });
+    const row = await prisma.post.findUniqueOrThrow({ where: { id: grey } });
+    expect(row.heldAt).toBeNull();
+    expect(row.deletedAt).toBeNull();
+  });
 });
