@@ -218,8 +218,11 @@ holder is held to.
   matched against a shared hash list of material that cannot be on Kyron
   before it is stored ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md),
   Phase 1).
-- **Earlier versions of an edited chat message are kept but not yet shown**
-  on the case. The snapshot is what it said when first reported.
+- **Edited community chat messages are judged on everything they said.** A
+  case about one shows what each edit replaced, oldest first, alongside the
+  snapshot from when it was first reported -- an edit after a report cannot
+  quietly replace the words being judged. There is a limit of ten edits per
+  message; all of them are on the case.
 - **Community moderation is separate.** Community bans (`CommunityBan`) and
   deleting messages in a community's chats are run by each community's own
   moderators and are not covered here ([MESSAGING.md](MESSAGING.md#community-chats)).

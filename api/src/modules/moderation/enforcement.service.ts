@@ -68,6 +68,13 @@ export interface QueueItem {
    * for this. Empty for anything else.
    */
   media: { id: string; kind: MediaKind; url: string }[];
+  /**
+   * What a reported community chat message said before each of its edits,
+   * oldest first. An edit after a report would otherwise quietly replace
+   * the words being judged; the case shows what was there. Empty for
+   * anything that keeps no edit history.
+   */
+  edits: { body: string; editedAt: Date }[];
   reasons: { reason: ReportReason; count: number }[];
   reports: {
     id: string;
@@ -335,6 +342,10 @@ export class EnforcementService {
             orderBy: { position: 'asc' },
             select: { id: true, kind: true, privatePath: true },
           },
+          edits: {
+            orderBy: { editedAt: 'asc' },
+            select: { body: true, editedAt: true },
+          },
         },
       }),
     ]);
@@ -425,6 +436,7 @@ export class EnforcementService {
         content: live,
         snapshot: readable(group[0].snapshot),
         media: chatMediaOf.get(targetId) ?? [],
+        edits: chatMessage?.edits ?? [],
         postId:
           target === ReportTarget.POST
             ? targetId

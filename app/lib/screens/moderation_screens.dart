@@ -602,6 +602,31 @@ class _ReportCaseScreenState extends ConsumerState<ReportCaseScreen> {
               const SizedBox(height: SpacingTokens.space8),
               _ReportedMedia(item.media),
             ],
+            if (item.edits.isNotEmpty) ...[
+              const SizedBox(height: SpacingTokens.space12),
+              Text(
+                'What it said before',
+                style: TextStyle(color: faint, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: SpacingTokens.space4),
+              // The words the reports were about, oldest first. The message
+              // above is what it says now; an edit cannot rewrite what is
+              // judged.
+              for (final edit in item.edits)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SpacingTokens.space8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Quote(edit.body, italic: true),
+                      Text(
+                        standingMoment(edit.editedAt),
+                        style: TextStyle(color: faint),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
             if (item.postId != null && item.content != null)
               Align(
                 alignment: Alignment.centerLeft,
