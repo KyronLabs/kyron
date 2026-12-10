@@ -20,6 +20,7 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **Post and reply without waiting for the uploads.** The Post button no longer sits disabled while attachments upload: pressing it sends, and the send itself waits for the bytes it names. A reply works the same way. Each send carries a client-generated id, so a retry meets the post or reply that already exists rather than writing a second one.
 
 ## [0.1.66] - 2026-12-09
 - Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.
@@ -74,10 +75,6 @@ the section; GitHub does not show it:
 - Wallet notification rows are green for a purchase and red for a refund.
 
 ## [0.1.55] - 2026-12-06
-### Added
-- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
-
-## [0.1.54] - 2026-12-06
 ### Added
 - Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
 
