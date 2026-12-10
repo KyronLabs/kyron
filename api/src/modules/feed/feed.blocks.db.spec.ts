@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * Hiding and blocking against a real Postgres, because both turned on what
@@ -42,6 +43,7 @@ run('hidden posts and blocks, against a real database', () => {
       moderation,
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     for (const id of [ada, ben, cy]) {
       await prisma.user.create({

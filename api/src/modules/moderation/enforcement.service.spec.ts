@@ -359,6 +359,7 @@ describe("the machine's decision", () => {
       report: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       user: {
         findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
@@ -453,5 +454,262 @@ describe("the machine's decision", () => {
     await expect(svc.autoAct(input)).resolves.toEqual({ decided: false });
     expect(tx.moderationAction.create).not.toHaveBeenCalled();
     expect(tx.report.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("the machine's removal of content", () => {
+  const input = {
+    kind: ModerationKind.REMOVE,
+    rule: ReportReason.SEXUAL_CONTENT,
+    message: 'Your post was removed.',
+    note: 'the classifier saw sexual at 97% confidence',
+    target: ReportTarget.POST,
+    targetId: 'post-1',
+  };
+
+  function serviceWith(
+    content: Record<string, unknown> | null,
+    tx: Record<string, unknown>,
+  ) {
+    return service({
+      post: { findUnique: jest.fn().mockResolvedValue(content) },
+      user: {
+        // The subject is read here, and again by applyStanding inside the
+        // transaction; both need an ordinary active account.
+        findUnique: jest.fn().mockResolvedValue({
+          id: ADA.id,
+          role: UserRole.USER,
+          status: 'ACTIVE',
+          email: 'ada@x',
+        }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin' }]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
+    });
+  }
+
+  function freshTx() {
+    return {
+      moderationAction: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn().mockResolvedValue({
+          id: 'a2',
+          number: 13,
+          kind: ModerationKind.REMOVE,
+          rule: ReportReason.SEXUAL_CONTENT,
+          target: ReportTarget.POST,
+          endsAt: null,
+        }),
+      },
+      report: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+    };
+  }
+
+  it('takes the post down, on the record, and answers the reports about it', async () => {
+    const tx = freshTx();
+    const { svc, delivery } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: null },
+      tx,
+    );
+
+    await expect(
+      svc.autoAct({ ...input, subjectId: undefined }),
+    ).resolves.toEqual({ decided: true });
+
+    // The post itself went down, the way its author deleting it would.
+    const [[taken]] = tx.post.updateMany.mock.calls as unknown as [
+      [{ where: Record<string, unknown>; data: Record<string, unknown> }],
+    ];
+    expect(taken.where).toEqual({ id: 'post-1', deletedAt: null });
+    expect(taken.data.deletedAt).not.toBeNull();
+    const [[created]] = tx.moderationAction.create.mock.calls as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(created.data).toMatchObject({
+      subjectId: ADA.id,
+      moderatorId: null,
+      kind: ModerationKind.REMOVE,
+      target: ReportTarget.POST,
+      targetId: 'post-1',
+      removedContent: true,
+      snapshot: 'the words',
+    });
+    // The reports about the content are answered by the machine, with no
+    // person's name on them.
+    const [[answered]] = tx.report.updateMany.mock.calls as unknown as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(answered.data).toMatchObject({ status: 'ACTIONED', actionId: 'a2' });
+    expect(delivery.tell).toHaveBeenCalled();
+  });
+
+  it('content gone before the machine reached it is nobody to decide about', async () => {
+    const tx = freshTx();
+    const { svc } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: new Date() },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: false });
+    expect(tx.moderationAction.create).not.toHaveBeenCalled();
+    expect(tx.post.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('the same removal makes no second decision about the same post', async () => {
+    const tx = freshTx();
+    tx.moderationAction.findFirst.mockResolvedValue({
+      id: 'a1',
+      number: 12,
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SEXUAL_CONTENT,
+      target: ReportTarget.POST,
+      endsAt: null,
+    });
+    const { svc } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: null },
+      tx,
+    );
+
+    await expect(svc.autoAct(input)).resolves.toEqual({ decided: true });
+    expect(tx.moderationAction.create).not.toHaveBeenCalled();
+    expect(tx.post.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("the machine's hold", () => {
+  const input = {
+    target: ReportTarget.POST,
+    targetId: 'post-1',
+    rule: ReportReason.SEXUAL_CONTENT,
+    note: 'the classifier saw sexual at 70% confidence',
+  };
+
+  function serviceWith(
+    content: Record<string, unknown> | null,
+    tx: Record<string, unknown>,
+  ) {
+    return service({
+      post: { findUnique: jest.fn().mockResolvedValue(content) },
+      // The team is told a case waits, and telling them reads the staff
+      // list from here, outside the transaction.
+      user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin' }]) },
+      $transaction: (run: (t: typeof tx) => Promise<unknown>) => run(tx),
+    });
+  }
+
+  function freshTx() {
+    return {
+      post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      comment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      report: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+  }
+
+  it('marks the row held and files the case, with no action and no notice', async () => {
+    const tx = freshTx();
+    const { svc, delivery } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: null },
+      tx,
+    );
+
+    await expect(svc.autoHold(input)).resolves.toEqual({ held: true });
+
+    const [[marked]] = tx.post.updateMany.mock.calls as unknown as [
+      [{ where: Record<string, unknown>; data: Record<string, unknown> }],
+    ];
+    expect(marked.where).toEqual({
+      id: 'post-1',
+      deletedAt: null,
+      heldAt: null,
+    });
+    expect(marked.data.heldAt).not.toBeNull();
+    const [[filed]] = tx.report.create.mock.calls as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(filed.data).toMatchObject({
+      reporterId: null,
+      target: ReportTarget.POST,
+      targetId: 'post-1',
+      reason: ReportReason.SEXUAL_CONTENT,
+    });
+    // The team is told something waits; the author is not, because nothing
+    // has happened to them yet.
+    expect(delivery.tellMany).toHaveBeenCalled();
+    expect(delivery.tell).not.toHaveBeenCalled();
+  });
+
+  it('the same doubt makes no second case', async () => {
+    const tx = freshTx();
+    tx.report.findFirst.mockResolvedValue({ id: 'r0' });
+    const { svc } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: null },
+      tx,
+    );
+
+    await expect(svc.autoHold(input)).resolves.toEqual({ held: true });
+    expect(tx.report.create).not.toHaveBeenCalled();
+  });
+
+  it('content already held is not held twice', async () => {
+    const tx = freshTx();
+    tx.post.updateMany.mockResolvedValue({ count: 0 });
+    const { svc, delivery } = serviceWith(
+      { authorId: ADA.id, content: 'the words', deletedAt: null },
+      tx,
+    );
+
+    await expect(svc.autoHold(input)).resolves.toEqual({ held: false });
+    expect(tx.report.create).not.toHaveBeenCalled();
+    expect(delivery.tellMany).not.toHaveBeenCalled();
+  });
+
+  it('only posts and comments can be held', async () => {
+    const tx = freshTx();
+    const { svc } = serviceWith(null, tx);
+
+    await expect(
+      svc.autoHold({ ...input, target: ReportTarget.USER }),
+    ).resolves.toEqual({ held: false });
+    expect(tx.post.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('dismissing a held case', () => {
+  it('the hold goes with the case', async () => {
+    const tx = {
+      report: {
+        findMany: jest.fn().mockResolvedValue([{ reporterId: 'rep' }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      post: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      comment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const { svc } = service({
+      report: tx.report,
+      post: tx.post,
+      comment: tx.comment,
+    });
+
+    await svc.dismiss(ADMIN, ReportTarget.POST, 'post-1');
+
+    // A person looked and found nothing: what the machine held comes back.
+    expect(tx.post.updateMany).toHaveBeenCalledWith({
+      where: { id: 'post-1', heldAt: { not: null } },
+      data: { heldAt: null },
+    });
   });
 });

@@ -5,12 +5,19 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { AccountStatus, MediaKind, Prisma, ReplyPolicy } from '@prisma/client';
+import {
+  AccountStatus,
+  MediaKind,
+  Prisma,
+  ReplyPolicy,
+  ReportTarget,
+} from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { CommentSort } from './dto/list-comments.dto';
 import { DeliveryService } from '../push/delivery.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import { giftType } from '../gifts/gift-catalogue';
 
 /** How many gifts a post stacks over its heart. */
@@ -290,6 +297,7 @@ export class FeedService {
     private readonly moderation: ModerationService,
     private readonly ranking: RankingService,
     private readonly delivery: DeliveryService,
+    private readonly scans: MediaScanQueue,
   ) {}
 
   /**
@@ -447,6 +455,14 @@ export class FeedService {
 
     this.logger.log(`post ${post.id} created by ${authorId}`);
     await this.tellMentioned(authorId, content, post.id);
+    // The machine's second look happens after the post is up, never before
+    // it: enqueueing never throws, so a queue that cannot be reached does
+    // not unmake a send.
+    await this.scans.enqueue({
+      target: ReportTarget.POST,
+      targetId: post.id,
+      userId: authorId,
+    });
     return this.toFeedPost(post);
   }
 
@@ -967,9 +983,16 @@ export class FeedService {
       // back as they were.
       ...(where.author ? {} : { author: notBanned }),
       ...(excluded.length ? { authorId: { notIn: excluded } } : {}),
-      ...(hiddenIds.length || filters.mutedPhrases.length
-        ? {
-            AND: [
+      // Always an array, so the hold clause leads it and whatever the
+      // caller passed in -- a search's words -- is kept, not overwritten.
+      AND: [
+        // Something the machine held back is hidden from everybody but its
+        // author, who still sees it until a person decides. No notice goes
+        // out about a hold, so there is nothing here to explain itself yet.
+        { OR: [{ heldAt: null }, { authorId: viewerId }] },
+        ...((where.AND as Prisma.PostWhereInput[] | undefined) ?? []),
+        ...(hiddenIds.length || filters.mutedPhrases.length
+          ? [
               // A muted thread hides the post and everything quoting it.
               ...(hiddenIds.length
                 ? [
@@ -1002,9 +1025,9 @@ export class FeedService {
                     },
                   }) as Prisma.PostWhereInput,
               ),
-            ],
-          }
-        : {}),
+            ]
+          : []),
+      ],
     };
   }
 
@@ -1325,6 +1348,10 @@ export class FeedService {
         // The profile answers "banned" for such an account; its posts are
         // not to be had round the side of it by id.
         author: notBanned,
+        // This listing does not go through withFilters, so the hold is
+        // spelled here: the author still sees what the machine held back,
+        // nobody else does.
+        AND: [{ OR: [{ heldAt: null }, { authorId: viewerId }] }],
         ...(kinds ? { media: { some: { kind: { in: kinds } } } } : {}),
       },
       viewerId,
@@ -2260,7 +2287,7 @@ export class FeedService {
     clientRequestId?: string,
   ) {
     try {
-      return await this.prisma.comment.create({
+      const comment = await this.prisma.comment.create({
         data: {
           postId,
           authorId,
@@ -2283,6 +2310,12 @@ export class FeedService {
         },
         select: this.commentShapeFor(authorId),
       });
+      await this.scans.enqueue({
+        target: ReportTarget.COMMENT,
+        targetId: comment.id,
+        userId: authorId,
+      });
+      return comment;
     } catch (error) {
       if (
         clientRequestId &&
@@ -2458,8 +2491,11 @@ export class FeedService {
     const skipped = offset === undefined ? 0 : Number(offset);
 
     const rows = await this.prisma.comment.findMany({
-      // A banned account's replies go with its posts.
-      where: { ...where, author: notBanned },
+      // A banned account's replies go with its posts, and a held comment
+      // waits for its person like a held post does -- with no author
+      // exception, because a comment nobody may see is not a notification
+      // its author is owed an explanation for yet.
+      where: { ...where, author: notBanned, heldAt: null },
       orderBy,
       take: limit + 1,
       cursor: cursor && order !== 'top' ? { id: cursor } : undefined,
@@ -2513,7 +2549,7 @@ export class FeedService {
     const runs = await this.prisma.$transaction(
       parentIds.map((parentId) =>
         this.prisma.comment.findMany({
-          where: { parentId, deletedAt: null },
+          where: { parentId, deletedAt: null, heldAt: null },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           take: FeedService.maxReplyFaces,
           select: { author: { select: this.authorShape } },
@@ -2653,7 +2689,7 @@ export class FeedService {
    */
   async commentThread(viewerId: string, commentId: string) {
     const root = await this.prisma.comment.findFirst({
-      where: { id: commentId, deletedAt: null },
+      where: { id: commentId, deletedAt: null, heldAt: null },
       select: {
         ...this.commentShapeFor(viewerId),
         postId: true,
@@ -2671,7 +2707,7 @@ export class FeedService {
     for (let depth = 0; depth < FeedService.maxThreadDepth; depth++) {
       if (frontier.length === 0) break;
       const rows = await this.prisma.comment.findMany({
-        where: { parentId: { in: frontier }, deletedAt: null },
+        where: { parentId: { in: frontier }, deletedAt: null, heldAt: null },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: FeedService.maxThreadNodes,
         select: this.commentShapeFor(viewerId),
@@ -2985,6 +3021,13 @@ export class FeedService {
       undefined,
       new Set(named.map((m) => m.userId)),
     );
+    // New words are new evidence: the same job row is re-queued, and the
+    // newest look is the one that counts.
+    await this.scans.enqueue({
+      target: ReportTarget.POST,
+      targetId: postId,
+      userId: authorId,
+    });
     return this.getPost(postId, authorId);
   }
 

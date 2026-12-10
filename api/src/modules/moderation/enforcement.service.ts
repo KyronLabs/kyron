@@ -164,13 +164,17 @@ const RULE_KEYS: Record<Exclude<ReportReason, 'SOMETHING_ELSE'>, PushKey> = {
 
 /** What the machine asks [EnforcementService] to do, without a person. */
 export interface AutoActInput {
-  subjectId: string;
+  /** Whose account the decision is about, when it is about an account. */
+  subjectId?: string;
   kind: ModerationKind;
   rule: ReportReason;
   /** What the account is told, in Kyron's words. */
   message: string;
   /** For the team only: what the machine saw, and why it acted. */
   note: string;
+  /** The content the decision is about, when it is about one. */
+  target?: ReportTarget;
+  targetId?: string;
 }
 
 /**
@@ -466,6 +470,19 @@ export class EnforcementService {
       open.map((r) => r.reporterId).filter((id): id is string => !!id),
       say('report_dismissed'),
     );
+    // A person looked and found nothing: the hold the machine left while it
+    // waited for exactly that answer lifts with the case.
+    if (target === ReportTarget.POST) {
+      await this.prisma.post.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+    } else if (target === ReportTarget.COMMENT) {
+      await this.prisma.comment.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+    }
     return { dismissed: count };
   }
 
@@ -554,6 +571,23 @@ export class EnforcementService {
           update: { actionId: created.id },
         });
       }
+      // Whatever the machine held this content back with is spent: a
+      // person's decision supersedes the wait it was holding for.
+      if (content && input.targetId && input.target === ReportTarget.POST) {
+        await tx.post.updateMany({
+          where: { id: input.targetId, heldAt: { not: null } },
+          data: { heldAt: null },
+        });
+      } else if (
+        content &&
+        input.targetId &&
+        input.target === ReportTarget.COMMENT
+      ) {
+        await tx.comment.updateMany({
+          where: { id: input.targetId, heldAt: { not: null } },
+          data: { heldAt: null },
+        });
+      }
       await this.applyStanding(tx, subjectId);
 
       // Every open report this answers: the ones about the content, and,
@@ -612,8 +646,25 @@ export class EnforcementService {
    * guard holds everybody else to too. See docs/MODERATION_AUTOMATION.md.
    */
   async autoAct(input: AutoActInput): Promise<{ decided: boolean }> {
+    // The content, when this decision is about one: its author is the
+    // subject, and what it said goes on the record. Gone already -- the
+    // author deleted it while the machine was thinking -- is nobody to
+    // decide about.
+    let content: { authorId: string; text: string; deleted: boolean } | null;
+    try {
+      content =
+        input.target && input.target !== ReportTarget.USER
+          ? await this.contentOf(input.target, input.targetId)
+          : null;
+    } catch {
+      return { decided: false };
+    }
+    if (content?.deleted) return { decided: false };
+    const subjectId = content?.authorId ?? input.subjectId;
+    if (!subjectId) return { decided: false };
+
     const subject = await this.prisma.user.findUnique({
-      where: { id: input.subjectId },
+      where: { id: subjectId },
       select: { id: true, role: true, status: true, email: true },
     });
     if (!subject || subject.status === AccountStatus.DELETED) {
@@ -636,13 +687,16 @@ export class EnforcementService {
       if (decided) {
         // A decision that already stands does not need making again: an
         // account uploading the same material again must not pile up
-        // identical bans on the record.
+        // identical bans on the record, and a post is not removed twice.
         const standing = await tx.moderationAction.findFirst({
           where: {
             subjectId: subject.id,
             kind: input.kind,
             rule: input.rule,
             reversedAt: null,
+            ...(content && input.target && input.targetId
+              ? { target: input.target, targetId: input.targetId }
+              : { target: null }),
           },
           select: {
             id: true,
@@ -657,6 +711,10 @@ export class EnforcementService {
           action = standing;
         } else {
           fresh = true;
+          const removed =
+            content && input.target && input.targetId
+              ? await this.takeDown(tx, input.target, input.targetId)
+              : false;
           action = await tx.moderationAction.create({
             data: {
               subjectId: subject.id,
@@ -665,7 +723,10 @@ export class EnforcementService {
               rule: input.rule,
               message: input.message.trim(),
               note: input.note.trim() || null,
-              removedContent: false,
+              target: content ? (input.target ?? null) : null,
+              targetId: content ? (input.targetId ?? null) : null,
+              removedContent: removed,
+              snapshot: content?.text ?? null,
             },
           });
         }
@@ -680,14 +741,38 @@ export class EnforcementService {
           });
         }
         await this.applyStanding(tx, subject.id);
+
+        // What the machine decided about, the machine also answered: the
+        // open reports about the content, and, for a decision about the
+        // account, the ones about the account. No person resolved these, so
+        // no person's name goes on them.
+        const answered: Prisma.ReportWhereInput[] = [];
+        if (content && input.target && input.targetId) {
+          answered.push({ target: input.target, targetId: input.targetId });
+        }
+        if (input.kind !== ModerationKind.REMOVE) {
+          answered.push({ target: ReportTarget.USER, targetId: subject.id });
+        }
+        if (answered.length) {
+          await tx.report.updateMany({
+            where: { status: { in: OPEN }, OR: answered },
+            data: {
+              status: ReportStatus.ACTIONED,
+              actionId: action.id,
+              resolvedAt: new Date(),
+            },
+          });
+        }
       }
 
       // The case the team works from. One machine report per thing, however
-      // many uploads triggered it.
+      // many uploads or scans triggered it.
+      const caseTarget = content ? input.target! : ReportTarget.USER;
+      const caseId = content ? input.targetId! : subject.id;
       const open = await tx.report.findFirst({
         where: {
-          target: ReportTarget.USER,
-          targetId: subject.id,
+          target: caseTarget,
+          targetId: caseId,
           reason: input.rule,
           reporterId: null,
           status: { in: OPEN },
@@ -698,8 +783,8 @@ export class EnforcementService {
         await tx.report.create({
           data: {
             reporterId: null,
-            target: ReportTarget.USER,
-            targetId: subject.id,
+            target: caseTarget,
+            targetId: caseId,
             reason: input.rule,
             detail: input.note.trim(),
           },
@@ -719,6 +804,87 @@ export class EnforcementService {
     }
     await this.reportFiled(input.rule);
     return { decided: decided && !!created.action };
+  }
+
+  /**
+   * The machine's not-quite-sure answer: the content is held back rather
+   * than removed, and the case waits in the queue for a person.
+   *
+   * No decision is made here -- nothing restricts the account, so there is
+   * nothing to appeal and nothing to be told yet. What holds the content is
+   * a timestamp, and what lifts it is a person: dismissing the case, or
+   * acting on it, either way the hold is over. See docs/MODERATION_AUTOMATION.md,
+   * Phase 2.
+   */
+  async autoHold(input: {
+    target: ReportTarget;
+    targetId: string;
+    rule: ReportReason;
+    note: string;
+  }): Promise<{ held: boolean }> {
+    if (
+      input.target !== ReportTarget.POST &&
+      input.target !== ReportTarget.COMMENT
+    ) {
+      return { held: false };
+    }
+    let content: { authorId: string; text: string; deleted: boolean } | null;
+    try {
+      content = await this.contentOf(input.target, input.targetId);
+    } catch {
+      return { held: false };
+    }
+    if (!content || content.deleted) return { held: false };
+
+    const held = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const marked =
+        input.target === ReportTarget.POST
+          ? await tx.post.updateMany({
+              where: { id: input.targetId, deletedAt: null, heldAt: null },
+              data: { heldAt: now },
+            })
+          : await tx.comment.updateMany({
+              where: { id: input.targetId, deletedAt: null, heldAt: null },
+              data: { heldAt: now },
+            });
+
+      // The case that says why it is held, and only when this scan is what
+      // held it: one per thing, however many scans saw the same doubt in it.
+      if (marked.count > 0) {
+        const open = await tx.report.findFirst({
+          where: {
+            target: input.target,
+            targetId: input.targetId,
+            reason: input.rule,
+            reporterId: null,
+            status: { in: OPEN },
+          },
+          select: { id: true },
+        });
+        if (!open) {
+          await tx.report.create({
+            data: {
+              reporterId: null,
+              target: input.target,
+              targetId: input.targetId,
+              reason: input.rule,
+              detail: input.note.trim(),
+            },
+          });
+        }
+      }
+      return marked.count > 0;
+    });
+
+    if (held) {
+      this.logger.log(
+        `${input.target.toLowerCase()} ${input.targetId} held for a person: ` +
+          `${input.rule}`,
+      );
+      await this.reportFiled(input.rule);
+    }
+    return { held };
   }
 
   /**

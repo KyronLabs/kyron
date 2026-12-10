@@ -231,6 +231,11 @@ model Post {
   // Soft delete: a removed post still has to hold its place in a cursor, and
   // deleting the row outright would silently shift every page after it.
   deletedAt DateTime? @db.Timestamptz()
+  /// Held back by the machine rather than removed: the scan stage was not
+  /// confident enough to take it down and a person has not decided yet. Out
+  /// of the feed until then, the author's own view excepted. See
+  /// EnforcementService.autoHold and docs/MODERATION_AUTOMATION.md, Phase 2.
+  heldAt    DateTime? @db.Timestamptz()
   createdAt DateTime  @default(now()) @db.Timestamptz()
   /// When its words were last changed, inside the window after posting that
   /// allows it (FeedService.editWindowMs). Shown as "Edited".
@@ -554,6 +559,8 @@ model Comment {
   // holds its place in a cursor, and its replies still need a parent to hang
   // off.
   deletedAt DateTime? @db.Timestamptz()
+  /// Held back by the machine rather than removed, as a post can be.
+  heldAt    DateTime? @db.Timestamptz()
   createdAt DateTime  @default(now()) @db.Timestamptz()
   updatedAt DateTime  @updatedAt @db.Timestamptz()
 
@@ -2046,6 +2053,46 @@ model MediaJob {
 /// is answered with the byte offset to continue from -- which is what this
 /// row keeps. The bytes themselves sit in the private bucket, one object per
 /// chunk, until the last chunk lands and the clip is assembled.
+/// One post or comment the scan stage still owes a look.
+///
+/// The same shape as [MediaJob] -- a table, claimed with `FOR UPDATE SKIP
+/// LOCKED`, retried a bounded number of times -- because the reasons that made
+/// the re-encode queue a table make this one a table too: the work waits on
+/// somebody else's service, and a deploy lands in the middle of it regularly.
+/// One row per subject, whatever how many times its words were edited: the
+/// newest look is the one that counts.
+model MediaScanJob {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// What is being looked at: a post or a comment, as a report names it.
+  target   ReportTarget
+  targetId String @db.Uuid
+
+  /// Who wrote it. For the record on the job, not for access.
+  userId String @db.Uuid
+
+  status MediaJobStatus @default(PENDING)
+
+  /// How many times this has been picked up. A scan that keeps failing -- a
+  /// vendor that will not answer -- is given up on rather than retried
+  /// forever, and the post stays up: a classifier that is down must not take
+  /// the feed down with it.
+  attempts Int @default(0)
+
+  /// Why the last attempt failed, kept so a failure can be read.
+  lastError String?
+
+  /// Set when a worker takes the job. A process killed mid-scan leaves this
+  /// stale, which is how the job is found again and retried.
+  claimedAt DateTime? @db.Timestamptz()
+
+  createdAt DateTime @default(now()) @db.Timestamptz()
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  @@unique([target, targetId])
+  @@index([status, createdAt])
+}
+
 model MediaUpload {
   /// The id the client made up for this upload. Same id, same upload: a
   /// second request carrying it continues the first rather than starting

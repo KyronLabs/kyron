@@ -4,6 +4,7 @@ import { RecordingDelivery } from '../push/delivery.test-double';
 import { ModerationService } from '../moderation/moderation.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 const noFilters = {
   filtersFor: jest.fn().mockResolvedValue({
@@ -61,6 +62,7 @@ function serviceWith() {
       noFilters,
       new RankingService(),
       new RecordingDelivery(),
+      new MediaScanQueue(prisma),
     ),
     created,
     prisma,

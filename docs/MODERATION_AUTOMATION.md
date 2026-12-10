@@ -1,6 +1,6 @@
 # Automated moderation: the funnel the large platforms run, and what Kyron should build
 
-Phase 1 below has landed; the rest is a proposal. [docs/MODERATION.md](MODERATION.md)
+Phases 1 and 2 below have landed; the rest is a proposal. [docs/MODERATION.md](MODERATION.md)
 describes what was already there. The two are meant to join: every machine
 decision below lands as an ordinary `ModerationAction`, so the notices, the
 appeals, the standing rules and the record this codebase already keeps carry
@@ -165,6 +165,33 @@ after storage, classify, and act.
   the server holds nothing readable, which is the point of them.
   Community chat media is scanned only where a moderator could already be
   sent to look at it.
+
+Phase 2 has landed. Every new post and comment is queued as it goes up --
+creation, and again on an edit, because new words are new evidence -- and a
+worker behind the feed asks two classifiers about it: each picture (and, for
+a clip, a keyframe cut with the same ffmpeg the transcoder uses) against
+`MEDIA_SCAN_URL`, the written words against `TEXT_SCAN_URL`, both answering
+`{ flag, confidence, category }` with the vendor's own word for the category.
+Confident enough on a rule the machine may judge -- sexual content, violence,
+hate, mapped from that word by `MediaScanService.ruleFor` -- the content
+takes the same path a moderator's REMOVE takes: an ordinary appealable
+`ModerationAction`, a case in the queue filed by nobody, the account told in
+its own words. Flagged but short of that, `EnforcementService.autoHold`
+marks the row `heldAt` and files the case, with no action and no notice:
+nothing restricts the account, so there is nothing to appeal and nothing to
+be told yet. Held content stays out of every listing through `withFilters`
+and its comment counterparts -- except to its author, who still sees a post
+of theirs and can delete it, though a held comment vanishes for its author
+too, as a banned author's comment already did. A person's decision ends the
+hold: dismissing the case is a person saying the doubt was nothing, and
+acting on it supersedes the wait. A category the rule map does not know is
+one the machine may not judge, so it holds rather than removes and hands the
+vendor's word to whoever picks the case up. What is scanned is what is
+stored and public: community chat media is not scanned before anybody has
+reported it, because a report already puts a person in front of it, and the
+report is the trigger that works there. A classifier that answers nothing is
+retried a bounded number of times and then the content simply stays as it
+was, with the row saying so out loud.
 
 ### Phase 3: demotion instead of deletion for the borderline
 

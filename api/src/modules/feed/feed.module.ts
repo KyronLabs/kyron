@@ -4,11 +4,14 @@ import { RankingService } from './ranking.service';
 import { FeedController } from './feed.controller';
 import { SupabaseTokenModule } from '../auth/supabase-token.module';
 import { SupabaseModule } from '../../infrastructure/supabase/supabase.module';
+import { MediaModule } from '../media/media.module';
 import { DeletedMediaService } from './deleted-media.service';
 
 @Module({
   // AuthGuard needs SupabaseTokenService in scope to be constructible.
-  imports: [SupabaseTokenModule, SupabaseModule],
+  // MediaModule is not global: it is here for MediaScanQueue, which new
+  // posts and comments are queued into.
+  imports: [SupabaseTokenModule, SupabaseModule, MediaModule],
   controllers: [FeedController],
   providers: [FeedService, RankingService, DeletedMediaService],
   exports: [FeedService],

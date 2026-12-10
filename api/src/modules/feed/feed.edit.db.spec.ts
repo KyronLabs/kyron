@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * Editing a post against a real Postgres: the window, the hashtags filed
@@ -40,6 +41,7 @@ run('editing a post, against a real database', () => {
       ),
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     for (const id of [ada, ben, cy]) {
       await prisma.user.create({
