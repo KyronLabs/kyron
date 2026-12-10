@@ -111,19 +111,23 @@ run('held posts and comments, against a real database', () => {
     expect(mine.items.map((p) => p.id)).toContain(heldPost);
   });
 
-  it('a held comment is out of the thread for everybody, its author too', async () => {
-    // A comment nobody may see is not a notification its author is owed an
-    // explanation for yet -- the same rule a banned author's comment reads.
+  it('a held comment waits where its author can see it, and nobody else', async () => {
+    // A comment nobody else may see yet is still there for the hand that
+    // wrote it, marked as waiting -- the same rule a held post reads.
     const page = await feed.listComments(openPost, viewer);
     expect(page.items.map((c) => c.id)).not.toContain(heldComment);
 
     const mine = await feed.listComments(openPost, author);
-    expect(mine.items.map((c) => c.id)).not.toContain(heldComment);
+    expect(mine.items.map((c) => c.id)).toContain(heldComment);
+    expect(mine.items.find((c) => c.id === heldComment)?.held).toBe(true);
   });
 
-  it('a held comment cannot be opened by its address either', async () => {
+  it("a held comment cannot be opened by its address but its author's", async () => {
     await expect(feed.commentThread(viewer, heldComment)).rejects.toThrow(
       NotFoundException,
+    );
+    expect((await feed.commentThread(author, heldComment)).root.held).toBe(
+      true,
     );
   });
 

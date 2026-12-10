@@ -33,6 +33,11 @@ class PostComment {
   /// Whether you wrote it, and so may delete it.
   final bool mine;
 
+  /// Whether the team is checking it before anyone else may see it. Only
+  /// ever true for the row's own writer: to everyone else the comment simply
+  /// is not there yet.
+  final bool held;
+
   /// Whether the post's own author wrote it.
   ///
   /// Decided by the server, because a comment page can be opened on its own
@@ -84,6 +89,7 @@ class PostComment {
     this.replies = 0,
     this.replyFaces = const [],
     this.mine = false,
+    this.held = false,
     this.byAuthor = false,
     this.media = const [],
     this.likes = 0,
@@ -116,6 +122,7 @@ class PostComment {
             .map(FeedAuthor.fromJson)
             .toList(),
         mine: json['mine'] == true,
+        held: json['held'] == true,
         byAuthor: json['byAuthor'] == true,
         media: PostMedia.listFrom(json['media']),
         likes: (json['likes'] as num?)?.toInt() ?? 0,
@@ -166,6 +173,7 @@ class PostComment {
         replies: replies ?? this.replies,
         replyFaces: replyFaces,
         mine: mine,
+        held: held,
         byAuthor: byAuthor,
         media: media,
         likes: likes ?? this.likes,

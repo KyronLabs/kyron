@@ -190,7 +190,9 @@ loaded: the server has it.
 [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md): a post the machine
 holds -- or one born held under the strike gate -- tells its author so on the
 card and on the post's own screen, and a demoted one says its reach was
-lowered. When the
+lowered. A comment held the same way reads the same on its author's screen:
+a quiet line where the reply sits, while every other reader sees nothing
+there at all. When the
 wait ends -- a person dismissing the case, or a clean scan under the gate --
 a push tells the author their post is up. The author
 only; a reader is never told that a wait happened or why.

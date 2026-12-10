@@ -1112,8 +1112,8 @@ describe('FeedService', () => {
             postId: 'p1',
             parentId: null,
             deletedAt: null,
-            // Nor a held comment, for anybody: it waits for its person.
-            heldAt: null,
+            // A held comment waits for its person -- who alone still sees it.
+            OR: [{ heldAt: null }, { authorId: VIEWER }],
             // Nor anything by a banned account.
             author: { status: { not: 'BANNED' } },
           },

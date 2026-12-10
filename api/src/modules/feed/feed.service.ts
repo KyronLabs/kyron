@@ -202,6 +202,14 @@ export interface FeedComment {
   /** Whether the reader wrote it, and so may delete it. */
   mine: boolean;
   /**
+   * Whether the machine is holding it before anyone may see it.
+   *
+   * The author's alone to know, the same as a held post's: to everyone else
+   * the comment simply is not there yet, so only the row's own writer ever
+   * reads true.
+   */
+  held: boolean;
+  /**
    * Whether the post's own author wrote it.
    *
    * Decided here rather than on the client, because a comment page can be
@@ -2523,10 +2531,14 @@ export class FeedService {
 
     const rows = await this.prisma.comment.findMany({
       // A banned account's replies go with its posts, and a held comment
-      // waits for its person like a held post does -- with no author
-      // exception, because a comment nobody may see is not a notification
-      // its author is owed an explanation for yet.
-      where: { ...where, author: notBanned, heldAt: null },
+      // waits for its person like a held post does -- visible to the hand
+      // that wrote it (which addComment already showed them) and to nobody
+      // else, until the team lets it up.
+      where: {
+        ...where,
+        author: notBanned,
+        OR: [{ heldAt: null }, { authorId: viewerId }],
+      },
       orderBy,
       take: limit + 1,
       cursor: cursor && order !== 'top' ? { id: cursor } : undefined,
@@ -2538,7 +2550,7 @@ export class FeedService {
     const page = hasMore ? rows.slice(0, limit) : rows;
     const ids = page.map((row) => row.id);
     const [faces, authorLikes] = await Promise.all([
-      this.replyFacesFor(ids),
+      this.replyFacesFor(ids, viewerId),
       this.authorLikesFor(ids, postAuthorId),
     ]);
 
@@ -2573,6 +2585,7 @@ export class FeedService {
    */
   private async replyFacesFor(
     parentIds: string[],
+    viewerId: string,
   ): Promise<Map<string, FeedComment['replyFaces']>> {
     const out = new Map<string, FeedComment['replyFaces']>();
     if (parentIds.length === 0) return out;
@@ -2580,7 +2593,13 @@ export class FeedService {
     const runs = await this.prisma.$transaction(
       parentIds.map((parentId) =>
         this.prisma.comment.findMany({
-          where: { parentId, deletedAt: null, heldAt: null },
+          // Same rule as the page above: a held reply shows its face to the
+          // hand that wrote it, and to nobody else.
+          where: {
+            parentId,
+            deletedAt: null,
+            OR: [{ heldAt: null }, { authorId: viewerId }],
+          },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           take: FeedService.maxReplyFaces,
           select: { author: { select: this.authorShape } },
@@ -2616,6 +2635,10 @@ export class FeedService {
       postId: true,
       giftCount: true,
       giftTypes: true,
+      // The machine's hold on the comment. Selected for every reader and
+      // exposed to the author alone, in toFeedComment: that they are waiting
+      // is their business, and nobody else's.
+      heldAt: true,
       author: { select: this.authorShape },
       _count: { select: { replies: true, likes: true } },
       media: { select: this.mediaShape, orderBy: { position: 'asc' } },
@@ -2661,6 +2684,7 @@ export class FeedService {
       replyFaces,
       media: row.media,
       mine: row.authorId === viewerId,
+      held: row.authorId === viewerId && row.heldAt != null,
       byAuthor: postAuthorId !== null && row.authorId === postAuthorId,
       likes: row._count.likes ?? 0,
       liked: (row.likes?.length ?? 0) > 0,
@@ -2720,7 +2744,13 @@ export class FeedService {
    */
   async commentThread(viewerId: string, commentId: string) {
     const root = await this.prisma.comment.findFirst({
-      where: { id: commentId, deletedAt: null, heldAt: null },
+      // The same author exception as the list: a held root opens for the
+      // hand that wrote it, and stays shut for everyone else.
+      where: {
+        id: commentId,
+        deletedAt: null,
+        OR: [{ heldAt: null }, { authorId: viewerId }],
+      },
       select: {
         ...this.commentShapeFor(viewerId),
         postId: true,
@@ -2738,7 +2768,11 @@ export class FeedService {
     for (let depth = 0; depth < FeedService.maxThreadDepth; depth++) {
       if (frontier.length === 0) break;
       const rows = await this.prisma.comment.findMany({
-        where: { parentId: { in: frontier }, deletedAt: null, heldAt: null },
+        where: {
+          parentId: { in: frontier },
+          deletedAt: null,
+          OR: [{ heldAt: null }, { authorId: viewerId }],
+        },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: FeedService.maxThreadNodes,
         select: this.commentShapeFor(viewerId),
@@ -3266,6 +3300,8 @@ interface CommentRow {
   createdAt: Date;
   parentId: string | null;
   authorId: string;
+  /** Present in rows read through commentShape, which selects it. */
+  heldAt?: Date | null;
   author: {
     id: string;
     name: string | null;

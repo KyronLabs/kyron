@@ -87,4 +87,24 @@ run('the strike gate, against a real database', () => {
     // private wait, never a public label.
     expect((await feed.getPost(mine.id, clean)).held).toBe(false);
   });
+
+  it('a held comment waits where its author can see it, and nobody else', async () => {
+    const post = await feed.createPost(clean, { content: 'open ground' });
+    const answer = await feed.addComment(post.id, gated, 'waiting its turn');
+    expect(answer.held).toBe(true);
+
+    // The author's own list and thread still carry it, marked as waiting.
+    const mine = (await feed.listComments(post.id, gated)).items.find(
+      (row) => row.id === answer.id,
+    );
+    expect(mine?.held).toBe(true);
+    expect((await feed.commentThread(gated, answer.id)).root.held).toBe(true);
+
+    // A reader sees neither the comment nor a thread to open.
+    const theirs = (await feed.listComments(post.id, clean)).items.find(
+      (row) => row.id === answer.id,
+    );
+    expect(theirs).toBeUndefined();
+    await expect(feed.commentThread(clean, answer.id)).rejects.toThrow();
+  });
 });

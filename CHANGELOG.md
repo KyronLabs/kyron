@@ -20,6 +20,7 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **A held comment waits where its author can see it.** A comment the machine holds -- or one born held under the strike gate -- now shows on its author's own screen with the same quiet line a held post carries, instead of vanishing on the next refresh. To every other reader it is simply not there yet.
 - **An edit cannot rewrite what is judged.** A case about a community chat message now shows what each edit replaced, oldest first, beside what the message says now and the copy kept when it was first reported.
 - **The wait ends out loud.** When a post or reply the machine held -- under the scan's doubt, or born held under the strike gate -- is let go, its author is told it is up: by a person dismissing the case, or by a clean scan. Nothing is said about why it waited, because nothing about it was decided.
 - **The author can see where the machine has their post.** A post being checked before anyone else sees it, one born held under the strike gate, or one the machine demoted, tells its author so wherever the post appears -- the card and the post's own screen -- the wait, the hold, and the reach it costs. A reader is never shown any of it.
