@@ -327,5 +327,54 @@ void main() {
         'server-1',
       );
     });
+
+    testWidgets('an own held post says so on the card', (tester) async {
+      // Live on the server, so the actions row is drawn too -- and under it,
+      // the one quiet line the author reads wherever the post appears.
+      await pump(
+        tester,
+        const FeedPost(
+          id: 'server-9',
+          content: 'hello',
+          createdAt: DateTime(2026, 12, 10),
+          author: FeedAuthor(id: 'me', name: 'Me'),
+          held: true,
+        ),
+      );
+
+      expect(find.text('Being checked by the team'), findsOneWidget);
+    });
+
+    testWidgets('a demoted post tells its author, on the card', (tester) async {
+      await pump(
+        tester,
+        const FeedPost(
+          id: 'server-10',
+          content: 'hello',
+          createdAt: DateTime(2026, 12, 10),
+          author: FeedAuthor(id: 'me', name: 'Me'),
+          demoted: true,
+        ),
+      );
+
+      expect(find.text('Fewer people will see this'), findsOneWidget);
+    });
+
+    testWidgets('a reader is drawn neither state', (tester) async {
+      await pump(
+        tester,
+        const FeedPost(
+          id: 'server-11',
+          content: 'hello',
+          createdAt: DateTime(2026, 12, 10),
+          author: FeedAuthor(id: 'someone-else', name: 'Else'),
+          held: true,
+          demoted: true,
+        ),
+      );
+
+      expect(find.text('Being checked by the team'), findsNothing);
+      expect(find.text('Fewer people will see this'), findsNothing);
+    });
   });
 }

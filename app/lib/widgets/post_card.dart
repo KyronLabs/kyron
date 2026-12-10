@@ -77,6 +77,10 @@ class PostCard extends ConsumerWidget {
     // only its author ever sees it, and nothing on it can be interacted with
     // yet, because there is nothing on the server to interact with.
     final optimistic = post.sendState != PostSendState.live;
+    // The machine's two states are the author's to know; a reader is drawn
+    // neither, whatever the post carries.
+    final me = ref.watch(currentUserProvider).asData?.value;
+    final mine = me != null && me.id == post.author.id;
     // Which community, unless this is that community's own page, where
     // saying so on every post is the same words fifty times -- and where the
     // post is drawn as any other post is.
@@ -280,6 +284,29 @@ class PostCard extends ConsumerWidget {
                             if (post.quotedPost != null) ...[
                               const SizedBox(height: SpacingTokens.space8),
                               QuotedPostCard(post: post.quotedPost!),
+                            ],
+                            // One quiet line on the author's own copy,
+                            // wherever the card appears -- what the wait is
+                            // on the post's own screen says in full. A row
+                            // still going out has no state yet to show.
+                            if (mine && !optimistic && post.held) ...[
+                              const SizedBox(height: SpacingTokens.space8),
+                              _StateLine(
+                                icon: Iconsax.clock_copy,
+                                text: AppLocalizations.of(context).ui(
+                                  'ui_post_held_short',
+                                  'Being checked by the team',
+                                ),
+                              ),
+                            ] else if (mine && !optimistic && post.demoted) ...[
+                              const SizedBox(height: SpacingTokens.space8),
+                              _StateLine(
+                                icon: Iconsax.graph_copy,
+                                text: AppLocalizations.of(context).ui(
+                                  'ui_post_demoted_short',
+                                  'Fewer people will see this',
+                                ),
+                              ),
                             ],
                           ],
                         ),
@@ -590,6 +617,38 @@ class _FollowGlyph extends CustomPainter {
   @override
   bool shouldRepaint(_FollowGlyph old) =>
       old.done != done || old.color != color;
+}
+
+/// The machine's note on the author's own post, on the card: held, waiting
+/// its turn, or demoted, reaching fewer people. One quiet line -- the post's
+/// own screen says the whole of it -- and never drawn for a reader.
+class _StateLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _StateLine({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: scheme.primary),
+        const SizedBox(width: SpacingTokens.space4),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: TypographyTokens.fontSize2,
+              color: scheme.primary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// A send the queue gave up on: the post, dimmed, with the reason it did not
