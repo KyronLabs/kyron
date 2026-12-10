@@ -98,6 +98,20 @@ export class SupabaseService {
   }
 
   /**
+   * The address an object in the public bucket is served from.
+   *
+   * The worker knows the path it wrote a poster to; the Media table holds
+   * URLs. This is the bridge between the two, the same shape every upload
+   * answer is built from.
+   */
+  publicUrl(path: string): string | null {
+    const { data } = this.client.storage
+      .from(this.bucketName)
+      .getPublicUrl(path);
+    return data?.publicUrl ?? null;
+  }
+
+  /**
    * Read a stored object back as a Buffer.
    *
    * The re-encode queue needs the clip it is working on, and it runs long

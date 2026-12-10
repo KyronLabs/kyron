@@ -4,6 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { MediaKind } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
 import { storedPathFromUrl } from '../media/stored-path';
@@ -55,14 +56,23 @@ export class DeletedMediaService implements OnModuleInit, OnModuleDestroy {
     );
     const rows = await this.prisma.media.findMany({
       where: { post: { deletedAt: { not: null, lt: before } } },
-      select: { id: true, url: true, thumbnailUrl: true },
+      select: { id: true, url: true, thumbnailUrl: true, kind: true },
       take: DeletedMediaService.batch,
     });
     if (rows.length === 0) return 0;
 
+    // A clip's poster lives beside it, named after it. Named here too, so a
+    // clip whose thumbnail was never filled in does not leave its picture
+    // behind when the rest of it goes.
     const urls = [
-      ...new Set(rows.flatMap((r) => [r.url, r.thumbnailUrl]).filter(Boolean)),
-    ] as string[];
+      ...new Set(
+        rows.flatMap((r) => [
+          r.url,
+          r.thumbnailUrl,
+          r.kind === MediaKind.VIDEO ? `${r.url}.poster.jpg` : null,
+        ]),
+      ),
+    ].filter(Boolean) as string[];
     // A file another live row still shows -- a draft re-posted, a copy --
     // stays where it is.
     const shared = await this.prisma.media.findMany({
