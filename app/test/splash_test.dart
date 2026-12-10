@@ -11,9 +11,9 @@ void main() {
 
     double opacity() => tester
         .widget<FadeTransition>(
-          find.ancestor(
-            of: find.byType(AppLogo),
-            matching: find.byType(FadeTransition),
+          // The route's own transition is a fade too; this one is the mark's.
+          find.byWidgetPredicate(
+            (w) => w is FadeTransition && w.child is AppLogo,
           ),
         )
         .opacity!
