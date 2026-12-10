@@ -1,13 +1,18 @@
 import {
   BadRequestException,
   Controller,
+  Get,
   Logger,
+  Param,
   PayloadTooLargeException,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { MediaKind } from '@prisma/client';
 import { AuthGuard } from '../../common/guards/auth.guard';
+import { MediaChunksService } from './media-chunks.service';
 import { MediaService } from './media.service';
 
 /**
@@ -29,12 +34,23 @@ interface MultipartRequest {
   parts(): AsyncIterable<MultipartPart>;
 }
 
+/** What a raw-body chunk request looks like once the octet-stream parser
+ *  has run: the bytes in `body`, the envelope in the headers. */
+interface ChunkRequest {
+  user: { id: string };
+  body: Buffer;
+  headers: Record<string, string | string[] | undefined>;
+}
+
 @Controller('media')
 @UseGuards(AuthGuard)
 export class MediaController {
   private readonly logger = new Logger(MediaController.name);
 
-  constructor(private readonly svc: MediaService) {}
+  constructor(
+    private readonly svc: MediaService,
+    private readonly chunks: MediaChunksService,
+  ) {}
 
   /**
    * Uploads one file -- and, for a clip, the still the composer pulled from
@@ -132,6 +148,76 @@ export class MediaController {
   }
 
   /**
+   * How far the named upload has got, in bytes.
+   *
+   * The client asks before it starts and after every drop; the answer is
+   * the offset its next chunk must start at. An upload nobody began reads
+   * as zero rather than as an error -- "nothing here yet" is the normal
+   * first answer, not a failure to log.
+   */
+  @Get('chunks/:uploadId')
+  async chunkOffset(
+    @Req() req: MultipartRequest,
+    @Param('uploadId') uploadId: string,
+  ) {
+    return { received: await this.chunks.offsetFor(req.user.id, uploadId) };
+  }
+
+  /**
+   * One chunk of a clip, at the byte offset its headers name.
+   *
+   * `x-total` rides with the first chunk and declares the whole clip's
+   * weight, so an oversized upload is refused before a byte of it arrives.
+   * The chunk that completes the total assembles the clip and answers with
+   * it; every other one answers with the offset the next may start at. A
+   * chunk sent to the wrong offset meets a 409 carrying that offset, which
+   * is how a lost answer cannot turn into a written-twice chunk.
+   */
+  @Put('chunks/:uploadId')
+  async putChunk(
+    @Req() req: ChunkRequest,
+    @Param('uploadId') uploadId: string,
+  ) {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const offset = chunkHeader(req.headers['x-offset']);
+    if (offset === undefined) {
+      throw new BadRequestException('A chunk needs its offset.');
+    }
+    const total = chunkHeader(req.headers['x-total']);
+    return this.chunks.putChunk(req.user.id, uploadId, offset, total, body);
+  }
+
+  /**
+   * Holds the composer's still for a clip that is arriving in chunks.
+   *
+   * Small enough to re-send with every resume, and stored at one path, so
+   * the last one sent is the one the finished clip carries.
+   */
+  @Post('chunks/:uploadId/poster')
+  async storePoster(
+    @Req() req: MultipartRequest,
+    @Param('uploadId') uploadId: string,
+  ) {
+    for await (const part of req.parts()) {
+      if (part.type !== 'file') continue;
+      try {
+        const poster = await part.toBuffer();
+        await this.chunks.storePoster(req.user.id, uploadId, poster);
+        return { stored: true };
+      } catch (error) {
+        if (isTooLarge(error)) {
+          const mb = MediaService.maxBytesFor(MediaKind.IMAGE) / (1024 * 1024);
+          throw new PayloadTooLargeException(
+            `That still is larger than ${mb} MB.`,
+          );
+        }
+        throw error;
+      }
+    }
+    throw new BadRequestException('No still was uploaded.');
+  }
+
+  /**
    * The request's first file part, buffered, with its oversize error made
    * honest. Everything the handler was told before the file came -- the
    * dimensions, usually -- rides with it, because the client's writer puts
@@ -162,6 +248,13 @@ export class MediaController {
     }
     throw new BadRequestException('No file was uploaded.');
   }
+}
+
+/** A chunk envelope header as a positive integer, or nothing. */
+function chunkHeader(raw: string | string[] | undefined): number | undefined {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 /** @fastify/multipart's own oversize error, by code rather than by class. */

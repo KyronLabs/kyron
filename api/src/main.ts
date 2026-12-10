@@ -107,6 +107,19 @@ async function bootstrap() {
     },
   });
 
+  // A clip arriving in chunks travels as raw bytes, one acknowledged chunk
+  // per request, and Fastify's default body ceiling of one megabyte would
+  // refuse those before any handler saw them. The parser is given the same
+  // ceiling the upload advertises, so an oversized chunk is one request
+  // refused, not a body the client cannot explain.
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: MediaService.maxBytes },
+    (_req: unknown, body: Buffer, done: (err: null, body: Buffer) => void) =>
+      done(null, body),
+  );
+
   await app.register(rateLimit, {
     // Read and validated in one place. Passing `config.get<number>(...)`
     // straight through handed the plugin a string, which it ignored in favour

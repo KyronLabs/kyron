@@ -419,6 +419,25 @@ export class SupabaseService {
     return signed;
   }
 
+  /**
+   * Read a private object back as a Buffer.
+   *
+   * A clip uploaded in chunks is held there, one object per chunk, until the
+   * last one lands and the whole is assembled for the public bucket.
+   */
+  async downloadPrivate(path: string): Promise<Buffer> {
+    const { data, error } = await this.client.storage
+      .from(this.privateBucketName)
+      .download(path);
+
+    if (error || !data) {
+      throw new Error(
+        `Supabase private download failed for ${path}: ${error?.message ?? 'no body'}`,
+      );
+    }
+    return Buffer.from(await data.arrayBuffer());
+  }
+
   /** Deletes private objects. Ones already gone are not an error. */
   async removePrivate(paths: readonly string[]): Promise<void> {
     if (paths.length === 0) return;

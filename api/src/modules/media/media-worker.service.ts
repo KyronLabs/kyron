@@ -7,6 +7,7 @@ import {
 import { MediaJob } from '@prisma/client';
 import { MetricsService } from '../../infrastructure/observability/metrics.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
+import { MediaChunksService } from './media-chunks.service';
 import { MediaQueue } from './media-queue.service';
 import { TranscodeService } from './transcode.service';
 
@@ -38,6 +39,7 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     private readonly transcode: TranscodeService,
     private readonly storage: SupabaseService,
     private readonly metrics: MetricsService,
+    private readonly chunks: MediaChunksService,
   ) {}
 
   /**
@@ -49,6 +51,12 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
    * finds work keeps going until there is none.
    */
   static readonly tickMs = 5_000;
+
+  /** How rarely the abandoned-chunk sweep is looked at. An hour of ticks is
+   *  nothing to wait for; a day of chunks is the grace it grants. */
+  static readonly sweepEveryMs = 60 * 60 * 1000;
+
+  private lastSweep = 0;
 
   onModuleInit(): void {
     this.metrics.gauge(
@@ -98,6 +106,33 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.draining = false;
       await this.readDepth();
+      await this.maybeSweep();
+    }
+  }
+
+  /**
+   * Collects the pieces of uploads that never finished, about once an hour.
+   *
+   * A clip whose sender never came back leaves its chunks in the private
+   * bucket and a row saying how far it got; nothing else would ever collect
+   * them. The first tick after boot sweeps, so leftovers from before a
+   * restart are the first thing picked up.
+   */
+  private async maybeSweep(): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastSweep < MediaWorker.sweepEveryMs) return;
+    this.lastSweep = now;
+    try {
+      const swept = await this.chunks.sweep(now);
+      if (swept > 0) {
+        this.logger.log(
+          `swept the chunks of ${swept} uploads that never finished`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not sweep abandoned chunk uploads: ${String(error)}`,
+      );
     }
   }
 

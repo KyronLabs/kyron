@@ -2036,6 +2036,41 @@ model MediaJob {
   @@index([status, createdAt])
 }
 
+/// One clip whose upload is arriving a chunk at a time, and how far it got.
+///
+/// A dropped connection at 90% of a 60-second clip used to mean starting the
+/// whole upload again on the worst connection the sender has. Now the client
+/// names the upload with an id it made up, and asking again with the same id
+/// is answered with the byte offset to continue from -- which is what this
+/// row keeps. The bytes themselves sit in the private bucket, one object per
+/// chunk, until the last chunk lands and the clip is assembled.
+model MediaUpload {
+  /// The id the client made up for this upload. Same id, same upload: a
+  /// second request carrying it continues the first rather than starting
+  /// over. Only ever a name, never a path.
+  id String @id
+
+  /// Who is putting the clip up. Only this account may continue it.
+  userId String @db.Uuid
+
+  /// How many bytes are safely in storage. Every chunk is checked against
+  /// this, so a chunk whose answer was lost on the wire cannot be written
+  /// twice by its retry.
+  bytesReceived Int @default(0)
+
+  /// What the whole clip will weigh, declared with the first chunk. The
+  /// ceiling is checked here, against the declaration, so a clip over it is
+  /// refused before a byte of it arrives rather than after the last one.
+  totalBytes Int?
+
+  /// When the last chunk moved. A row with nothing behind it for a day is
+  /// swept, its chunk bytes with it.
+  createdAt DateTime @default(now()) @db.Timestamptz()
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  @@index([updatedAt])
+}
+
 enum MediaJobStatus {
   PENDING
   RUNNING
