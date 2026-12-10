@@ -21,7 +21,6 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 ### Added
-- **Post and reply without waiting for the uploads.** The Post button no longer sits disabled while attachments upload: pressing it sends, and the send itself waits for the bytes it names. A reply works the same way. Closing the composer while a post is being sent no longer interrupts it -- the send finishes and the post lands. Each send carries a client-generated id, so a retry meets the post or reply that already exists rather than writing a second one.
 - **A plan for sending that does not wait.** [docs/SENDING.md](docs/SENDING.md) diagnoses why the Post button stays disabled while attachments upload (`canPost` and `_canSend` both require `!isUploading`) and lays out the fix in four phases: press Post whenever, an outbox that survives leaving the composer, honest states for the reader (sending, being checked, held), and a slimmer upload request. It joins the moderation hold states from docs/MODERATION_AUTOMATION.md and keeps the Messages section out of every automated check.
 - **A design proposal for automated moderation.** [docs/MODERATION_AUTOMATION.md](docs/MODERATION_AUTOMATION.md) sets out how the large platforms keep humans off almost all of their volume -- hash matching, classifiers, demotion, escalation -- and the five phases by which Kyron would join its decisions, appeals and record onto that funnel. Nothing is built yet; it is a proposal.
 

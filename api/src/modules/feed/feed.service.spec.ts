@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { InterestKind, Prisma } from '@prisma/client';
+import { InterestKind } from '@prisma/client';
 
 import { InterestTaste, TasteSignal } from './interest-taste';
 import { Test } from '@nestjs/testing';
@@ -311,87 +311,6 @@ describe('FeedService', () => {
       ).createPost('u', { content: 'hi' });
 
       expect(created.author.avatarUrl).toBe('https://example.test/a.png');
-    });
-  });
-
-  describe('idempotent sends', () => {
-    // A v4 the client could have generated.
-    const requestId = '5f0c9d4e-1111-4222-8333-444455556666';
-
-    const raced = () =>
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-        code: 'P2002',
-        clientVersion: 'test',
-      });
-
-    it('answers a repeated post send with the first post, not a second one', async () => {
-      post.findFirst.mockResolvedValue(row('p1'));
-
-      const created = await (
-        await service()
-      ).createPost('u', {
-        content: 'hello',
-        clientRequestId: requestId,
-      });
-
-      expect(created.id).toBe('p1');
-      expect(post.create).not.toHaveBeenCalled();
-    });
-
-    it('does not look for a send id the client never sent', async () => {
-      post.create.mockResolvedValue(row('p1'));
-      await (await service()).createPost('u', { content: 'hello' });
-
-      expect(post.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('answers a send that lost the race for its own id with the post that won', async () => {
-      post.findFirst
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(row('p1'));
-      post.create.mockRejectedValue(raced());
-
-      const created = await (
-        await service()
-      ).createPost('u', {
-        content: 'hello',
-        clientRequestId: requestId,
-      });
-
-      expect(created.id).toBe('p1');
-    });
-
-    it('answers a repeated reply with the first comment', async () => {
-      comment.findFirst.mockResolvedValue(commentRow('c1'));
-      post.findUnique.mockResolvedValue({
-        id: 'p1',
-        authorId: 'u9',
-      } as unknown as { id: string });
-
-      const reply = await (
-        await service()
-      ).addComment('p1', 'u', 'hi', undefined, [], requestId);
-
-      expect(reply.id).toBe('c1');
-      expect(comment.create).not.toHaveBeenCalled();
-    });
-
-    it('answers a reply that lost the race for its own id with the comment that won', async () => {
-      post.findFirst.mockResolvedValue({
-        authorId: 'u9',
-        replyPolicy: 'EVERYONE',
-        content: '',
-      });
-      comment.findFirst
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(commentRow('c1'));
-      comment.create.mockRejectedValue(raced());
-
-      const reply = await (
-        await service()
-      ).addComment('p1', 'u', 'hi', undefined, [], requestId);
-
-      expect(reply.id).toBe('c1');
     });
   });
 

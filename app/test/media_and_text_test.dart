@@ -147,10 +147,9 @@ void main() {
       expect(state(media: [ready]).canPost, isTrue);
     });
 
-    test('an attachment still going up is not something to send on its own',
-        () {
+    test('cannot be sent while an attachment is still uploading', () {
       const uploading = PendingMedia(path: '/tmp/a.jpg', kind: MediaKind.image);
-      expect(state(media: [uploading]).canPost, isFalse);
+      expect(state(content: 'hi', media: [uploading]).canPost, isFalse);
     });
 
     test('stops accepting attachments at the limit', () {

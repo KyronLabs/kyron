@@ -20,30 +20,6 @@ void main() {
       expect(state('hello', isPosting: true).canPost, isFalse);
     });
 
-    test('an attachment still uploading does not hold the Post button', () {
-      // The button used to be hostage to the upload tray: four photographs
-      // meant a grey Post button for the length of the slowest one. The send
-      // waits for the bytes now, at the send.
-      const uploading = ComposerState(
-        content: 'hello',
-        placeholderText: '',
-        media: [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
-      );
-      expect(uploading.isUploading, isTrue);
-      expect(uploading.canPost, isTrue);
-    });
-
-    test('a photo-only post with nothing uploaded yet has nothing to send', () {
-      // Words can go ahead of the bytes; an empty box and an in-flight
-      // picture would name no bytes at all.
-      const inFlight = ComposerState(
-        content: '',
-        placeholderText: '',
-        media: [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
-      );
-      expect(inFlight.canPost, isFalse);
-    });
-
     test('refuses a post past the server limit', () {
       final long = 'x' * (ComposerState.maxCharacters + 1);
 

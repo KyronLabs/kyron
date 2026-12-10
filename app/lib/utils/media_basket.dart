@@ -23,32 +23,19 @@ class MediaBasket extends ChangeNotifier {
 
   final List<PendingMedia> _items = [];
 
-  /// Uploads still running, by the attachment's path.
-  ///
-  /// A send no longer asks [isUploading] at the button; it asks
-  /// [waitUntilSettled] after it has been told to go.
-  final Map<String, Future<void>> _inFlight = {};
-
   List<PendingMedia> get items => List.unmodifiable(_items);
 
   bool get isEmpty => _items.isEmpty;
   bool get isNotEmpty => _items.isNotEmpty;
 
-  /// True while anything is still going up.
-  ///
-  /// This no longer gates the send button: posting before it settles is the
-  /// send's problem, and the send handles it in [waitUntilSettled].
+  /// True while anything is still going up. Posting before that finishes
+  /// would send a reference to a file the server does not have.
   bool get isUploading => _items.any((m) => m.isUploading);
 
   bool get hasRoom => _items.length < limit;
 
   /// The ones that made it, in the shape the API takes.
   List<PendingMedia> get ready => _items.where((m) => m.isReady).toList();
-
-  /// Waits for every upload in flight to settle -- landed or failed. A send
-  /// calls this after it has been told to go, so the waiting happens on the
-  /// way out rather than at the button.
-  Future<void> waitUntilSettled() => Future.wait(_inFlight.values.toList());
 
   /// Picks photos and clips from the gallery in one go and starts the
   /// uploads. Returns a message to show the reader, or null when it went fine.
@@ -57,7 +44,7 @@ class MediaBasket extends ChangeNotifier {
     try {
       final picked = await pickGalleryMedia(room: limit - _items.length);
       for (final item in picked.items) {
-        await _track(item);
+        await _upload(item);
       }
       return picked.message;
     } catch (_) {
@@ -85,7 +72,7 @@ class MediaBasket extends ChangeNotifier {
       if (picked.isEmpty) return null;
 
       for (final file in picked.take(limit - _items.length)) {
-        await _track(
+        await _upload(
           PendingMedia(
             path: file.path,
             kind: video ? MediaKind.video : MediaKind.image,
@@ -115,7 +102,7 @@ class MediaBasket extends ChangeNotifier {
         imageQuality: 85,
       );
       if (shot == null) return null;
-      await _track(PendingMedia(path: shot.path, kind: MediaKind.image));
+      await _upload(PendingMedia(path: shot.path, kind: MediaKind.image));
       return null;
     } catch (_) {
       return 'Could not open the camera.';
@@ -146,21 +133,8 @@ class MediaBasket extends ChangeNotifier {
       return 'That file is larger than '
           '${maxAttachmentBytes ~/ (1024 * 1024)} MB.';
     }
-    await _track(PendingMedia(path: path, kind: kind));
+    await _upload(PendingMedia(path: path, kind: kind));
     return null;
-  }
-
-  /// Runs one attachment's upload and records it while it runs, so a send can
-  /// wait for exactly what is still moving.
-  Future<void> _track(PendingMedia pending) {
-    // The callback's value matters: an arrow here would return the removed
-    // entry, which is the very future whenComplete is chaining on, and the
-    // chain would wait for itself forever.
-    final running = _upload(pending).whenComplete(() {
-      _inFlight.remove(pending.path);
-    });
-    _inFlight[pending.path] = running;
-    return running;
   }
 
   Future<void> _upload(PendingMedia pending) async {
@@ -196,7 +170,7 @@ class MediaBasket extends ChangeNotifier {
     );
     if (failed.path.isEmpty) return;
     remove(path);
-    await _track(PendingMedia(path: failed.path, kind: failed.kind));
+    await _upload(PendingMedia(path: failed.path, kind: failed.kind));
   }
 
   void describe(String path, String alt) {
