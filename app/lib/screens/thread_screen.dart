@@ -1407,9 +1407,16 @@ class _Bubble extends StatelessWidget {
     required bool overlapping,
   }) {
     final visual = message.media.where((m) => m.isVisual).toList();
+    final once = message.once;
+    // A view-once picture or clip is its own blurred tile, not a line in a
+    // bubble: nothing is known of what it holds, and the tile is where the
+    // blur and the speckles live.
+    final onceTile = once != null && _onceOpensVisual(once)
+        ? _onceTile(context, scheme, once, overlapping: overlapping)
+        : null;
     final hasWords = message.unreadable ||
         message.body.trim().isNotEmpty ||
-        message.once != null ||
+        (once != null && onceTile == null) ||
         message.media.any((m) => m.isVoice);
 
     final pictures = visual.isEmpty
@@ -1419,10 +1426,21 @@ class _Bubble extends StatelessWidget {
         ? _bubble(
             context,
             scheme,
-            overlapping: overlapping && pictures == null,
+            overlapping: overlapping && pictures == null && onceTile == null,
           )
         : null;
 
+    if (onceTile != null) {
+      return Column(
+        crossAxisAlignment:
+            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          onceTile,
+          if (words != null) ...[const SizedBox(height: 2), words],
+        ],
+      );
+    }
     if (pictures != null && words != null) {
       return Column(
         crossAxisAlignment:
@@ -1432,6 +1450,44 @@ class _Bubble extends StatelessWidget {
       );
     }
     return pictures ?? words ?? const SizedBox.shrink();
+  }
+
+  /// Whether a view-once attachment is a picture or a clip -- the kinds the
+  /// blurred tile stands in for. A voice note keeps its player in a bubble.
+  static bool _onceOpensVisual(ViewOnce once) =>
+      once.kind == MediaKind.image || once.kind == MediaKind.video;
+
+  /// The blurred tile an unopened view-once picture or clip is drawn as.
+  Widget _onceTile(
+    BuildContext context,
+    ColorScheme scheme,
+    ViewOnce once, {
+    required bool overlapping,
+  }) {
+    Widget tile = SizedBox(
+      width: MediaQuery.sizeOf(context).width * 0.66,
+      child: OnceGhostTile(
+        seed: message.id,
+        localPath: once.localPath,
+        spent: mine ? once.spent : (once.opened || once.gone),
+        label: _OnceLabel(
+          once: once,
+          mine: mine,
+          group: group,
+          ink: Colors.white,
+        ),
+      ),
+    );
+    if (message.failed) tile = Opacity(opacity: 0.5, child: tile);
+    if (!overlapping) return tile;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(RadiusTokens.radius16 + 2),
+      ),
+      child: tile,
+    );
   }
 
   /// A message's pictures: at most three tiles, with the rest counted on the
@@ -1534,7 +1590,7 @@ class _Bubble extends StatelessWidget {
             : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (message.once != null)
+          if (message.once != null && !_onceOpensVisual(message.once!))
             _OnceLabel(
               once: message.once!,
               mine: mine,

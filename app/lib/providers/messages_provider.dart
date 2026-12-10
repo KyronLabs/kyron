@@ -1016,6 +1016,7 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
             kind: pending.kind,
             duration: pending.duration,
             waveform: pending.waveform,
+            localPath: pending.path,
           ),
         ),
       ]);
@@ -1041,6 +1042,7 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
         kind: pending.kind,
         duration: pending.duration,
         waveform: pending.waveform,
+        localPath: pending.path,
       ),
     );
     state = state.copyWith(messages: [...state.messages, placeholder]);

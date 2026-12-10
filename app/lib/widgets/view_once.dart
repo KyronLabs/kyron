@@ -1,6 +1,7 @@
 // lib/widgets/view_once.dart
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -107,6 +108,257 @@ class _RingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.color != color || old.broken != broken;
+}
+
+/// The same draw from the same seed, without reaching for the clock.
+class _SeedRandom {
+  _SeedRandom(String seed) : _state = _hashOf(seed);
+
+  int _state;
+
+  static int _hashOf(String seed) {
+    var h = 2166136261;
+    for (final unit in seed.codeUnits) {
+      h = (h ^ unit) & 0xffffffff;
+      h = (h * 16777619) & 0x7fffffff;
+    }
+    return h == 0 ? 1 : h;
+  }
+
+  double next() {
+    _state = (_state * 48271) % 0x7fffffff;
+    return _state / 0x7fffffff;
+  }
+
+  double range(double max) => next() * max;
+}
+
+/// A view-once picture or clip before it is opened, as its bubble holds it:
+/// a tile the shape of a photo, a heavy blur where the picture would be, and
+/// speckles drifting over the blur.
+///
+/// The blur is drawn, not sent: a view-once attachment carries no address and
+/// no thumbnail, so whoever receives it sees a blur standing in for the
+/// picture rather than the picture itself. Whoever sent it still holds the
+/// file, and while they do the blur is the real thing. Spent, the colour
+/// drains out and the speckles stop.
+class OnceGhostTile extends StatefulWidget {
+  /// What the blur and the speckles are drawn from: the message's id, so the
+  /// same message always blurs the same way.
+  final String seed;
+
+  /// The sender's own file, while it is still on the device.
+  final String? localPath;
+
+  /// Nothing more to open: quiet, and drained of colour.
+  final bool spent;
+
+  /// The line along the bottom: what it is, and where it stands.
+  final Widget label;
+
+  const OnceGhostTile({
+    super.key,
+    required this.seed,
+    required this.label,
+    this.localPath,
+    this.spent = false,
+  });
+
+  @override
+  State<OnceGhostTile> createState() => _OnceGhostTileState();
+}
+
+class _OnceGhostTileState extends State<OnceGhostTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _swirl = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.spent) _swirl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(OnceGhostTile old) {
+    super.didUpdateWidget(old);
+    if (widget.spent == old.spent) return;
+    widget.spent ? _swirl.stop() : _swirl.repeat();
+  }
+
+  @override
+  void dispose() {
+    _swirl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frozen = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final still = widget.spent || frozen;
+    return AspectRatio(
+      aspectRatio: 4 / 3,
+      // Opaque to a tap: the blur is not a picture that can be hit or missed,
+      // and the whole tile opens the message.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(RadiusTokens.radius16),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _ghost(),
+              if (!still) _speckles(),
+              // The line sits on a scrim, so it reads over any blur.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.55, 1],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.5),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: SpacingTokens.space12,
+                right: SpacingTokens.space12,
+                bottom: SpacingTokens.space8,
+                child: widget.label,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ghost() {
+    final path = widget.localPath;
+    if (path != null) {
+      // The sender's own file, blurred out of recognition. Scaled up under
+      // the blur so its edges do not fade to nothing at the tile's border.
+      return ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+        child: Transform.scale(
+          scale: 1.3,
+          child: Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _drawn(),
+          ),
+        ),
+      );
+    }
+    return _drawn();
+  }
+
+  Widget _drawn() {
+    return CustomPaint(
+      painter: _GhostPainter(seed: widget.seed, spent: widget.spent),
+    );
+  }
+
+  Widget _speckles() {
+    return AnimatedBuilder(
+      animation: _swirl,
+      builder: (context, _) => CustomPaint(
+        painter: _SpecklePainter(phase: _swirl.value, seed: widget.seed),
+      ),
+    );
+  }
+}
+
+/// Where the picture would be, for whoever was not sent the file: soft blobs
+/// of colour, blurred into one another. Drawn from the message's id, so the
+/// same message always draws the same blur.
+class _GhostPainter extends CustomPainter {
+  final String seed;
+  final bool spent;
+
+  const _GhostPainter({required this.seed, required this.spent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final random = _SeedRandom(seed);
+    final back = HSLColor.fromAHSL(
+      1,
+      random.range(360),
+      spent ? 0.1 : 0.3,
+      spent ? 0.12 : 0.16,
+    ).toColor();
+    canvas.drawRect(Offset.zero & size, Paint()..color = back);
+    final blur = size.shortestSide * 0.16;
+    for (var i = 0; i < 7; i++) {
+      final blob = HSLColor.fromAHSL(
+        1,
+        random.range(360),
+        spent ? 0.12 : 0.5 + random.range(0.2),
+        spent ? 0.2 : 0.42 + random.range(0.2),
+      ).toColor();
+      canvas.drawCircle(
+        Offset(random.range(size.width), random.range(size.height)),
+        size.shortestSide * (0.16 + random.range(0.3)),
+        Paint()
+          ..color = blob
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GhostPainter old) =>
+      old.seed != seed || old.spent != spent;
+}
+
+/// Speckles swirling over the blur: each on its own orbit, its own speed and
+/// direction, brightening and fading as it goes. Drawn from the same seed as
+/// the blur under them.
+class _SpecklePainter extends CustomPainter {
+  final double phase;
+  final String seed;
+
+  const _SpecklePainter({required this.phase, required this.seed});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final random = _SeedRandom('$seed-speckles');
+    const twoPi = 2 * math.pi;
+    for (var i = 0; i < 18; i++) {
+      final start = random.range(twoPi);
+      final clockwise = random.next() < 0.5 ? -1.0 : 1.0;
+      final speed = (0.25 + random.range(0.5)) * clockwise;
+      final orbit = size.shortestSide * (0.18 + random.range(0.36));
+      final center = Offset(
+        size.width * (0.3 + random.range(0.4)),
+        size.height * (0.3 + random.range(0.4)),
+      );
+      final wobbleEvery = 1 + random.range(2);
+      final wobbleAt = random.range(twoPi);
+      final wobble = math.sin(twoPi * wobbleEvery * phase + wobbleAt);
+      final twinkle = 1 + random.range(2);
+      final glow = 0.5 + 0.5 * math.sin(twoPi * twinkle * phase + wobbleAt);
+      final angle = start + speed * phase * twoPi;
+      final radius = orbit * (1 + 0.18 * wobble);
+      final spot = Offset(
+        center.dx + math.cos(angle) * radius,
+        center.dy + math.sin(angle) * radius,
+      );
+      canvas.drawCircle(
+        spot,
+        0.8 + random.range(1.6),
+        Paint()..color = Colors.white.withValues(alpha: 0.14 + 0.4 * glow),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SpecklePainter old) => true;
 }
 
 /// Picks one photo or clip to send view once, and shows it before it goes.
