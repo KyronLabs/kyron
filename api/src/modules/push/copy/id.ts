@@ -33,6 +33,8 @@ export const id: Copy = {
   mod_removed_reply: 'Balasanmu dihapus.',
   mod_removed_message: 'Pesanmu di obrolan komunitas dihapus.',
   mod_removed_other: 'Sesuatu yang kamu posting dihapus.',
+  mod_demoted_post:
+    'Lebih sedikit orang akan melihat postingan Anda selama mungkin melanggar aturan.',
   mod_warned: 'Akunmu mendapat peringatan.',
   mod_suspended_until: 'Akunmu ditangguhkan hingga {date}.',
   mod_banned: 'Akunmu telah diblokir.',

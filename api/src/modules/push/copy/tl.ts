@@ -33,6 +33,8 @@ export const tl: Copy = {
   mod_removed_reply: 'Inalis ang reply mo.',
   mod_removed_message: 'Inalis ang mensahe mo sa isang community chat.',
   mod_removed_other: 'May inalis na isang bagay na pinost mo.',
+  mod_demoted_post:
+    'Mas kaunting tao ang makakakita ng iyong post habang maaari nitong labagin ang mga patakaran.',
   mod_warned: 'May babala ang iyong account.',
   mod_suspended_until: 'Suspendido ang iyong account hanggang {date}.',
   mod_banned: 'Na-ban ang iyong account.',

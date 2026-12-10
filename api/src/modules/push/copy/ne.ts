@@ -33,6 +33,7 @@ export const ne: Copy = {
   mod_removed_reply: 'तपाईंको जवाफ हटाइयो।',
   mod_removed_message: 'समुदाय च्याटमा तपाईंको सन्देश हटाइयो।',
   mod_removed_other: 'तपाईंले पोस्ट गरेको केही हटाइयो।',
+  mod_demoted_post: 'नियम तोड्न सक्नेसम्म कम मानिसले तपाईंको पोस्ट हेर्नेछन्।',
   mod_warned: 'तपाईंको खातामा चेतावनी छ।',
   mod_suspended_until: 'तपाईंको खाता {date} सम्म निलम्बित छ।',
   mod_banned: 'तपाईंको खातामा प्रतिबन्ध लगाइयो।',

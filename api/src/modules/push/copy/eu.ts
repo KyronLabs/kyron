@@ -33,6 +33,8 @@ export const eu: Copy = {
   mod_removed_reply: 'Zure erantzuna kendu da.',
   mod_removed_message: 'Komunitateko txat bateko zure mezua kendu da.',
   mod_removed_other: 'Argitaratu zenuen zerbait kendu da.',
+  mod_demoted_post:
+    'Jende gutxiagok ikusiko du zure argitalpena arauak hautsi ditzakeen bitartean.',
   mod_warned: 'Zure kontuak ohartarazpen bat du.',
   mod_suspended_until: 'Zure kontua {date} arte etenda dago.',
   mod_banned: 'Zure kontua debekatu da.',

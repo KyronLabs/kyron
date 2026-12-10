@@ -33,6 +33,8 @@ export const sk: Copy = {
   mod_removed_reply: 'Vaša odpoveď bola odstránená.',
   mod_removed_message: 'Vaša správa v chate komunity bola odstránená.',
   mod_removed_other: 'Niečo, čo ste zverejnili, bolo odstránené.',
+  mod_demoted_post:
+    'Váš príspevok uvidí menej ľudí, kým môže porušovať pravidlá.',
   mod_warned: 'Váš účet dostal varovanie.',
   mod_suspended_until: 'Váš účet je pozastavený do {date}.',
   mod_banned: 'Váš účet bol zablokovaný.',

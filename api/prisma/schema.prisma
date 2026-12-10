@@ -236,6 +236,11 @@ model Post {
   /// of the feed until then, the author's own view excepted. See
   /// EnforcementService.autoHold and docs/MODERATION_AUTOMATION.md, Phase 2.
   heldAt    DateTime? @db.Timestamptz()
+  /// Flagged but below the hold line: the post stays up and reaches fewer
+  /// people. No case is filed and no reviewer is owed -- demotion is the
+  /// cheap answer to the grey volume. See EnforcementService.autoDemote and
+  /// docs/MODERATION_AUTOMATION.md, Phase 3.
+  demotedAt DateTime? @db.Timestamptz()
   createdAt DateTime  @default(now()) @db.Timestamptz()
   /// When its words were last changed, inside the window after posting that
   /// allows it (FeedService.editWindowMs). Shown as "Edited".

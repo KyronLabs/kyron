@@ -81,6 +81,7 @@ function build(parts: {
   const enforcement = {
     autoAct: jest.fn(() => Promise.resolve({ decided: true })),
     autoHold: jest.fn(() => Promise.resolve({ held: true })),
+    autoDemote: jest.fn(() => Promise.resolve({ demoted: true })),
   };
   const prisma = {
     post: {
@@ -96,6 +97,8 @@ function build(parts: {
             : parts.subject,
         ),
       ),
+      // What the machine's clean answer does to a demotion.
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
     comment: {
       findUnique: jest.fn(() => Promise.resolve(parts.subject ?? null)),
@@ -241,6 +244,102 @@ describe('MediaScanWorker', () => {
         rule: ReportReason.SOMETHING_ELSE,
       }),
     );
+  });
+
+  it('a flagged answer under the hold line demotes the post, and files no case', async () => {
+    const queue = fakeQueue([job()]);
+    const { worker, enforcement } = build({
+      queue,
+      text: () => Promise.resolve(verdict(true, 0.4, 'sexual')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+
+    await worker.drain();
+
+    expect(enforcement.autoAct).not.toHaveBeenCalled();
+    expect(enforcement.autoHold).not.toHaveBeenCalled();
+    expect(enforcement.autoDemote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'post-1',
+        rule: ReportReason.SEXUAL_CONTENT,
+        note: 'the classifier saw sexual at 40% confidence',
+      }),
+    );
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('a comment under the hold line is not demoted, because nothing ranks it', async () => {
+    const queue = fakeQueue([
+      job({ target: ReportTarget.COMMENT, targetId: 'c-1' }),
+    ]);
+    const { worker, enforcement, prisma } = build({
+      queue,
+      text: () => Promise.resolve(verdict(true, 0.4, 'sexual')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+
+    await worker.drain();
+
+    expect(enforcement.autoDemote).not.toHaveBeenCalled();
+    expect(prisma.post.updateMany).not.toHaveBeenCalled();
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('a flag under the demotion line does nothing, and clears an old demotion', async () => {
+    const queue = fakeQueue([job()]);
+    const { worker, enforcement, prisma } = build({
+      queue,
+      text: () => Promise.resolve(verdict(true, 0.1, 'sexual')),
+      subject: {
+        authorId: 'author-1',
+        content: 'words',
+        deletedAt: null,
+        media: [],
+      },
+    });
+
+    await worker.drain();
+
+    expect(enforcement.autoDemote).not.toHaveBeenCalled();
+    expect(prisma.post.updateMany).toHaveBeenCalledWith({
+      where: { id: 'post-1', demotedAt: { not: null } },
+      data: { demotedAt: null },
+    });
+  });
+
+  it('a clean scan of a demoted post gives it its reach back', async () => {
+    const queue = fakeQueue([job()]);
+    const { worker, enforcement, prisma } = build({
+      queue,
+      image: () => Promise.resolve(verdict(false, 0.01, 'ok')),
+      subject: {
+        authorId: 'author-1',
+        content: '',
+        deletedAt: null,
+        media: [{ url: 'https://cdn.invalid/pic.jpg', kind: MediaKind.IMAGE }],
+      },
+      fetchBytes: () =>
+        Promise.resolve(new Response(Buffer.from('bytes'), { status: 200 })),
+    });
+
+    await worker.drain();
+
+    expect(enforcement.autoDemote).not.toHaveBeenCalled();
+    expect(prisma.post.updateMany).toHaveBeenCalledWith({
+      where: { id: 'post-1', demotedAt: { not: null } },
+      data: { demotedAt: null },
+    });
+    expect(queue.finish).toHaveBeenCalledWith('scan-1');
   });
 
   it('a subject deleted while it waited is finished, not judged', async () => {

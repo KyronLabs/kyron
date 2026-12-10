@@ -247,7 +247,8 @@ per file: a post's media and its words are judged together, and an edit
 re-queues the same row rather than adding a second one -- the newest look is
 the one that counts. And a finished scan is the normal end, not a
 side effect: the verdicts go to `EnforcementService` (a removal at high
-confidence, a hold for a person below it), and the queue row only ever says
+confidence, a hold for a person below it, a demotion below that -- a post
+that loses reach rather than a case), and the queue row only ever says
 whether the look happened. A `FAILED` scan is not a hidden violation -- the
 content stays exactly as it was, and the hash list and the reports still
-catch what this missed. See docs/MODERATION_AUTOMATION.md, Phase 2.
+catch what this missed. See docs/MODERATION_AUTOMATION.md, Phases 2 and 3.

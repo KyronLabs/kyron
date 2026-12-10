@@ -33,6 +33,8 @@ export const ca: Copy = {
   mod_removed_reply: "S'ha eliminat la teva resposta.",
   mod_removed_message: "S'ha eliminat el teu missatge en un xat de comunitat.",
   mod_removed_other: "S'ha eliminat una cosa que vas publicar.",
+  mod_demoted_post:
+    'Menys gent veurà la teva publicació mentre pugui trencar les normes.',
   mod_warned: 'El teu compte té un avís.',
   mod_suspended_until: 'El teu compte està suspès fins al {date}.',
   mod_banned: 'El teu compte ha estat bloquejat.',

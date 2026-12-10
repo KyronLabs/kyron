@@ -20,8 +20,9 @@ export interface ScanVerdict {
  * Two vendors, the same plain contract as the hash list: the bytes (or the
  * words) go up as a POST, and a JSON `{ flag, confidence, category }` comes
  * back. Confident enough, on a rule a machine may judge, the content comes
- * down; flagged but short of that, it is held for a person; below that,
- * nothing happens to it at all. See docs/MODERATION_AUTOMATION.md, Phase 2.
+ * down; flagged but short of that, it is held for a person; flagged but
+ * short of the hold, a post loses reach and stays up; below that, nothing
+ * happens to it at all. See docs/MODERATION_AUTOMATION.md, Phases 2 and 3.
  *
  * Nothing here is configured by default: with no address in the environment
  * the stage is a queue that always answers "nothing found", and the boot log
@@ -45,6 +46,13 @@ export class MediaScanService {
 
   /** From this much confidence, held for a person. Below it, nothing. */
   static readonly holdAt = Number(process.env.MEDIA_SCAN_HOLD_AT || 0.6);
+
+  /**
+   * From this much confidence, but still under [holdAt], the post stays up
+   * and loses reach. Below it, nothing. Only a post is demoted: a comment
+   * is not ranked, so there is no reach to lose.
+   */
+  static readonly demoteAt = Number(process.env.MEDIA_SCAN_DEMOTE_AT || 0.3);
 
   /** How long a classifier may take before the job retries. */
   static readonly timeoutMs = 15_000;

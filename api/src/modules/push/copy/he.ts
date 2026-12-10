@@ -33,6 +33,8 @@ export const he: Copy = {
   mod_removed_reply: 'התגובה שלך הוסרה.',
   mod_removed_message: 'ההודעה שלך בצ׳אט של קהילה הוסרה.',
   mod_removed_other: 'משהו שפרסמת הוסר.',
+  mod_demoted_post:
+    'פחות אנשים יראו את הפוסט שלך כל עוד הוא עלול להפר את הכללים.',
   mod_warned: 'החשבון שלך קיבל אזהרה.',
   mod_suspended_until: 'החשבון שלך מושעה עד {date}.',
   mod_banned: 'החשבון שלך נחסם.',

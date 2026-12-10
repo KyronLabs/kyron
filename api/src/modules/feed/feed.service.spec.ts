@@ -658,6 +658,7 @@ describe('FeedService', () => {
         'authorId',
         'commentCount',
         'createdAt',
+        'demotedAt',
         'hashtags',
         'id',
         'impressions',

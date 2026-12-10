@@ -34,6 +34,8 @@ export const sl: Copy = {
   mod_removed_message:
     'Vaše sporočilo v klepetu skupnosti je bilo odstranjeno.',
   mod_removed_other: 'Nekaj, kar ste objavili, je bilo odstranjeno.',
+  mod_demoted_post:
+    'Vašo objavo bo videlo manj ljudi, dokler lahko krši pravila.',
   mod_warned: 'Vaš račun ima opozorilo.',
   mod_suspended_until: 'Vaš račun je začasno onemogočen do {date}.',
   mod_banned: 'Vaš račun je bil prepovedan.',

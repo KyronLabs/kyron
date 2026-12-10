@@ -33,6 +33,8 @@ export const af: Copy = {
   mod_removed_reply: 'Jou antwoord is verwyder.',
   mod_removed_message: "Jou boodskap in 'n gemeenskapklets is verwyder.",
   mod_removed_other: 'Iets wat jy geplaas het, is verwyder.',
+  mod_demoted_post:
+    'Minder mense sal jou plasing sien terwyl dit moontlik die reëls breek.',
   mod_warned: "Jou rekening het 'n waarskuwing.",
   mod_suspended_until: 'Jou rekening is opgeskort tot {date}.',
   mod_banned: 'Jou rekening is verban.',

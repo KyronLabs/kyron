@@ -33,6 +33,8 @@ export const so: Copy = {
   mod_removed_reply: 'Jawaabtaada waa la saaray.',
   mod_removed_message: 'Fariintaadii sheekaysiga bulshada waa la saaray.',
   mod_removed_other: 'Wax aad daabacday ayaa la saaray.',
+  mod_demoted_post:
+    'Inta ay jiri karto in ay jabinayo xeerarka, dad ka yar ayaa arki doon boostadaada.',
   mod_warned: 'Akoonkaagu wuxuu leeyahay digniin.',
   mod_suspended_until: 'Akoonkaaga waa la hakiyay ilaa {date}.',
   mod_banned: 'Akoonkaaga waa la mamnuucay.',

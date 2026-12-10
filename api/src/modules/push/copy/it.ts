@@ -34,6 +34,8 @@ export const it: Copy = {
   mod_removed_message:
     'Il tuo messaggio in una chat della community è stato rimosso.',
   mod_removed_other: 'Qualcosa che hai pubblicato è stato rimosso.',
+  mod_demoted_post:
+    'Meno persone vedranno il tuo post finché potrebbe violare le regole.',
   mod_warned: 'Il tuo account ha un avvertimento.',
   mod_suspended_until: 'Il tuo account è sospeso fino al {date}.',
   mod_banned: 'Il tuo account è stato bannato.',

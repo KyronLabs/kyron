@@ -33,6 +33,8 @@ export const da: Copy = {
   mod_removed_reply: 'Dit svar er fjernet.',
   mod_removed_message: 'Din besked i en fællesskabschat er fjernet.',
   mod_removed_other: 'Noget, du har slået op, er fjernet.',
+  mod_demoted_post:
+    'Færre mennesker ser dit opslag, mens det muligvis bryder reglerne.',
   mod_warned: 'Din konto har fået en advarsel.',
   mod_suspended_until: 'Din konto er suspenderet indtil {date}.',
   mod_banned: 'Din konto er blevet udelukket.',

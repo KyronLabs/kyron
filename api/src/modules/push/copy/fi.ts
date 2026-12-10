@@ -33,6 +33,8 @@ export const fi: Copy = {
   mod_removed_reply: 'Vastauksesi poistettiin.',
   mod_removed_message: 'Viestisi yhteisön chatissa poistettiin.',
   mod_removed_other: 'Jotain julkaisemaasi poistettiin.',
+  mod_demoted_post:
+    'Vähemmän ihmisiä näkee julkaisusi, niin kauan kuin se voi rikkoa sääntöjä.',
   mod_warned: 'Tilisi on saanut varoituksen.',
   mod_suspended_until: 'Tilisi on jäädytetty {date} asti.',
   mod_banned: 'Tilisi on suljettu pysyvästi.',

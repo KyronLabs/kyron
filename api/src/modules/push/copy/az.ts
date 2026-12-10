@@ -33,6 +33,8 @@ export const az: Copy = {
   mod_removed_reply: 'Cavabınız silindi.',
   mod_removed_message: 'İcma söhbətindəki mesajınız silindi.',
   mod_removed_other: 'Paylaşdığınız bir şey silindi.',
+  mod_demoted_post:
+    'Qaydalara zidd ola bilənə qədər paylaşımınızı daha az adam görəcək.',
   mod_warned: 'Hesabınız xəbərdarlıq aldı.',
   mod_suspended_until: 'Hesabınız {date} tarixinədək dayandırılıb.',
   mod_banned: 'Hesabınız bloklandı.',

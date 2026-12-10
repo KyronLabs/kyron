@@ -33,6 +33,8 @@ export const et: Copy = {
   mod_removed_reply: 'Sinu vastus eemaldati.',
   mod_removed_message: 'Sinu sõnum kogukonna vestluses eemaldati.',
   mod_removed_other: 'Midagi, mille avaldasid, eemaldati.',
+  mod_demoted_post:
+    'Vähem inimesi näeb su postitust, seni kuni see võib reegleid rikkuda.',
   mod_warned: 'Sinu kontole anti hoiatus.',
   mod_suspended_until: 'Sinu konto on peatatud kuni {date}.',
   mod_banned: 'Sinu konto on blokeeritud.',

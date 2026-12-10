@@ -33,6 +33,8 @@ export const yo: Copy = {
   mod_removed_reply: 'A ti yọ èsì rẹ kúrò.',
   mod_removed_message: 'A ti yọ ìfiranṣẹ́ rẹ kúrò nínú ìjíròrò àwùjọ.',
   mod_removed_other: 'A ti yọ ohun kan tí o firánṣẹ́ kúrò.',
+  mod_demoted_post:
+    'Àwọn ènìyàn díẹ̀ soso ló yóò rí àtẹ̀jáde rẹ nígbà tí ó lè dé àwọn àlàkọ̀lé.',
   mod_warned: 'Àkọọ́lẹ̀ rẹ ní ìkìlọ̀.',
   mod_suspended_until: 'A ti dá àkọọ́lẹ̀ rẹ dúró títí di {date}.',
   mod_banned: 'A ti fòfin de àkọọ́lẹ̀ rẹ.',
