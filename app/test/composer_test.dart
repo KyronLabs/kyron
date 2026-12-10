@@ -24,10 +24,10 @@ void main() {
       // The button used to be hostage to the upload tray: four photographs
       // meant a grey Post button for the length of the slowest one. The send
       // waits for the bytes now, at the send.
-      final uploading = ComposerState(
+      const uploading = ComposerState(
         content: 'hello',
         placeholderText: '',
-        media: const [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
+        media: [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
       );
       expect(uploading.isUploading, isTrue);
       expect(uploading.canPost, isTrue);
@@ -36,10 +36,10 @@ void main() {
     test('a photo-only post with nothing uploaded yet has nothing to send', () {
       // Words can go ahead of the bytes; an empty box and an in-flight
       // picture would name no bytes at all.
-      final inFlight = ComposerState(
+      const inFlight = ComposerState(
         content: '',
         placeholderText: '',
-        media: const [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
+        media: [PendingMedia(path: '/a.jpg', kind: MediaKind.image)],
       );
       expect(inFlight.canPost, isFalse);
     });

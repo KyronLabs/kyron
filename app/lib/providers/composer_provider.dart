@@ -403,8 +403,12 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   }) {
     // Recorded while it runs, so the send can wait for exactly what is still
     // moving rather than being told to wait at the button.
-    final running = _attachNow(file, video: video, kind: kind)
-        .whenComplete(() => _inFlightUploads.remove(file.path));
+    // The callback's value matters: an arrow here would return the removed
+    // entry, which is the very future whenComplete is chaining on, and the
+    // chain would wait for itself forever.
+    final running = _attachNow(file, video: video, kind: kind).whenComplete(() {
+      _inFlightUploads.remove(file.path);
+    });
     _inFlightUploads[file.path] = running;
     return running;
   }
@@ -585,8 +589,9 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       clearError: true,
     );
 
-    final running = _uploadVoice(recording)
-        .whenComplete(() => _inFlightUploads.remove(recording.path));
+    final running = _uploadVoice(recording).whenComplete(() {
+      _inFlightUploads.remove(recording.path);
+    });
     _inFlightUploads[recording.path] = running;
     await running;
   }
