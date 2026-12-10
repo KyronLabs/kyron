@@ -33,6 +33,8 @@ export const pt: Copy = {
   mod_removed_reply: 'Sua resposta foi removida.',
   mod_removed_message: 'Sua mensagem em um chat de comunidade foi removida.',
   mod_removed_other: 'Algo que você publicou foi removido.',
+  mod_demoted_post:
+    'Menos pessoas verão a sua publicação enquanto puder violar as regras.',
   mod_warned: 'Sua conta recebeu um aviso.',
   mod_suspended_until: 'Sua conta está suspensa até {date}.',
   mod_banned: 'Sua conta foi banida.',

@@ -33,6 +33,8 @@ export const sw: Copy = {
   mod_removed_reply: 'Jibu lako limeondolewa.',
   mod_removed_message: 'Ujumbe wako kwenye gumzo la jumuiya umeondolewa.',
   mod_removed_other: 'Kitu ulichochapisha kimeondolewa.',
+  mod_demoted_post:
+    'Watu wachache wataona chapisho lako kadiri inaweza kuvunja sheria.',
   mod_warned: 'Akaunti yako ina onyo.',
   mod_suspended_until: 'Akaunti yako imesimamishwa hadi {date}.',
   mod_banned: 'Akaunti yako imepigwa marufuku.',

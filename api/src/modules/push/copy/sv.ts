@@ -33,6 +33,8 @@ export const sv: Copy = {
   mod_removed_reply: 'Ditt svar har tagits bort.',
   mod_removed_message: 'Ditt meddelande i en gemenskapschatt har tagits bort.',
   mod_removed_other: 'Något du publicerade har tagits bort.',
+  mod_demoted_post:
+    'Färre personer ser ditt inlägg medan det möjligen bryter mot reglerna.',
   mod_warned: 'Ditt konto har fått en varning.',
   mod_suspended_until: 'Ditt konto är avstängt till {date}.',
   mod_banned: 'Ditt konto har stängts av permanent.',

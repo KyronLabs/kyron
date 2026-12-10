@@ -33,6 +33,7 @@ export const th: Copy = {
   mod_removed_reply: 'การตอบกลับของคุณถูกลบ',
   mod_removed_message: 'ข้อความของคุณในแชทชุมชนถูกลบ',
   mod_removed_other: 'สิ่งที่คุณโพสต์ถูกลบ',
+  mod_demoted_post: 'ผู้คนจำนวนน้อยลงจะเห็นโพสต์ของคุณระหว่างที่อาจละเมิดกฎ',
   mod_warned: 'บัญชีของคุณได้รับคำเตือน',
   mod_suspended_until: 'บัญชีของคุณถูกระงับจนถึง {date}',
   mod_banned: 'บัญชีของคุณถูกแบน',

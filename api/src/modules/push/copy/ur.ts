@@ -33,6 +33,8 @@ export const ur: Copy = {
   mod_removed_reply: 'آپ کا جواب ہٹا دیا گیا۔',
   mod_removed_message: 'کمیونٹی چیٹ میں آپ کا پیغام ہٹا دیا گیا۔',
   mod_removed_other: 'آپ کی شائع کی ہوئی کوئی چیز ہٹا دی گئی۔',
+  mod_demoted_post:
+    'جب تک یہ ممکن ہے کہ قواعد توڑ سکتا ہے، کم لوگ آپ کی پوسٹ دیکھیں گے۔',
   mod_warned: 'آپ کے اکاؤنٹ کو انتباہ ملا ہے۔',
   mod_suspended_until: 'آپ کا اکاؤنٹ {date} تک معطل ہے۔',
   mod_banned: 'آپ کا اکاؤنٹ بند کر دیا گیا ہے۔',

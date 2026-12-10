@@ -33,6 +33,8 @@ export const uz: Copy = {
   mod_removed_reply: 'Javobingiz o‘chirildi.',
   mod_removed_message: 'Hamjamiyat chatidagi xabaringiz o‘chirildi.',
   mod_removed_other: 'Siz e’lon qilgan narsa o‘chirildi.',
+  mod_demoted_post:
+    "Qoidalarni buzishi mumkin bo'lguncha, postingizni kamroq odam ko'radi.",
   mod_warned: 'Hisobingiz ogohlantirish oldi.',
   mod_suspended_until: 'Hisobingiz {date} gacha to‘xtatilgan.',
   mod_banned: 'Hisobingiz bloklandi.',

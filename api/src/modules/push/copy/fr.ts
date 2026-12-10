@@ -34,6 +34,8 @@ export const fr: Copy = {
   mod_removed_message:
     'Votre message dans un chat de communauté a été supprimé.',
   mod_removed_other: 'Un de vos contenus a été supprimé.',
+  mod_demoted_post:
+    "Moins de personnes verront votre publication tant qu'elle pourrait enfreindre les règles.",
   mod_warned: 'Votre compte a reçu un avertissement.',
   mod_suspended_until: 'Votre compte est suspendu jusqu’au {date}.',
   mod_banned: 'Votre compte a été banni.',

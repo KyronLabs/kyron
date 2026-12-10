@@ -688,6 +688,62 @@ describe("the machine's hold", () => {
   });
 });
 
+describe("the machine's demotion", () => {
+  const input = {
+    targetId: 'post-1',
+    rule: ReportReason.SEXUAL_CONTENT,
+    note: 'the classifier saw sexual at 40% confidence',
+  };
+
+  const demoted = (post: Record<string, unknown>, count = 1) => {
+    const prisma = {
+      post: {
+        updateMany: jest.fn().mockResolvedValue({ count }),
+        findUnique: jest.fn().mockResolvedValue(post),
+      },
+    };
+    return { ...service(prisma), prisma };
+  };
+
+  it('marks the row demoted and tells the author, with no case filed', async () => {
+    const { svc, delivery, prisma } = demoted({ authorId: ADA.id });
+
+    await expect(svc.autoDemote(input)).resolves.toEqual({ demoted: true });
+
+    const [[marked]] = prisma.post.updateMany.mock.calls as unknown as [
+      [{ where: Record<string, unknown>; data: Record<string, unknown> }],
+    ];
+    // The same guard a hold marks behind: nothing deleted, nothing already
+    // judged, and not a post a person is currently looking at.
+    expect(marked.where).toEqual({
+      id: 'post-1',
+      deletedAt: null,
+      heldAt: null,
+      demotedAt: null,
+    });
+    expect(marked.data.demotedAt).not.toBeNull();
+    // Told, because they cannot see the demotion any other way. No case,
+    // because there is nothing for a person to decide.
+    expect(delivery.tell).toHaveBeenCalledTimes(1);
+    expect(delivery.tellMany).not.toHaveBeenCalled();
+    const [[, , push]] = delivery.tell.mock.calls as unknown as [
+      [string, unknown, { body: PushText }],
+    ];
+    const told = push;
+    expect(render(told.body, 'en')).toContain('Fewer people');
+    expect(render(told.body, 'en')).toContain('Adult content');
+  });
+
+  it('an already-demoted post is not demoted or told again', async () => {
+    const { svc, delivery } = demoted({ authorId: ADA.id }, 0);
+
+    // count 0 is also what a deleted or already-held row answers with:
+    // the where clause refuses anything the demotion must not touch.
+    await expect(svc.autoDemote(input)).resolves.toEqual({ demoted: false });
+    expect(delivery.tell).not.toHaveBeenCalled();
+  });
+});
+
 describe('dismissing a held case', () => {
   it('the hold goes with the case', async () => {
     const tx = {

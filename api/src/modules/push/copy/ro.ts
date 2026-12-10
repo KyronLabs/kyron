@@ -34,6 +34,8 @@ export const ro: Copy = {
   mod_removed_message:
     'Mesajul tău dintr-un chat al comunității a fost eliminat.',
   mod_removed_other: 'Ceva ce ai publicat a fost eliminat.',
+  mod_demoted_post:
+    'Mai puțini oameni vor vedea postarea ta cât timp poate încălca regulile.',
   mod_warned: 'Contul tău are un avertisment.',
   mod_suspended_until: 'Contul tău este suspendat până la {date}.',
   mod_banned: 'Contul tău a fost interzis.',

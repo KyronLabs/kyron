@@ -33,6 +33,8 @@ export const gl: Copy = {
   mod_removed_reply: 'Eliminouse a túa resposta.',
   mod_removed_message: 'Eliminouse a túa mensaxe nun chat de comunidade.',
   mod_removed_other: 'Eliminouse algo que publicaches.',
+  mod_demoted_post:
+    'Menos persoas verán a túa publicación mentres poida incumprir as normas.',
   mod_warned: 'A túa conta ten un aviso.',
   mod_suspended_until: 'A túa conta está suspendida ata o {date}.',
   mod_banned: 'A túa conta foi bloqueada.',

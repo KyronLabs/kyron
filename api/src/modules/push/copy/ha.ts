@@ -33,6 +33,8 @@ export const ha: Copy = {
   mod_removed_reply: 'An cire amsarka.',
   mod_removed_message: "An cire saƙonka a hirar al'umma.",
   mod_removed_other: 'An cire wani abu da ka wallafa.',
+  mod_demoted_post:
+    'Kadan yiwuwar ya keta dokokin, mutanen da ba su da yawa za su ga sakonka.',
   mod_warned: 'Asusunka yana da gargaɗi.',
   mod_suspended_until: 'An dakatar da asusunka har zuwa {date}.',
   mod_banned: 'An haramta asusunka.',

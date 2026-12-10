@@ -33,6 +33,7 @@ export const hi: Copy = {
   mod_removed_reply: 'आपका जवाब हटा दिया गया।',
   mod_removed_message: 'कम्युनिटी चैट में आपका संदेश हटा दिया गया।',
   mod_removed_other: 'आपकी पोस्ट की हुई कोई चीज़ हटा दी गई।',
+  mod_demoted_post: 'जब तक यह नियम तोड़ सकता है, कम लोग आपकी पोस्ट देखेंगे।',
   mod_warned: 'आपके खाते को चेतावनी मिली है।',
   mod_suspended_until: 'आपका खाता {date} तक निलंबित है।',
   mod_banned: 'आपके खाते पर प्रतिबंध लगा दिया गया है।',

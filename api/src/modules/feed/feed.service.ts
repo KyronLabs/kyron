@@ -713,6 +713,7 @@ export class FeedService {
         followed: viewer.followedIds.has(row.authorId),
         topicIds: (row.topics ?? []).map((t) => t.interestId),
         hashtagIds: (row.hashtags ?? []).map((h) => h.hashtagId),
+        demoted: row.demotedAt !== null,
       };
     });
 
@@ -771,6 +772,7 @@ export class FeedService {
       },
       topics: { select: { interestId: true } },
       hashtags: { select: { hashtagId: true } },
+      demotedAt: true,
       likeCount: true,
       commentCount: true,
       repostCount: true,
@@ -1468,6 +1470,7 @@ export class FeedService {
           likeCount: true,
           commentCount: true,
           repostCount: true,
+          demotedAt: true,
           topics: { select: { interestId: true } },
           hashtags: { select: { hashtagId: true } },
         },
@@ -1489,6 +1492,7 @@ export class FeedService {
         followed: followed.has(post.authorId),
         score:
           FeedService.exploreScore(post, now) *
+          (post.demotedAt ? RankingService.demotedMultiplier : 1) *
           InterestTaste.factor(
             {
               authorId: post.authorId,

@@ -106,9 +106,10 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
    * classifier, each clip as the keyframe ffmpeg can cut from it.
    *
    * The loudest answer decides, in the order removal beats hold beats
-   * nothing: confident on a rule a machine may judge, the content comes
-   * down; flagged but short of that, it is held for a person; otherwise the
-   * scan saw nothing worth acting on.
+   * demotion beats nothing: confident on a rule a machine may judge, the
+   * content comes down; flagged but short of that, it is held for a person;
+   * flagged but short of the hold, a post loses reach and stays up;
+   * otherwise the scan saw nothing worth acting on.
    */
   private async run(job: MediaScanJob): Promise<void> {
     try {
@@ -195,6 +196,33 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
             ReportReason.SOMETHING_ELSE,
           note: `the classifier saw ${doubtful.category} at ${this.percent(doubtful.confidence)} confidence`,
         });
+      } else {
+        // Below the hold line but flagged, a post keeps its place on the
+        // record and loses its place in the feed: demoted, not removed, and
+        // no case filed, because there is nothing for a person to decide.
+        // A comment is not ranked, so it has no reach to lose.
+        const borderline =
+          job.target === ReportTarget.POST
+            ? verdicts.find(
+                (v) => v.flag && v.confidence >= MediaScanService.demoteAt,
+              )
+            : undefined;
+        if (borderline) {
+          await this.enforcement.autoDemote({
+            targetId: job.targetId,
+            rule:
+              MediaScanService.ruleFor(borderline.category) ??
+              ReportReason.SOMETHING_ELSE,
+            note: `the classifier saw ${borderline.category} at ${this.percent(borderline.confidence)} confidence`,
+          });
+        } else if (job.target === ReportTarget.POST) {
+          // Nothing flagged this time. An edit that washed the post clean is
+          // what asked for the look, so the edit gets its reach back.
+          await this.prisma.post.updateMany({
+            where: { id: job.targetId, demotedAt: { not: null } },
+            data: { demotedAt: null },
+          });
+        }
       }
 
       await this.queue.finish(job.id);

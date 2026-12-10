@@ -33,6 +33,8 @@ export const ig: Copy = {
   mod_removed_reply: 'Ewepụrụ nzaghachi gị.',
   mod_removed_message: 'Ewepụrụ ozi gị na mkparịta ụka obodo.',
   mod_removed_other: 'Ewepụrụ ihe ị bipụtara.',
+  mod_demoted_post:
+    'Ọtụtụ mmadụ ole na ole ga-ahụ postị gị ruo mgalle ọ nwere ike imebi iwu.',
   mod_warned: 'Akaụntụ gị nwere ịdọ aka na ntị.',
   mod_suspended_until: 'Akwụsịtụrụ akaụntụ gị ruo {date}.',
   mod_banned: 'Amachibidoro akaụntụ gị.',

@@ -202,6 +202,21 @@ keeps the grey volume out of the queue entirely: demotion decisions do not
 need a reviewer, and the ones that turn out to be wrong cost a small reach
 loss rather than a taken-down post.
 
+Phase 3 has landed. Between the hold line and doing nothing there is a third
+band (`MEDIA_SCAN_DEMOTE_AT`, 0.3 by default): flagged there, and the post
+keeps a quarter of its score in the feed's ranking, Home and Explore alike --
+reach lost, not existence denied, so it is a multiplier rather than a filter,
+and a post somebody follows its author for still surfaces. No case is filed,
+because there is nothing for a person to decide; instead the account is told
+its post will reach fewer people and under which rule, in the same words in
+every language the pushes have. What lifts it is not a reviewer either: a
+scan that saw nothing -- which an edit asks for, because new words are new
+evidence -- takes the flag off and the reach comes back on its own. A post a
+person is currently looking at is never demoted behind their back, and a
+demotion never stands on a held post, so ending a hold does not inherit a
+second judgment nobody was shown. A comment is not ranked, so it has no
+reach to lose and the band does not apply to it.
+
 ### Phase 4: automatic escalation
 
 A strike count per account. A `WARN` on the record is already a strike; N

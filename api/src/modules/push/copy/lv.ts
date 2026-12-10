@@ -33,6 +33,8 @@ export const lv: Copy = {
   mod_removed_reply: 'Tava atbilde tika noņemta.',
   mod_removed_message: 'Tava ziņa kopienas tērzēšanā tika noņemta.',
   mod_removed_other: 'Kaut kas, ko publicēji, tika noņemts.',
+  mod_demoted_post:
+    'Mazāk cilvēku redzēs jūsu ierakstu, kamēr tas var pārkāpt noteikumus.',
   mod_warned: 'Tavam kontam ir brīdinājums.',
   mod_suspended_until: 'Tavs konts ir apturēts līdz {date}.',
   mod_banned: 'Tavs konts ir bloķēts.',

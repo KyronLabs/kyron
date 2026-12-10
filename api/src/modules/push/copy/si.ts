@@ -33,6 +33,8 @@ export const si: Copy = {
   mod_removed_reply: 'ඔබේ පිළිතුර ඉවත් කරන ලදී.',
   mod_removed_message: 'ප්‍රජා කතාබහක ඔබේ පණිවිඩය ඉවත් කරන ලදී.',
   mod_removed_other: 'ඔබ පළ කළ දෙයක් ඉවත් කරන ලදී.',
+  mod_demoted_post:
+    'නීති කැඩීමට හැකිතුරු කල් ඔබේ පළ කිරීම අඩු පිරිසක් දකිනු ඇත.',
   mod_warned: 'ඔබේ ගිණුමට අනතුරු ඇඟවීමක් ඇත.',
   mod_suspended_until: 'ඔබේ ගිණුම {date} දක්වා අත්හිටුවා ඇත.',
   mod_banned: 'ඔබේ ගිණුම තහනම් කර ඇත.',

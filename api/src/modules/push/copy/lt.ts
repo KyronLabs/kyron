@@ -33,6 +33,8 @@ export const lt: Copy = {
   mod_removed_reply: 'Jūsų atsakymas pašalintas.',
   mod_removed_message: 'Jūsų žinutė bendruomenės pokalbyje pašalinta.',
   mod_removed_other: 'Kai kas, ką paskelbėte, pašalinta.',
+  mod_demoted_post:
+    'Mažiau žmonių matys jūsų įrašą, kol jis gali pažeisti taisykles.',
   mod_warned: 'Jūsų paskyrai skirtas įspėjimas.',
   mod_suspended_until: 'Jūsų paskyra sustabdyta iki {date}.',
   mod_banned: 'Jūsų paskyra užblokuota.',

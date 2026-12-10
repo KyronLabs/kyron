@@ -888,6 +888,57 @@ export class EnforcementService {
   }
 
   /**
+   * The machine's too-doubtful-to-boost answer: the post stays up and loses
+   * reach, and the account is told that and why.
+   *
+   * Demotion is the answer to the grey volume the other two bands would
+   * otherwise pour into somebody's day: no case is filed, because there is
+   * nothing for a person to decide -- nothing restricts the account, the
+   * post is exactly as public as it was, and a wrongly demoted post cost a
+   * little reach. What lifts it is a clean re-scan, which an edit asks for.
+   * See docs/MODERATION_AUTOMATION.md, Phase 3.
+   */
+  async autoDemote(input: {
+    targetId: string;
+    rule: ReportReason;
+    note: string;
+  }): Promise<{ demoted: boolean }> {
+    const now = new Date();
+    const marked = await this.prisma.post.updateMany({
+      // Not while a hold stands: a held post is already out of the feed
+      // entirely, and the person who ends the hold should not inherit a
+      // second judgment they were never shown.
+      where: {
+        id: input.targetId,
+        deletedAt: null,
+        heldAt: null,
+        demotedAt: null,
+      },
+      data: { demotedAt: now },
+    });
+    if (marked.count === 0) return { demoted: false };
+
+    this.logger.log(
+      `post ${input.targetId} demoted: ${input.rule} (${input.note})`,
+    );
+    const post = await this.prisma.post.findUnique({
+      where: { id: input.targetId },
+      select: { authorId: true },
+    });
+    if (post) {
+      const rule =
+        input.rule === ReportReason.SOMETHING_ELSE
+          ? say('mod_rules_general')
+          : say('mod_rule', { rule: say(RULE_KEYS[input.rule]) });
+      this.tellSubject(post.authorId, {
+        title: 'Kyron',
+        body: [say('mod_demoted_post'), rule],
+      });
+    }
+    return { demoted: true };
+  }
+
+  /**
    * Undoes a decision the team now thinks was wrong, without waiting for an
    * appeal. Content comes back, restrictions lift, and the account is told.
    */

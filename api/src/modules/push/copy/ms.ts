@@ -33,6 +33,8 @@ export const ms: Copy = {
   mod_removed_reply: 'Balasan anda telah dialih keluar.',
   mod_removed_message: 'Mesej anda dalam sembang komuniti telah dialih keluar.',
   mod_removed_other: 'Sesuatu yang anda siarkan telah dialih keluar.',
+  mod_demoted_post:
+    'Lebih kurang orang akan melihat siaran anda selagi ia mungkin melanggar peraturan.',
   mod_warned: 'Akaun anda menerima amaran.',
   mod_suspended_until: 'Akaun anda digantung sehingga {date}.',
   mod_banned: 'Akaun anda telah diharamkan.',
