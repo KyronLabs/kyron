@@ -124,7 +124,11 @@ policy should say this** (see below).
 - One per person per thing. A second report from the same person updates the
   first, so a brigade cannot look like a consensus.
 - The queue groups reports by the thing reported, and lists **urgent ones
-  first** (child safety, self-harm, violence), then oldest first.
+  first** (child safety, self-harm, violence), then **cases that jumped the
+  line** -- a burst of reports within an hour, or a post seen widely enough
+  that what is said about it matters now
+  ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md), Phase 5) -- then
+  oldest first.
 - Every report pushes a notification to the team ("A report is waiting", or
   "An urgent report is waiting"). Volume is small today; revisit this when it
   is not.

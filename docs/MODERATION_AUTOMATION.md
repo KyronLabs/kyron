@@ -252,6 +252,20 @@ ahead in the staff queue regardless of when it arrived. The ranking and
 impression tables already count what this needs; what is missing is the
 escalation rule and the sort order.
 
+Phase 5 has landed, and it touches no content and no account -- only the
+order the queue reads in. Each case in the queue now carries a `boost` saying
+why it jumped, when it did: `reports` when `MODERATION_REPORT_BURST` (5)
+reports of the same target landed within the same hour -- one per person, so
+it is a crowd and not a brigade -- and `reach` when a reported post has been
+seen by `MODERATION_VIRAL_VIEWS` (10,000) distinct accounts, a number the
+impressions table had already counted. Urgent reasons (child safety,
+self-harm, violence) still read before any boosted case; boosted cases read
+before everything else; within a band, oldest first, as before. Nothing files
+a case that nobody reported and nothing pushes: the volume of attention
+raises a case's place in the reading order, and what a person does about it
+stays entirely theirs. Both thresholds are environment settings; set either
+to 0 and the queue reads in plain arrival order.
+
 ## What stays human
 
 Everything this document does not automate, on purpose:

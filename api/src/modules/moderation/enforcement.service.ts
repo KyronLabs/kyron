@@ -81,6 +81,13 @@ export interface QueueItem {
   lastAt: Date;
   /** Somebody may be at risk. Read first. */
   urgent: boolean;
+  /**
+   * Why this case jumped its arrival time, when it did: `reports` for a
+   * crowd reporting the same thing within an hour, `reach` for a post too
+   * widely seen to leave waiting. Urgent cases read before these; these
+   * before everything else.
+   */
+  boost: 'reports' | 'reach' | null;
 }
 
 /** A decision as the account it is about sees it. */
@@ -234,6 +241,24 @@ export class EnforcementService {
    */
   static readonly gateAfter = Number(process.env.MODERATION_GATE_AFTER || 2);
 
+  /**
+   * How many reports within the same hour make a case jump the line. Each
+   * person's report counts once, so this is a crowd, not a brigade of one.
+   * 0 keeps the queue in arrival order.
+   */
+  static readonly reportBurst = Number(
+    process.env.MODERATION_REPORT_BURST || 5,
+  );
+
+  /**
+   * A post seen by this many distinct accounts makes whatever is said about
+   * it worth reading sooner: reach is what turns a bad post into an
+   * incident. 0 keeps the queue in arrival order.
+   */
+  static readonly viralViews = Number(
+    process.env.MODERATION_VIRAL_VIEWS || 10_000,
+  );
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly delivery: DeliveryService,
@@ -315,6 +340,26 @@ export class EnforcementService {
     ]);
     const chatMediaOf = await this.chatMediaLinks(chatMessages);
     const postById = new Map(posts.map((p) => [p.id, p]));
+
+    // What makes a case jump the line it arrived in: a crowd saying the same
+    // thing within an hour, or a post too widely seen to leave waiting. The
+    // impressions table already counted the reach; this only reads it. See
+    // docs/MODERATION_AUTOMATION.md, Phase 5.
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const viewsOf = new Map<string, number>();
+    if (EnforcementService.viralViews > 0) {
+      const postIds = [...groups.values()]
+        .filter((g) => g[0].target === ReportTarget.POST)
+        .map((g) => g[0].targetId);
+      if (postIds.length > 0) {
+        const viewed = await this.prisma.postImpression.groupBy({
+          by: ['postId'],
+          where: { postId: { in: postIds } },
+          _count: { postId: true },
+        });
+        for (const v of viewed) viewsOf.set(v.postId, v._count.postId);
+      }
+    }
     const commentById = new Map(comments.map((c) => [c.id, c]));
     const chatMessageById = new Map(chatMessages.map((m) => [m.id, m]));
 
@@ -399,12 +444,23 @@ export class EnforcementService {
         firstAt: group[0].createdAt,
         lastAt: group[group.length - 1].createdAt,
         urgent: group.some((r) => URGENT.has(r.reason)),
+        boost:
+          EnforcementService.reportBurst > 0 &&
+          group.filter((r) => r.createdAt >= hourAgo).length >=
+            EnforcementService.reportBurst
+            ? 'reports'
+            : target === ReportTarget.POST &&
+                EnforcementService.viralViews > 0 &&
+                (viewsOf.get(targetId) ?? 0) >= EnforcementService.viralViews
+              ? 'reach'
+              : null,
       };
     });
 
     items.sort(
       (a, b) =>
         Number(b.urgent) - Number(a.urgent) ||
+        Number(b.boost !== null) - Number(a.boost !== null) ||
         a.firstAt.getTime() - b.firstAt.getTime(),
     );
     return { items };

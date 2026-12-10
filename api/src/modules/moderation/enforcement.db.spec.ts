@@ -957,4 +957,107 @@ run('enforcement, against a real database', () => {
     await svc.reverse(admin, action.id, 'Wrong call.');
     expect(await svc.uploadGated(gater)).toBe(false);
   });
+
+  it('a burst of reports, and a post too widely seen, jump the line', async () => {
+    // The thresholds are environment settings, read as statics; the tests
+    // set them to numbers a database can reach and put them back after.
+    const tuning = EnforcementService as unknown as {
+      reportBurst: number;
+      viralViews: number;
+    };
+    const burstAt = tuning.reportBurst;
+    const viralAt = tuning.viralViews;
+    tuning.reportBurst = 3;
+    tuning.viralViews = 3;
+
+    try {
+      const crowd = randomUUID();
+      await prisma.user.create({
+        data: {
+          id: crowd,
+          email: email(`bur_${crowd.slice(0, 8)}`),
+          username: `bur_${crowd.slice(0, 20)}`,
+        },
+      });
+      const loud = (
+        await prisma.post.create({
+          data: { authorId: crowd, content: 'a post worth shouting about' },
+        })
+      ).id;
+      const quiet = (
+        await prisma.post.create({
+          data: { authorId: crowd, content: 'a post nobody saw' },
+        })
+      ).id;
+
+      // Three people, one hour, one target: the report burst. One person
+      // cannot file twice, so this is a crowd, not one account repeating.
+      const reporters: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const who = randomUUID();
+        reporters.push(who);
+        await prisma.user.create({
+          data: {
+            id: who,
+            email: email(`rep${i}_${who.slice(0, 6)}`),
+            username: `rep${i}_${who.slice(0, 16)}`,
+          },
+        });
+        await moderation.report(
+          who,
+          ReportTarget.POST,
+          loud,
+          ReportReason.SPAM,
+        );
+      }
+
+      // The quiet post is reported once, under the burst, and the loud post
+      // has been seen by exactly three accounts -- the reach line.
+      await moderation.report(
+        reporters[0],
+        ReportTarget.POST,
+        quiet,
+        ReportReason.SPAM,
+      );
+      await prisma.postImpression.createMany({
+        data: reporters.map((viewerId) => ({ viewerId, postId: quiet })),
+      });
+
+      const { items } = await svc.reportQueue(mod);
+      const loudItem = items.find((i) => i.targetId === loud);
+      const quietItem = items.find((i) => i.targetId === quiet);
+      expect(loudItem).toBeDefined();
+      expect(quietItem).toBeDefined();
+      expect(loudItem!.boost).toBe('reports');
+      expect(quietItem!.boost).toBe(null);
+      // The urgent cases still read first; the burst beats everything that
+      // only arrived earlier.
+      expect(items.indexOf(loudItem!)).toBeLessThan(items.indexOf(quietItem!));
+      const firstPlain = items.findIndex((i) => !i.urgent && i.boost === null);
+      expect(items.findIndex((i) => i.boost !== null)).toBeLessThan(firstPlain);
+
+      // The reach line, on the quiet post: three accounts see it, and the
+      // one report on it is suddenly about something widely seen.
+      for (let i = 0; i < 3; i++) {
+        const who = randomUUID();
+        await prisma.user.create({
+          data: {
+            id: who,
+            email: email(`vw${i}_${who.slice(0, 6)}`),
+            username: `vw${i}_${who.slice(0, 16)}`,
+          },
+        });
+        await prisma.postImpression.create({
+          data: { viewerId: who, postId: quiet },
+        });
+      }
+      const reached = (await svc.reportQueue(mod)).items.find(
+        (i) => i.targetId === quiet,
+      );
+      expect(reached!.boost).toBe('reach');
+    } finally {
+      tuning.reportBurst = burstAt;
+      tuning.viralViews = viralAt;
+    }
+  });
 });
