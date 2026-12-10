@@ -20,6 +20,8 @@ import '../services/send_outbox.dart';
 import 'comment_thread_provider.dart';
 import 'current_user_provider.dart';
 import 'feed_provider.dart';
+import 'keys_provider.dart';
+import 'messages_provider.dart';
 import 'post_detail_provider.dart';
 import '../models/composer_poll.dart';
 
@@ -43,10 +45,35 @@ final draftServiceProvider = Provider<DraftService>((ref) => DraftService());
 final outboxStoreProvider =
     Provider<OutboxStore>((ref) => SendOutbox.defaultStore());
 
-final sendOutboxProvider = Provider<SendOutbox>((ref) {
+// Typed in full: the queue's wiring reads [threadProvider], and the thread
+// reads this queue, and an inference cycle between the two providers would
+// otherwise stop both from being typed at all.
+final Provider<SendOutbox> sendOutboxProvider = Provider<SendOutbox>((ref) {
   final outbox = SendOutbox(
     repository: ref.read(feedRepositoryProvider),
     store: ref.read(outboxStoreProvider),
+    // Delivers a message the queue carried: sealed here, on the device, at
+    // the moment it goes out -- the same sealing, by the same sender, the
+    // composer would have used.
+    onDeliverMessage: (send, waiting) => MessageSender(
+      ref.read(messagesRepositoryProvider),
+      ref.read(messageVaultProvider),
+    ).deliver(
+      send,
+      waiting: waiting,
+      publicUploads: ref.read(feedRepositoryProvider),
+    ),
+    // The queue's message exists: the thread that drew its bubble swaps it
+    // for the real row. A thread that has since been closed does not open
+    // itself again -- the message is on the server, and the thread shows it
+    // when it is next read.
+    onMessagePosted: (send, message) {
+      if (ref.exists(threadProvider(send.conversationId!))) {
+        ref
+            .read(threadProvider(send.conversationId!).notifier)
+            .delivered(send.id, message);
+      }
+    },
     onPosted: (post) {
       final feed = ref.read(postListProvider(PostListSource.recent).notifier);
       // The queue is serial, so this answer belongs to the send that has
@@ -82,6 +109,18 @@ final sendOutboxProvider = Provider<SendOutbox>((ref) {
       }
     },
     onGiveUp: (send, error) async {
+      // A message that cannot land dims in its thread, where its Retry
+      // hands it back to the queue. A thread that has since been closed
+      // keeps nothing to dim: the message goes out the next time the queue
+      // runs, and the thread shows it when it is next read.
+      if (send.isMessage) {
+        if (ref.exists(threadProvider(send.conversationId!))) {
+          ref
+              .read(threadProvider(send.conversationId!).notifier)
+              .sendGaveUp(send);
+        }
+        return;
+      }
       // A comment that cannot land dims in the registry, where every thread
       // page that drew it is already watching.
       if (send.isComment) {

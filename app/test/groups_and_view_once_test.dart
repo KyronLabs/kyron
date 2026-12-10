@@ -164,6 +164,7 @@ class _Repo extends MessagesRepository {
     String body, {
     List<PendingMedia> media = const [],
     String? replyToId,
+    String? clientRequestId,
     String? linkCard,
     OnceUpload? once,
   }) async {

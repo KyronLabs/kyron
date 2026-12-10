@@ -214,6 +214,19 @@ completely: WhatsApp and Telegram deliver through tunnels and dead zones
 precisely because the send is local-first and the transport's problem, not
 the composer's.
 
+This phase has landed. A message -- words, voice notes, photos, and
+view-once attachments -- leaves into the same queue a post leaves into: the
+thread draws its bubble under the send's own id, the queue seals the words
+on the device when its turn comes, settles any upload still running from
+the composer, retries what the network fails, and survives the app being
+killed. The queue tells the thread twice: the bubble becomes the server's
+message when the send lands, and dims in place with its Retry if the queue
+ever gives up. The server holds an optional client id per message, unique
+per conversation, so a retry meets the message that already exists rather
+than writing a second one; the thread matches the server's echo by that id
+so nothing is drawn twice. Taking back an unsent message takes it out of
+the queue with it.
+
 What messages do **not** get, from this plan or any other:
 
 - no automated scan of content, attachments or patterns -- end-to-end

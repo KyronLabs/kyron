@@ -1734,6 +1734,12 @@ model Message {
   /// deliver anything. Null for everything somebody wrote.
   event Json?
 
+  /// The client's id for one send, as Post.clientRequestId is for a post. A
+  /// retrying send carries the same id on every attempt, so a repeat of the
+  /// same [senderId, clientRequestId] pair returns the first message instead
+  /// of writing a second one.
+  clientRequestId String?
+
   createdAt DateTime  @default(now()) @db.Timestamptz()
   // Soft delete, for the same reason posts have one: a removed message still
   // holds its place in a cursor.
@@ -1755,6 +1761,8 @@ model Message {
   @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([replyToId])
   @@index([viewOnce, mediaGoneAt])
+  // One send, one message, as Post_authorId_clientRequestId_key is for a post.
+  @@unique([senderId, clientRequestId], map: "Message_senderId_clientRequestId_key")
 }
 
 /// Who has opened a view-once message. One row each: the second open is

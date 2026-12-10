@@ -1,5 +1,6 @@
 // lib/providers/messages_provider.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,14 +9,19 @@ import 'package:flutter_riverpod/legacy.dart';
 import '../models/conversation.dart';
 import '../models/message_link_card.dart';
 import '../models/post_media.dart';
+import '../repositories/feed_repository.dart';
 import '../repositories/messages_repository.dart';
 
 export '../repositories/messages_repository.dart' show ConversationFilter;
+import '../services/app_log.dart';
+import '../services/send_outbox.dart';
 import '../utils/api_error_message.dart';
 import 'api_client_provider.dart';
 import 'community_chats_provider.dart' show communityChatsRepositoryProvider;
 import '../services/message_crypto.dart';
 import '../services/message_vault.dart';
+import '../utils/client_request_id.dart';
+import 'composer_provider.dart' show sendOutboxProvider;
 import 'keys_provider.dart';
 
 final messagesRepositoryProvider = Provider<MessagesRepository>(
@@ -234,6 +240,7 @@ class MessageSender {
     List<PendingMedia> media = const [],
     String? replyToId,
     MessageLinkCard? linkCard,
+    String? clientRequestId,
   }) async {
     // Sealed if both sides have published a key, and sent as it was written
     // if not. Never silently one when the reader was shown the other: the
@@ -258,12 +265,103 @@ class MessageSender {
       media: media,
       replyToId: replyToId,
       linkCard: wireCard,
+      clientRequestId: clientRequestId,
     );
     return sent.copyWith(
       body: text,
       encrypted: sealed != null,
       linkCard: wireCard == null ? null : card,
     );
+  }
+
+  /// Delivers a send the queue has carried, perhaps across a process death:
+  /// the words were queued unsealed, so sealing happens now, here, exactly as
+  /// it would have the moment Send was pressed.
+  ///
+  /// [waiting] is the uploads still running in the composer when Send was
+  /// pressed, by file path. One is taken rather than fought for; one that
+  /// never lands is uploaded from the file it came from; one whose file is
+  /// gone is gone, and the message goes without it. A view-once attachment
+  /// never rides the public bucket at all: it is uploaded to the private one
+  /// here, from its file, on every attempt.
+  Future<DirectMessage> deliver(
+    OutboxSend queued, {
+    Map<String, Future<PendingMedia?>> waiting = const {},
+    FeedRepository? publicUploads,
+  }) async {
+    if (queued.once != null) {
+      final upload = await _repo.uploadOnce(queued.once!);
+      final sent = await _repo.send(
+        queued.conversationId!,
+        '',
+        once: upload,
+        replyToId: queued.replyToId,
+        clientRequestId: queued.id,
+      );
+      return sent.copyWith(body: '');
+    }
+
+    final settled = <PendingMedia>[];
+    for (final item in queued.media) {
+      if (item.isReady) {
+        settled.add(item);
+        continue;
+      }
+      var done = await _settle(waiting[item.path]);
+      done ??= await _uploadFromDisk(item, publicUploads);
+      if (done != null && done.isReady) {
+        settled.add(done);
+      } else {
+        AppLog.instance.error(
+          'messages',
+          'Attachment ${item.path} is gone; the message goes without it.',
+        );
+      }
+    }
+
+    // The card was encoded when the words were; it is checked against the
+    // words again, then sealed -- or dropped, with unsealed words -- by the
+    // same send that seals the words.
+    final card = queued.linkCard == null
+        ? null
+        : MessageLinkCard.tryDecode(queued.linkCard!, body: queued.content);
+    return send(
+      queued.conversationId!,
+      queued.content,
+      media: settled,
+      replyToId: queued.replyToId,
+      linkCard: card,
+      clientRequestId: queued.id,
+    );
+  }
+
+  /// Awaiting a handed upload is enough; it was made to settle to null rather
+  /// than throw.
+  Future<PendingMedia?> _settle(Future<PendingMedia?>? upload) async {
+    if (upload == null) return null;
+    try {
+      return await upload;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Uploads an attachment from its file, for a send whose upload never
+  /// finished -- queued mid-flight and resumed, or picked up after a kill.
+  /// A file the system wiped from cache fails honestly, as it already did in
+  /// the composer's tray.
+  Future<PendingMedia?> _uploadFromDisk(
+    PendingMedia item,
+    FeedRepository? publicUploads,
+  ) async {
+    final uploads = publicUploads;
+    if (uploads == null || !File(item.path).existsSync()) return null;
+    try {
+      return await uploads.uploadMedia(item);
+    } on Object catch (error) {
+      AppLog.instance.error('messages', 'Attachment ${item.path}: $error');
+      return null;
+    }
   }
 }
 
@@ -483,9 +581,14 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
   final MessageVault _vault;
   final String _conversationId;
 
-  /// Counts up so two messages sent in the same millisecond cannot share a
-  /// placeholder id.
-  int _pending = 0;
+  /// The send queue this thread hands its messages to, when it runs with
+  /// one. The queue holds the words as written, retries them on its own,
+  /// survives the app being killed, and never asks a server for the id of a
+  /// message it already carries.
+  ///
+  /// Null keeps the old inline send -- a message is sealed and posted while
+  /// the reader watches -- for tests that run a thread on its own.
+  final SendOutbox? _outbox;
 
   /// Called once the server has the conversation as read, so the tab's
   /// count can drop: reading a conversation used to leave the badge where
@@ -497,7 +600,9 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     this._vault,
     this._conversationId, {
     void Function()? onRead,
+    SendOutbox? outbox,
   })  : _onRead = onRead,
+        _outbox = outbox,
         super(const ThreadState()) {
     refresh();
   }
@@ -648,10 +753,20 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     if (state.loadingFirstPage) return;
     try {
       final page = await _repo.messages(_conversationId);
-      final known = {for (final m in state.messages) m.id};
+      // The bubble drawn for a queued send carries the id the send was
+      // minted with, and the server row that replaces it comes back with
+      // the same id. Matching on it as well as the id keeps the echo of a
+      // message this thread drew from being appended beside it.
+      final knownIds = {for (final m in state.messages) m.id};
+      final knownClientIds = {
+        for (final m in state.messages)
+          if (m.clientRequestId != null) m.clientRequestId!,
+      };
       final fresh = await _open([
         for (final message in page.items.reversed)
-          if (!known.contains(message.id)) message,
+          if (!knownIds.contains(message.id) &&
+              !knownClientIds.contains(message.clientRequestId))
+            message,
       ]);
       // A group's name, its members and the reader's place in it can change
       // with nothing new said -- a role given, a hand put down -- so they are
@@ -710,9 +825,18 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
 
   /// Says something.
   ///
-  /// On screen before it is anywhere else, and replaced by the real row when
-  /// the server answers. A chat that sits still until a round trip completes
-  /// is a chat that feels broken on a slow connection.
+  /// On screen before it is anywhere else: the bubble is drawn the moment
+  /// Send is pressed, and the words -- as written, unsealed -- go into the
+  /// send queue with it, alongside whatever uploads were still running. The
+  /// queue seals and posts the message when its turn comes, keeps trying
+  /// while the connection is bad, and survives the app being killed. The
+  /// thread hears back twice: [delivered] when the message exists, and
+  /// [sendGaveUp] if the queue ever stops trying. A chat that sits still
+  /// until a round trip completes is a chat that feels broken on a slow
+  /// connection.
+  ///
+  /// Null [outbox] on the thread keeps the old inline send, where the
+  /// sealing and posting happen here while the reader watches.
   Future<void> send(
     String body, {
     required String senderId,
@@ -720,6 +844,7 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     String? replyToId,
     MessageLinkCard? linkCard,
     Future<MessageLinkCard?>? linkCardLater,
+    Map<String, Future<PendingMedia?>> uploads = const {},
   }) async {
     final text = body.trim();
     // A picture with no words is a message; an empty box is not.
@@ -727,8 +852,13 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     // A card is for a link in the words, and goes nowhere without them.
     var card = text.isEmpty ? null : linkCard;
 
+    // The id every attempt of this send carries, so a server that has
+    // answered before answers again with the same message rather than
+    // writing a second one. It is also the placeholder's id, so the row the
+    // queue's answer replaces is always the row that was drawn.
+    final clientId = clientRequestId();
     final placeholder = DirectMessage(
-      id: 'pending-${_pending++}',
+      id: clientId,
       body: text,
       senderId: senderId,
       createdAt: DateTime.now(),
@@ -744,7 +874,8 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     // A card still being read when Send was pressed is waited for, briefly,
     // with the bubble already on screen. Sending without it used to be the
     // rule, and pasting a link and sending at once -- which is how links are
-    // sent -- never carried a card at all.
+    // sent -- never carried a card at all. The wait is spent before the
+    // queue is handed the send, so what it carries is final.
     if (card == null && linkCardLater != null && text.isNotEmpty) {
       try {
         card = await linkCardLater.timeout(cardWait);
@@ -756,6 +887,22 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
       }
     }
 
+    final send = OutboxSend(
+      id: clientId,
+      content: text,
+      media: List.of(media),
+      conversationId: _conversationId,
+      replyToId: replyToId,
+      linkCard: card?.encode(),
+      createdAt: DateTime.now(),
+    );
+
+    final outbox = _outbox;
+    if (outbox != null) {
+      await outbox.enqueue(send, uploads: uploads);
+      return;
+    }
+
     try {
       final sent = await MessageSender(_repo, _vault).send(
         _conversationId,
@@ -763,6 +910,7 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
         media: media,
         replyToId: replyToId,
         linkCard: card,
+        clientRequestId: clientId,
       );
       _replace(placeholder.id, sent);
     } catch (_) {
@@ -780,19 +928,33 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
 
   /// Sends a voice note.
   ///
-  /// The bubble appears at once and plays from the file on this phone while
-  /// the recording goes up, then it is sent like any other attachment. Its
-  /// own path rather than [send]'s, because [send] takes attachments that
-  /// are already uploaded, and a voice note is recorded and sent in one go --
-  /// there is no box for it to wait in.
+  /// A voice note is recorded and sent in one go -- there is no box for it
+  /// to wait in -- so it arrives here as its own message and rides the same
+  /// queue as every other one: the bubble appears at once and plays from the
+  /// file on this phone, and the recording is uploaded from its file when
+  /// the queue reaches the send. [send] draws that bubble, so this is just
+  /// a message whose words are empty.
+  ///
+  /// Null [outbox] on the thread keeps the old inline send, where [upload]
+  /// puts the recording on the public bucket while the reader watches.
   Future<void> sendVoice(
     PendingMedia recording, {
     required String senderId,
-    required Future<PendingMedia> Function(PendingMedia recording) upload,
+    Future<PendingMedia> Function(PendingMedia recording)? upload,
     String? replyToId,
   }) async {
+    if (_outbox != null) {
+      await send(
+        '',
+        senderId: senderId,
+        media: [recording],
+        replyToId: replyToId,
+      );
+      return;
+    }
+
     final placeholder = DirectMessage(
-      id: 'pending-${_pending++}',
+      id: clientRequestId(),
       body: '',
       senderId: senderId,
       createdAt: DateTime.now(),
@@ -803,7 +965,7 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     state = state.copyWith(messages: [...state.messages, placeholder]);
 
     try {
-      final uploaded = await upload(recording);
+      final uploaded = upload == null ? recording : await upload(recording);
       final sent = await _repo.send(
         _conversationId,
         '',
@@ -838,8 +1000,38 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
     required String senderId,
     String? replyToId,
   }) async {
+    final outbox = _outbox;
+    if (outbox != null) {
+      final clientId = clientRequestId();
+      state = state.copyWith(messages: [
+        ...state.messages,
+        DirectMessage(
+          id: clientId,
+          body: '',
+          senderId: senderId,
+          createdAt: DateTime.now(),
+          sending: true,
+          replyToId: replyToId,
+          once: ViewOnce(
+            kind: pending.kind,
+            duration: pending.duration,
+            waveform: pending.waveform,
+          ),
+        ),
+      ]);
+      await outbox.enqueue(OutboxSend(
+        id: clientId,
+        content: '',
+        conversationId: _conversationId,
+        replyToId: replyToId,
+        once: pending,
+        createdAt: DateTime.now(),
+      ));
+      return;
+    }
+
     final placeholder = DirectMessage(
-      id: 'pending-${_pending++}',
+      id: clientRequestId(),
       body: '',
       senderId: senderId,
       createdAt: DateTime.now(),
@@ -936,21 +1128,62 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
 
   /// How to send again a failed message that was more than its words. A
   /// voice note's words are empty, and retrying those sent nothing at all.
+  /// Only the inline send keeps this: a send the queue carried is retried
+  /// from [_failedSends], which holds the whole send, not a way to redo it.
   final Map<String, Future<void> Function()> _resend = {};
+
+  /// The sends the queue gave up on, by the id of the bubble that says so.
+  /// Held so Retry can hand the exact send back -- words, attachments, card,
+  /// and the id the server would already answer for -- rather than send a
+  /// second message.
+  final Map<String, OutboxSend> _failedSends = {};
+
+  /// The queue says the message it carried [clientId] now exists: its row
+  /// takes the server's place, clock and all gone.
+  void delivered(String clientId, DirectMessage sent) {
+    _failedSends.remove(clientId);
+    _replace(clientId, sent);
+  }
+
+  /// The queue has stopped trying on [send]. Its row stops its clock and
+  /// owns its failure, with the Retry that hands the send back to the queue.
+  void sendGaveUp(OutboxSend send) {
+    DirectMessage? row;
+    for (final message in state.messages) {
+      if (message.id == send.id) row = message;
+    }
+    if (row == null) return;
+    _failedSends[send.id] = send;
+    _replace(send.id, row.copyWith(sending: false, failed: true));
+  }
 
   /// Sends a failed message again, from the bubble that says it failed.
   ///
-  /// Text only, except for a voice note: other attachments were uploaded
-  /// against the failed attempt and their local files may be gone, so a
-  /// retry that promised to resend them could silently drop them. A voice
-  /// note is the recording, kept for exactly this.
+  /// A message the queue carried goes back to it exactly as it was written,
+  /// under the same id -- whatever the trouble was, the server answers a
+  /// repeat with the one message, never a second copy. Inline sends retry
+  /// as they always did: text only, except for a voice note, because other
+  /// attachments were uploaded against the failed attempt and their local
+  /// files may be gone, so a retry that promised to resend them could
+  /// silently drop them.
   Future<void> retry(DirectMessage message) async {
+    final queued = _failedSends.remove(message.id);
+    if (queued != null) {
+      _replace(
+        message.id,
+        message.copyWith(sending: true, failed: false),
+      );
+      await _outbox!.enqueue(queued);
+      return;
+    }
     final again = _resend.remove(message.id);
     if (again != null) {
       _drop(message.id);
       await again();
       return;
     }
+    // A bubble that is gone was taken back, and nothing it said goes out.
+    if (!state.messages.any((m) => m.id == message.id)) return;
     _drop(message.id);
     // Still an answer to the same message. Without this a failed reply came
     // back as a loose remark, and the thread stopped making sense.
@@ -1012,9 +1245,14 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
 
   /// Removes one of the reader's own messages.
   Future<String?> remove(DirectMessage message) async {
-    // A message that never reached the server is dropped rather than deleted.
+    // A message that never reached the server is dropped rather than deleted
+    // -- and taken out of the queue with it, so nothing delivers a message
+    // its sender has taken back.
     if (message.failed || message.sending) {
       _drop(message.id);
+      _failedSends.remove(message.id);
+      final outbox = _outbox;
+      if (outbox != null) unawaited(outbox.forget(message.id));
       return null;
     }
     final kept = state.messages;
@@ -1171,12 +1409,17 @@ class ThreadNotifier extends StateNotifier<ThreadState> {
   }
 }
 
-final threadProvider =
+// Typed in full: the thread reads the send queue, and the queue's wiring
+// reads the thread, and an inference cycle between the two providers would
+// otherwise stop both from being typed at all.
+final StateNotifierProviderFamily<ThreadNotifier, ThreadState, String>
+    threadProvider =
     StateNotifierProvider.family<ThreadNotifier, ThreadState, String>(
   (ref, conversationId) => ThreadNotifier(
     ref.read(messagesRepositoryProvider),
     ref.read(messageVaultProvider),
     conversationId,
     onRead: () => ref.invalidate(unreadConversationsProvider),
+    outbox: ref.read(sendOutboxProvider),
   ),
 );

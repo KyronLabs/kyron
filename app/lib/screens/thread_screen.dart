@@ -204,10 +204,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
       _scroll.position.maxScrollExtent - _scroll.position.pixels < 120;
 
   void _recalculate() {
-    // A picture with no words is a message; an empty box is not. Never while
-    // an upload is in flight, or the server is sent a file it does not have.
-    _canSend = (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) &&
-        !_media.isUploading;
+    // A picture with no words is a message; an empty box is not. An upload
+    // still running is no reason to wait: the queue takes the send with the
+    // upload in hand and settles it when its turn comes.
+    _canSend = _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
   }
 
   Future<void> _attach({required bool video}) async {
@@ -253,12 +253,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
     final answering = _replyingTo;
     setState(() => _replyingTo = null);
     unawaited(HapticFeedback.selectionClick());
-    final feed = ref.read(feedRepositoryProvider);
     unawaited(
       ref.read(threadProvider(widget.args.conversationId).notifier).sendVoice(
             recording,
             senderId: me,
-            upload: feed.uploadMedia,
             replyToId: answering?.id,
           ),
     );
@@ -553,9 +551,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
     await ref.read(threadProvider(widget.args.conversationId).notifier).send(
           text,
           senderId: me,
-          media: quick == null ? _media.ready : const [],
+          media: quick == null ? _media.items : const [],
           replyToId: answering?.id,
           linkCardLater: card,
+          uploads: quick == null ? _media.uploads : const {},
         );
     if (quick == null) _media.clear();
     _toNewest(animate: true);

@@ -407,6 +407,12 @@ class DirectMessage {
   /// it resolves the quote itself; see `ThreadState.answered`.
   final String? replyToId;
 
+  /// The client id the sender's send queue minted for it, echoed back on
+  /// everything the server holds. What lets a thread holding the optimistic
+  /// bubble of a send still in flight recognise the server's copy of the same
+  /// message, and never show one message twice.
+  final String? clientRequestId;
+
   /// Who reacted, and with what. One each at most.
   final List<MessageReaction> reactions;
 
@@ -443,6 +449,7 @@ class DirectMessage {
     this.linkCard,
     this.once,
     this.event,
+    this.clientRequestId,
   });
 
   bool get viewOnce => once != null;
@@ -469,6 +476,7 @@ class DirectMessage {
         seen: json['seen'] == true,
         media: PostMedia.listFrom(json['media']),
         replyToId: json['replyToId'] as String?,
+        clientRequestId: json['clientRequestId'] as String?,
         reactions: MessageReaction.listFrom(json['reactions']),
         linkCardRaw: json['linkCard'] as String?,
         keyShares: KeyShare.listFrom(json['keyShares']),
@@ -488,6 +496,7 @@ class DirectMessage {
     List<MessageReaction>? reactions,
     MessageLinkCard? linkCard,
     ViewOnce? once,
+    String? clientRequestId,
   }) =>
       DirectMessage(
         id: id,
@@ -508,6 +517,7 @@ class DirectMessage {
         linkCard: linkCard ?? this.linkCard,
         once: once ?? this.once,
         event: event,
+        clientRequestId: clientRequestId ?? this.clientRequestId,
       );
 }
 

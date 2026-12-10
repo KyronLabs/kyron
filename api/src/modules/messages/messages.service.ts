@@ -687,6 +687,10 @@ export class MessagesService {
         replyToId: true,
         linkCard: true,
         viewOnce: true,
+        // So a client holding the optimistic row for a send it is still
+        // retrying recognises the server's copy as the same message, and the
+        // thread never shows one message twice.
+        clientRequestId: true,
         mediaGoneAt: true,
         event: true,
         opens: { select: { userId: true } },
@@ -757,6 +761,7 @@ export class MessagesService {
     replyToId?: string,
     linkCard?: string,
     once?: OnceMediaInput,
+    clientRequestId?: string,
   ) {
     const text = body.trim();
     if (once) {
@@ -817,6 +822,21 @@ export class MessagesService {
     }
 
     const conversation = await this.requireMembership(viewerId, conversationId);
+    // A retry of a send the server may have already answered, answered with
+    // the first message rather than a second one. Checked after membership
+    // so a replay cannot be used to read a thread one is no longer in.
+    if (clientRequestId) {
+      const replayed = await this.prisma.message.findFirst({
+        where: { senderId: viewerId, clientRequestId },
+        select: this.sentShape(viewerId),
+      });
+      if (replayed) {
+        return this.answered(viewerId, conversation.members, replayed, {
+          mediaGoneAt: replayed.mediaGoneAt,
+          opens: replayed.opens,
+        });
+      }
+    }
     const group = conversation.kind === ConversationKind.GROUP;
     const sender = conversation.members.find((m) => m.userId === viewerId);
     // A spectator reads, reacts and raises a hand. Refused here, not only
@@ -862,80 +882,106 @@ export class MessagesService {
       }
     }
 
-    const [message] = await this.prisma.$transaction([
-      this.prisma.message.create({
-        data: {
-          conversationId,
-          senderId: viewerId,
-          body: text,
-          replyToId: replyToId ?? null,
-          linkCard: card,
-          viewOnce: once !== undefined,
-          ...(once
-            ? {
-                media: {
-                  create: [
-                    {
-                      kind: once.kind,
-                      // No address, ever. The path is where it is; an open
-                      // turns it into a link that lasts minutes.
-                      url: '',
-                      privatePath: once.ref,
-                      width: once.width ?? null,
-                      height: once.height ?? null,
-                      durationMs: once.durationMs ?? null,
-                      waveform: once.waveform ?? [],
-                      position: 0,
-                    },
-                  ],
-                },
-              }
-            : media.length > 0
+    let message;
+    try {
+      [message] = await this.prisma.$transaction([
+        this.prisma.message.create({
+          data: {
+            conversationId,
+            senderId: viewerId,
+            body: text,
+            replyToId: replyToId ?? null,
+            linkCard: card,
+            viewOnce: once !== undefined,
+            ...(clientRequestId ? { clientRequestId } : {}),
+            ...(once
               ? {
                   media: {
-                    create: media.map((item, index) => ({
-                      kind: item.kind ?? MediaKind.IMAGE,
-                      url: item.url,
-                      width: item.width ?? null,
-                      height: item.height ?? null,
-                      alt: item.alt ?? null,
-                      durationMs: item.durationMs ?? null,
-                      waveform: item.waveform ?? [],
-                      thumbnailUrl: item.thumbnailUrl ?? null,
-                      position: index,
-                    })),
+                    create: [
+                      {
+                        kind: once.kind,
+                        // No address, ever. The path is where it is; an open
+                        // turns it into a link that lasts minutes.
+                        url: '',
+                        privatePath: once.ref,
+                        width: once.width ?? null,
+                        height: once.height ?? null,
+                        durationMs: once.durationMs ?? null,
+                        waveform: once.waveform ?? [],
+                        position: 0,
+                      },
+                    ],
                   },
                 }
-              : {}),
-        },
-        select: {
-          id: true,
-          body: true,
-          senderId: true,
-          createdAt: true,
-          replyToId: true,
-          linkCard: true,
-          viewOnce: true,
-          event: true,
-          media: { select: this.mediaShape, orderBy: { position: 'asc' } },
-        },
-      }),
-      this.prisma.conversation.update({
-        where: { id: conversationId },
-        data: { lastMessageAt: new Date() },
-      }),
-      // Sending is reading: the sender is looking at the thread.
-      this.prisma.conversationMember.updateMany({
-        where: { conversationId, userId: viewerId },
-        data: { lastReadAt: new Date(), hiddenAt: null },
-      }),
-      // A thread the other side had removed comes back when somebody writes
-      // in it. Otherwise a reply lands somewhere they cannot see.
-      this.prisma.conversationMember.updateMany({
-        where: { conversationId, userId: { not: viewerId } },
-        data: { hiddenAt: null },
-      }),
-    ]);
+              : media.length > 0
+                ? {
+                    media: {
+                      create: media.map((item, index) => ({
+                        kind: item.kind ?? MediaKind.IMAGE,
+                        url: item.url,
+                        width: item.width ?? null,
+                        height: item.height ?? null,
+                        alt: item.alt ?? null,
+                        durationMs: item.durationMs ?? null,
+                        waveform: item.waveform ?? [],
+                        thumbnailUrl: item.thumbnailUrl ?? null,
+                        position: index,
+                      })),
+                    },
+                  }
+                : {}),
+          },
+          select: {
+            id: true,
+            body: true,
+            senderId: true,
+            createdAt: true,
+            replyToId: true,
+            linkCard: true,
+            viewOnce: true,
+            event: true,
+            clientRequestId: true,
+            media: { select: this.mediaShape, orderBy: { position: 'asc' } },
+          },
+        }),
+        this.prisma.conversation.update({
+          where: { id: conversationId },
+          data: { lastMessageAt: new Date() },
+        }),
+        // Sending is reading: the sender is looking at the thread.
+        this.prisma.conversationMember.updateMany({
+          where: { conversationId, userId: viewerId },
+          data: { lastReadAt: new Date(), hiddenAt: null },
+        }),
+        // A thread the other side had removed comes back when somebody writes
+        // in it. Otherwise a reply lands somewhere they cannot see.
+        this.prisma.conversationMember.updateMany({
+          where: { conversationId, userId: { not: viewerId } },
+          data: { hiddenAt: null },
+        }),
+      ]);
+    } catch (error) {
+      // Two attempts of the same send raced for one client id: the one that
+      // won is the message, and the loser answers with it rather than an
+      // error about losing -- as writeComment does for a comment.
+      if (
+        clientRequestId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const won = await this.prisma.message.findFirst({
+          where: { senderId: viewerId, clientRequestId },
+          select: this.sentShape(viewerId),
+        });
+        if (won) {
+          return this.answered(viewerId, conversation.members, won, {
+            mediaGoneAt: won.mediaGoneAt,
+            opens: won.opens,
+          });
+        }
+      }
+      throw error;
+    }
 
     // Told to everyone else in the thread, so a chat that is open updates
     // without waiting for its next poll. The event carries ids only: the
@@ -984,6 +1030,33 @@ export class MessagesService {
 
     // The same shape as a message read from the thread, so the client parses
     // one kind of thing. Nobody has reacted to a message a moment old.
+    return this.answered(viewerId, conversation.members, message, {
+      mediaGoneAt: null,
+      opens: [],
+    });
+  }
+
+  /**
+   * What a send reads back: the row, shaped like a read from the thread.
+   * A fresh send has been seen by nobody and opened by nobody, so its
+   * opens and mediaGoneAt arrive empty; a replayed one carries its own.
+   */
+  private answered<
+    M extends {
+      viewOnce: boolean;
+      media: MessageMedia[];
+      senderId: string;
+      createdAt: Date;
+    },
+  >(
+    viewerId: string,
+    members: Parameters<typeof ViewOnceService.stateFor>[2],
+    message: M,
+    witnessed: {
+      mediaGoneAt: Date | null;
+      opens: ReadonlyArray<{ userId: string }>;
+    },
+  ) {
     return {
       ...message,
       media: message.viewOnce
@@ -992,13 +1065,32 @@ export class MessagesService {
       once: message.viewOnce
         ? ViewOnceService.stateFor(
             viewerId,
-            { ...message, mediaGoneAt: null, opens: [] },
-            conversation.members,
+            { ...message, ...witnessed },
+            members,
           )
         : null,
       seen: false,
       reactions: [],
     };
+  }
+
+  /** The columns a send answers with, replay included. */
+  private sentShape(viewerId: string) {
+    return {
+      id: true,
+      body: true,
+      senderId: true,
+      createdAt: true,
+      replyToId: true,
+      linkCard: true,
+      viewOnce: true,
+      event: true,
+      clientRequestId: true,
+      opens: { select: { userId: true } },
+      mediaGoneAt: true,
+      media: { select: this.mediaShape, orderBy: { position: 'asc' as const } },
+      keyShares: this.keySharesFor(viewerId),
+    } as const;
   }
 
   /** What a message's attachments look like on the wire. */

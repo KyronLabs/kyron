@@ -221,6 +221,7 @@ export class MessagesController {
       dto.replyToId,
       dto.linkCard,
       dto.once,
+      dto.clientRequestId,
     );
   }
 
