@@ -24,11 +24,24 @@ class AppLogo extends StatelessWidget {
   /// app opens is the one thing nobody wants to look at.
   final bool silhouette;
 
-  const AppLogo({super.key, this.size = 84, this.color}) : silhouette = false;
+  /// Draws the mark from the shipped picture rather than the vector: the
+  /// leaf with its gradient baked in, exactly as it was drawn. Its own
+  /// colours by definition, so neither [color] nor [silhouette] applies.
+  final bool artwork;
+
+  const AppLogo({super.key, this.size = 84, this.color})
+      : silhouette = false,
+        artwork = false;
 
   const AppLogo.silhouette({super.key, this.size = 84})
       : color = null,
-        silhouette = true;
+        silhouette = true,
+        artwork = false;
+
+  const AppLogo.artwork({super.key, this.size = 32})
+      : color = null,
+        silhouette = false,
+        artwork = true;
 
   /// The silhouette colour for a given theme, named so a test can assert on
   /// it without rendering.
@@ -40,6 +53,15 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (artwork) {
+      return Image.asset(
+        'lib/assets/leaf_mark.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+      );
+    }
+
     final tint = silhouette
         ? silhouetteColor(dark: Theme.of(context).brightness == Brightness.dark)
         : color;
