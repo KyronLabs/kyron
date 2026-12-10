@@ -333,7 +333,7 @@ void main() {
       // the one quiet line the author reads wherever the post appears.
       await pump(
         tester,
-        const FeedPost(
+        FeedPost(
           id: 'server-9',
           content: 'hello',
           createdAt: DateTime(2026, 12, 10),
@@ -348,7 +348,7 @@ void main() {
     testWidgets('a demoted post tells its author, on the card', (tester) async {
       await pump(
         tester,
-        const FeedPost(
+        FeedPost(
           id: 'server-10',
           content: 'hello',
           createdAt: DateTime(2026, 12, 10),
@@ -363,7 +363,7 @@ void main() {
     testWidgets('a reader is drawn neither state', (tester) async {
       await pump(
         tester,
-        const FeedPost(
+        FeedPost(
           id: 'server-11',
           content: 'hello',
           createdAt: DateTime(2026, 12, 10),
