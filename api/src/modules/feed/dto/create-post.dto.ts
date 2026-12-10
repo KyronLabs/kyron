@@ -142,15 +142,6 @@ export class CreatePostDto {
   @Type(() => CreatePollDto)
   poll?: CreatePollDto;
 
-  /**
-   * The client's id for one send. A retry of the same send -- a timeout whose
-   * answer may or may not have landed -- carries the same id and meets the
-   * first post rather than a second one.
-   */
-  @IsOptional()
-  @IsUUID('4', { message: 'clientRequestId must be a UUID.' })
-  clientRequestId?: string;
-
   // authorId used to be accepted here. With the route unguarded that let any
   // caller post as any user by naming them in the body; the author now comes
   // from the verified token and cannot be supplied at all.

@@ -236,14 +236,6 @@ model Post {
   editedAt  DateTime? @db.Timestamptz()
   updatedAt DateTime  @updatedAt @db.Timestamptz()
 
-  /// The client's id for one send, generated on the device.
-  ///
-  /// A send that is retried -- a timeout the client cannot distinguish from a
-  /// request the server answered -- must not become a second post. A repeat of
-  /// the same [authorId, clientRequestId] pair returns the first post instead
-  /// of writing another one.
-  clientRequestId String?
-
   // Who may reply. The composer offers this and the server enforces it; a
   // setting the client shows and the server ignores is not a setting.
   replyPolicy ReplyPolicy @default(EVERYONE)
@@ -309,9 +301,6 @@ model Post {
 
   @@index([authorId])
   @@index([communityId])
-  // One send, one post: a retried create with the same client id meets this
-  // instead of a second row.
-  @@unique([authorId, clientRequestId], map: "Post_authorId_clientRequestId_key")
   // The newest post in each community, and how many came after a member last
   // looked: what every row of the Communities list is made of.
   @@index([communityId, createdAt(sort: Desc)])
@@ -556,9 +545,6 @@ model Comment {
   createdAt DateTime  @default(now()) @db.Timestamptz()
   updatedAt DateTime  @updatedAt @db.Timestamptz()
 
-  /// The client's id for one send, as Post.clientRequestId is for a post.
-  clientRequestId String?
-
   post     Post          @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   author   User          @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   parent   Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -578,8 +564,6 @@ model Comment {
   // A post's top-level comments, oldest first -- the order a thread reads in.
   @@index([postId, parentId, createdAt])
   @@index([parentId, createdAt])
-  // One send, one comment, as Post_authorId_clientRequestId_key is for a post.
-  @@unique([authorId, clientRequestId], map: "Comment_authorId_clientRequestId_key")
 }
 
 // ==========================================
