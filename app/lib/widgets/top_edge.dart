@@ -57,16 +57,16 @@ class TopEdge extends StatelessWidget {
               key: const ValueKey('home-logo'),
               onTap: onLogoTap,
               behavior: HitTestBehavior.opaque,
-              // AppLogo, which draws the mark in its own colours. This used
-              // to be a bare SvgPicture under a `ColorFilter.mode(scheme
-              // .primary, srcIn)`, which flattened a leaf that runs teal into
-              // green down to one flat #4C8FFF -- so the mark at the top of the
-              // home screen was a solid blue shape with none of Kyron's colours
-              // left in it. The path was a parameter with exactly one caller
-              // passing exactly the file AppLogo already names, so it has gone
-              // with it.
-              child: logoBuilder?.call(const AppLogo(size: 32)) ??
-                  const AppLogo(size: 32),
+              // The mark as the artwork has it: the leaf with its gradient
+              // baked in, not the vector. This used to be a bare SvgPicture
+              // under a `ColorFilter.mode(scheme.primary, srcIn)`, which
+              // flattened a leaf that runs teal into green down to one flat
+              // #4C8FFF -- so the mark at the top of the home screen was a
+              // solid blue shape with none of Kyron's colours left in it. The
+              // path was a parameter with exactly one caller passing exactly
+              // the file AppLogo already names, so it has gone with it.
+              child: logoBuilder?.call(const AppLogo.artwork(size: 32)) ??
+                  const AppLogo.artwork(size: 32),
             ),
           ),
 

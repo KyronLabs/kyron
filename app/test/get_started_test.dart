@@ -544,6 +544,20 @@ void main() {
       );
     });
 
+    testWidgets('the artwork is the picture, tinted by nobody', (tester) async {
+      await tester.pumpWidget(
+        app(const Scaffold(body: AppLogo.artwork(size: 32))),
+      );
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(
+        (image.image as AssetImage).assetName,
+        'lib/assets/leaf_mark.png',
+      );
+      expect(image.color, isNull);
+    });
+
     test('and as a silhouette is near-black by day, barely lit by night', () {
       final day = AppLogo.silhouetteColor(dark: false);
       final night = AppLogo.silhouetteColor(dark: true);

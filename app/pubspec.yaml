@@ -96,6 +96,7 @@ flutter:
   uses-material-design: true
   assets:
     - lib/assets/logo.svg
+    - lib/assets/leaf_mark.png
     - lib/assets/google.svg
     - lib/assets/google_g.svg
     - lib/assets/rooster.webp
