@@ -17,6 +17,7 @@ import '../services/video_still.dart';
 import '../utils/api_error_message.dart';
 import '../utils/client_request_id.dart';
 import '../services/send_outbox.dart';
+import 'current_user_provider.dart';
 import 'feed_provider.dart';
 import '../models/composer_poll.dart';
 
@@ -29,19 +30,41 @@ final draftServiceProvider = Provider<DraftService>((ref) => DraftService());
 /// The send queue a post leaves the composer into.
 ///
 /// Behind a provider so a test can hand the composer its own outbox, and so
-/// the queue is born with the callbacks that make it useful: a delivered send
-/// goes to the top of the feed, and one that cannot land comes back to the
-/// composer -- or, if the writer has moved on, to drafts.
+/// the queue is born with the callbacks that make it useful: the row the
+/// composer drew the moment Post was pressed is swapped for the post that
+/// actually exists, and one that cannot land is dimmed in the feed with its
+/// reason and its Retry -- where its author can see it, rather than back in
+/// a composer they may have closed.
+/// Where the send queue keeps its rows: the device's database where there is
+/// one, memory where there is not. Behind a provider so a test can hand the
+/// queue a memory store and watch it work without sqflite.
+final outboxStoreProvider =
+    Provider<OutboxStore>((ref) => SendOutbox.defaultStore());
+
 final sendOutboxProvider = Provider<SendOutbox>((ref) {
   final outbox = SendOutbox(
     repository: ref.read(feedRepositoryProvider),
+    store: ref.read(outboxStoreProvider),
     onPosted: (post) {
-      // Straight to the top of the feed, so the post is visible the moment it
-      // exists rather than after the next refresh.
-      ref.read(postListProvider(PostListSource.recent).notifier).prepend(post);
+      final feed = ref.read(postListProvider(PostListSource.recent).notifier);
+      // The queue is serial, so this answer belongs to the send that has
+      // been waiting longest. When there is no row to swap -- a send resumed
+      // after a restart, say -- it goes to the top like any other new post.
+      final pending = ref.read(pendingPostsProvider.notifier).takeOldest();
+      if (pending == null) {
+        feed.prepend(post);
+      } else {
+        feed.replaceId(pending.display.id, post);
+      }
     },
     onGiveUp: (send, error) async {
-      await ref.read(composerProvider.notifier).receiveFailedSend(send, error);
+      final dimmed =
+          ref.read(pendingPostsProvider.notifier).markFailed(send.id, error);
+      if (dimmed != null) {
+        ref
+            .read(postListProvider(PostListSource.recent).notifier)
+            .replaceId(send.id, dimmed);
+      }
     },
   );
   ref.onDispose(outbox.dispose);
@@ -638,51 +661,30 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     }
   }
 
-  /// Takes a send back that the outbox could not deliver.
+  /// Draws the post as it will look, from what the device already has, for
+  /// the row that appears the moment Post is pressed.
   ///
-  /// If the composer is idle and empty, the post opens right back up here --
-  /// its words, its attachments (the ones the device still has), its poll,
-  /// its quote -- with the reason it failed, exactly where a failed post
-  /// has always reappeared. If the writer has already started something
-  /// else, the send goes to drafts instead; nothing about it is thrown away.
-  Future<void> receiveFailedSend(OutboxSend send, String error) async {
-    if (state.isPosting || state.hasContent) {
-      await _parkFailedSend(send);
-      return;
-    }
-
-    state = ComposerState(
+  /// Its id is the send's own, so the delivered post can replace it in place;
+  /// its media are the local files, shown exactly as the tray shows them.
+  /// The poll waits for the delivered post: a vote needs a post that exists.
+  FeedPost _optimisticPost(OutboxSend send) {
+    final me = _ref.read(currentUserProvider).value;
+    return FeedPost(
+      id: send.id,
       content: send.content,
-      placeholderText: state.placeholderText,
-      media: [
-        for (final item in send.media)
-          if (File(item.path).existsSync()) item,
-      ],
+      createdAt: send.createdAt,
+      author: FeedAuthor(
+        id: me?.id ?? '',
+        name: me?.name,
+        username: me?.username,
+        avatarUrl: me?.avatarUrl,
+        verified: me?.verified ?? false,
+      ),
+      media: [for (final item in send.media) item.asPlaceholder],
+      quotedPost: send.quoting,
       replyPolicy: send.replyPolicy,
-      quoting: send.quoting,
-      poll: send.poll,
-      topics: send.topics,
-      error: error,
+      sendState: PostSendState.sending,
     );
-  }
-
-  /// Writes a failed send into the drafts list without touching the draft the
-  /// composer is editing, if there is one. Only words worth keeping are
-  /// written: an empty post with nothing left to attach has nothing to keep.
-  Future<void> _parkFailedSend(OutboxSend send) async {
-    if (send.content.trim().isEmpty && send.poll == null) return;
-    try {
-      await _draftService.parkDraft(
-        content: send.content,
-        replyPolicy: send.replyPolicy,
-        poll: send.poll,
-        topics: send.topics,
-        quoting: send.quoting,
-      );
-    } catch (writeError) {
-      AppLog.instance
-          .error('composer', 'Failed send would not park: $writeError');
-    }
   }
 
   /// Hands the post to the send queue and lets the writer go.
@@ -713,6 +715,14 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       quoting: state.quoting,
       createdAt: DateTime.now(),
     );
+
+    // The post appears now, from the device's own state -- the words, the
+    // attachments as the tray shows them -- while the queue does the work of
+    // making it true. What the reader is looking at is what was written, and
+    // the clock on the row says it is not on the server yet.
+    final drawn = _optimisticPost(send);
+    _ref.read(pendingPostsProvider.notifier).add(drawn, send);
+    _ref.read(postListProvider(PostListSource.recent).notifier).prepend(drawn);
 
     // The uploads still going up belong to the send now. The queue waits for
     // them and takes what landed; anything still airborne after that it

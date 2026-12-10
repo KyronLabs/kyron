@@ -164,11 +164,18 @@ Two things make this safe, and the messengers show both are ordinary:
 
 ## Phase 2: the reader sees the truth
 
-Today the feed is only told about a post after the composer closes. Instead
-the post appears the moment Post is pressed, from local state, with the
-device's own thumbnails -- the client already falls back to
-`pending.thumbnailPath` when the server has not cut a poster yet, so the
-pieces are there.
+Built: the feed is told about a post the moment Post is pressed. The composer
+draws the post from the device's own state -- the words, the attachments as
+the tray shows them -- and gives it the send's own client id, so the delivered
+post replaces it in place rather than appearing twice. While the send is in
+flight the row carries a clock and nothing to press; if the queue gives up,
+the row dims, shows the reason, and offers Retry and Discard. A refresh keeps
+the rows still in flight on top. Replies take the same states in the comment
+thread; that part is still to come.
+
+Not built yet: "being checked" and "held for review". Those belong to the
+media scan in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md) and arrive
+with it.
 
 | State | What the author sees | What a reader sees |
 |:--|:--|:--|
@@ -185,13 +192,6 @@ usually seconds -- and a match or a borderline score holds it instead of
 publishing it. The author is never left guessing which of the four states
 theirs is in, and the copy never says "approved", because most posts are not
 looked at by anybody.
-
-A post that fails in the outbox is not lost: it stays, dimmed, with Retry,
-for exactly the reason the draft already survives a failed post today -- "a
-failed post is exactly when somebody force-quits the app".
-
-Replies take the same states in the comment thread; a reply is a post with a
-parent, and the comment screen already shares the DTO.
 
 ## Phase 3: messages send like posts, minus the watching
 

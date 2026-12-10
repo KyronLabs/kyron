@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
@@ -29,10 +31,16 @@ class MediaGrid extends StatelessWidget {
   /// Corner rounding. Smaller inside a quoted card than under a post.
   final double radius;
 
+  /// Drawn from the device's own state, before the server has the post: a
+  /// clip shows the still that was cut from it rather than starting a player
+  /// for a file that is mid-upload.
+  final bool optimistic;
+
   const MediaGrid({
     super.key,
     required this.media,
     this.radius = RadiusTokens.radiusMd,
+    this.optimistic = false,
   });
 
   /// The most tiles drawn.
@@ -129,11 +137,58 @@ class MediaGrid extends StatelessWidget {
     );
   }
 
+  /// One picture, from wherever it is today. A delivered post's urls are on
+  /// the server; an optimistic row's are the device's own paths -- the files
+  /// as they were picked -- which a NetworkImage would only fail on.
+  Widget _localOrNetwork(BuildContext context, {required String url}) {
+    final scheme = Theme.of(context).colorScheme;
+    if (url.startsWith('http')) {
+      return Image.network(
+        url,
+        fit: BoxFit.cover,
+        // A tile of the grid is drawn at half the width or less; one on its
+        // own fills it.
+        cacheWidth: decodeWidth(
+          context,
+          fraction: media.length == 1 ? 1.0 : 0.5,
+        ),
+        filterQuality: FilterQuality.low,
+        errorBuilder: (_, __, ___) => ColoredBox(
+          color: scheme.surfaceContainerHighest,
+          child: Icon(
+            Iconsax.gallery_slash_copy,
+            color: scheme.onSurface.withValues(alpha: .4),
+          ),
+        ),
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : ColoredBox(
+                color: scheme.surfaceContainerHighest,
+              ),
+      );
+    }
+    return Image.file(
+      File(url),
+      fit: BoxFit.cover,
+      cacheWidth: decodeWidth(
+        context,
+        fraction: media.length == 1 ? 1.0 : 0.5,
+      ),
+      filterQuality: FilterQuality.low,
+      errorBuilder: (_, __, ___) => ColoredBox(
+        color: scheme.surfaceContainerHighest,
+        child: Icon(
+          Iconsax.gallery_slash_copy,
+          color: scheme.onSurface.withValues(alpha: .4),
+        ),
+      ),
+    );
+  }
+
   /// One attachment. [more], on the last tile drawn, is how many there are
   /// past it.
   Widget _tile(BuildContext context, int index, {int more = 0}) {
     final item = media[index];
-    final scheme = Theme.of(context).colorScheme;
 
     // Both open the viewer; a clip does it through its own tap handler, which
     // sits above this one so the sound button can take its own taps first.
@@ -151,7 +206,7 @@ class MediaGrid extends StatelessWidget {
             // poster. It used to be a grey rectangle with a play glyph and no
             // player behind it, which is why a video post read as blank until
             // it was opened.
-            if (item.isVideo)
+            if (item.isVideo && !optimistic)
               InlineVideo(
                 media: item,
                 // One clip at a time. Four autoplaying videos in one post is
@@ -161,28 +216,15 @@ class MediaGrid extends StatelessWidget {
                 onOpen: () =>
                     MediaViewer.open(context, media, initialIndex: index),
               )
+            else if (item.isVideo)
+              // A clip that only exists on this device so far shows the still
+              // cut from it, exactly as the tray does.
+              _localOrNetwork(
+                context,
+                url: item.thumbnailUrl ?? item.url,
+              )
             else
-              Image.network(
-                item.url,
-                fit: BoxFit.cover,
-                // A tile of the grid is drawn at half the width or less; one
-                // on its own fills it.
-                cacheWidth: decodeWidth(
-                  context,
-                  fraction: media.length == 1 ? 1.0 : 0.5,
-                ),
-                filterQuality: FilterQuality.low,
-                errorBuilder: (_, __, ___) => ColoredBox(
-                  color: scheme.surfaceContainerHighest,
-                  child: Icon(
-                    Iconsax.gallery_slash_copy,
-                    color: scheme.onSurface.withValues(alpha: .4),
-                  ),
-                ),
-                loadingBuilder: (context, child, progress) => progress == null
-                    ? child
-                    : ColoredBox(color: scheme.surfaceContainerHighest),
-              ),
+              _localOrNetwork(context, url: item.url),
             if (item.kind == MediaKind.gif)
               Positioned(left: 6, bottom: 6, child: _Badge(label: 'GIF')),
             // Marked, so someone who relies on descriptions can see which
