@@ -46,7 +46,7 @@ export interface BankPayoutResult {
 
 /**
  * Mobile-money carrier codes we recognise at payout destinations, with the
- * Paystack codes for the Ghanaian wallets (MTN MoMo, Telecel Cash,
+ * codes for the Ghanaian wallets (MTN MoMo, Telecel Cash,
  * AirtelTigo Cash). Mobile money is a Ghana corridor: a destination that
  * names one of these carriers must be a Ghanaian cedi destination.
  */

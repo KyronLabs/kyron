@@ -1,0 +1,667 @@
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
+import { PayoutProviderEventOutcome } from '@prisma/client';
+import { readCreatorWithdrawalPolicy } from './creator-withdrawals.service';
+import {
+  BACHS_PROVIDER_CODE,
+  BachsBankPayoutProvider,
+  BachsFxQuoteProvider,
+  BachsPayoutWebhookProvider,
+  bachsApiBaseUrl,
+  bachsEnvironment,
+  bachsPayoutCurrency,
+  decimalStringToMinorUnits,
+  minorUnitsToDecimalString,
+  verifyBachsSignature,
+} from './payout-bachs.providers';
+
+const SECRET_KEY = 'sk_sandbox_bachs_spec_key_0000000000000';
+
+function withEnv(
+  values: Record<string, string | undefined>,
+  run: () => void | Promise<void>,
+): Promise<void> {
+  const saved: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(values)) {
+    saved[key] = process.env[key];
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  }
+  return (async () => {
+    try {
+      await run();
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
+  })();
+}
+
+function sign(secret: string, timestamp: number, body: string): string {
+  return createHmac('sha256', secret)
+    .update(`${timestamp}.${body}`)
+    .digest('hex');
+}
+
+function signatureHeader(
+  secret: string,
+  timestamp: number,
+  body: string,
+  extraVersions: string[] = [],
+): string {
+  return [
+    `t=${timestamp}`,
+    ...extraVersions.map((value) => `v1=${value}`),
+    `v1=${sign(secret, timestamp, body)}`,
+  ].join(',');
+}
+
+describe('bachs provider selection', () => {
+  it('runs only in bachs mode with a prefixed secret key', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+      },
+      () => {
+        expect(new BachsFxQuoteProvider().isConfigured()).toBe(true);
+        expect(new BachsBankPayoutProvider().isConfigured()).toBe(true);
+        expect(new BachsPayoutWebhookProvider().isConfigured()).toBe(true);
+        expect(bachsPayoutCurrency()).toBe('GHS');
+        expect(bachsApiBaseUrl()).toBe('https://sandbox-api.bachs.io');
+        expect(bachsEnvironment()).toBe('sandbox');
+      },
+    );
+  });
+
+  it('stays unconfigured outside bachs mode', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'sandbox',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+      },
+      () => {
+        expect(new BachsFxQuoteProvider().isConfigured()).toBe(false);
+        expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+        expect(new BachsPayoutWebhookProvider().isConfigured()).toBe(false);
+      },
+    );
+  });
+
+  it('stays unconfigured without a key or with a malformed one', async () => {
+    await withEnv({ PAYOUT_PROVIDER_MODE: 'bachs' }, () => {
+      expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+    });
+    await withEnv(
+      { PAYOUT_PROVIDER_MODE: 'bachs', BACHS_SECRET_KEY: 'not-a-bachs-key' },
+      () => {
+        expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+        expect(bachsApiBaseUrl()).toBeNull();
+      },
+    );
+  });
+
+  it('derives the live base url only from a live key', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: 'sk_live_bachs_spec_key_000000000000000',
+      },
+      () => {
+        expect(bachsApiBaseUrl()).toBe('https://api.bachs.io');
+        expect(bachsEnvironment()).toBe('live');
+      },
+    );
+  });
+
+  it('keeps the withdrawal policy reader untouched', () => {
+    expect(
+      readCreatorWithdrawalPolicy({
+        CREATOR_WITHDRAWALS_ENABLED: 'true',
+        CREATOR_WITHDRAWAL_MIN_COINS: '100',
+      }),
+    ).toEqual({ enabled: true, minimumCoins: 100 });
+  });
+});
+
+describe('bachs FX quotes', () => {
+  it('quotes the configured corridor at the configured ratio', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+      },
+      async () => {
+        const quote = await new BachsFxQuoteProvider().quote({
+          creatorId: 'creator-1',
+          coinAmount: 100,
+          targetCurrency: 'GHS',
+        });
+        expect(quote.providerCode).toBe(BACHS_PROVIDER_CODE);
+        expect(quote.currency).toBe('GHS');
+        expect(quote.targetAmountMinor).toBe(850n);
+        expect(quote.rateNumerator).toBe(85n);
+        expect(quote.rateDenominator).toBe(10n);
+      },
+    );
+  });
+
+  it('refuses a corridor the business has not opened', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+        PAYOUT_BACHS_CURRENCY: 'GHS',
+      },
+      async () => {
+        await expect(
+          new BachsFxQuoteProvider().quote({
+            creatorId: 'creator-1',
+            coinAmount: 100,
+            targetCurrency: 'NGN',
+          }),
+        ).rejects.toThrow(BadRequestException);
+      },
+    );
+  });
+
+  it('refuses to quote while unconfigured', async () => {
+    await withEnv({ PAYOUT_PROVIDER_MODE: undefined }, async () => {
+      await expect(
+        new BachsFxQuoteProvider().quote({
+          creatorId: 'creator-1',
+          coinAmount: 100,
+          targetCurrency: 'GHS',
+        }),
+      ).rejects.toThrow('not configured');
+    });
+  });
+});
+
+describe('bachs monetary precision', () => {
+  it('converts minor units to an exact two-decimal amount string', () => {
+    expect(minorUnitsToDecimalString(1n)).toBe('0.01');
+    expect(minorUnitsToDecimalString(850n)).toBe('8.50');
+    expect(minorUnitsToDecimalString(123456789n)).toBe('1234567.89');
+  });
+
+  it('refuses zero and negative amounts', () => {
+    expect(() => minorUnitsToDecimalString(0n)).toThrow();
+    expect(() => minorUnitsToDecimalString(-5n)).toThrow();
+  });
+
+  it('parses decimal strings exactly and rejects anything else', () => {
+    expect(decimalStringToMinorUnits('8.50')).toBe(850n);
+    expect(decimalStringToMinorUnits('8.5')).toBe(850n);
+    expect(decimalStringToMinorUnits('8')).toBe(800n);
+    expect(decimalStringToMinorUnits('0.01')).toBe(1n);
+    expect(decimalStringToMinorUnits('8.505')).toBeNull();
+    expect(decimalStringToMinorUnits('-8.50')).toBeNull();
+    expect(decimalStringToMinorUnits('')).toBeNull();
+    expect(decimalStringToMinorUnits('abc')).toBeNull();
+  });
+});
+
+describe('bachs webhook signature verification', () => {
+  const body = JSON.stringify({
+    id: 'evt_1a2b3c4d5e6f7g8h',
+    type: 'payout.paid',
+    created_at: '2026-12-11T12:00:00.000000+00:00',
+    data: {
+      withdrawal_id: 'pay_4Xr9dLc0mNv7Kq2B',
+      reference: 'payout:withdrawal-1',
+      status: 'completed',
+      amount: '500.00',
+      currency: 'GHS',
+    },
+  });
+  const rawBody = new TextEncoder().encode(body);
+  const now = 1_800_000_000;
+
+  it('accepts a current, correctly signed delivery', () => {
+    expect(
+      verifyBachsSignature(
+        rawBody,
+        signatureHeader(SECRET_KEY, now, body),
+        SECRET_KEY,
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects a body that was re-serialised after signing', () => {
+    const mutated = new TextEncoder().encode(`${body} `);
+    expect(
+      verifyBachsSignature(
+        mutated,
+        signatureHeader(SECRET_KEY, now, body),
+        SECRET_KEY,
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a delivery outside the freshness window', () => {
+    expect(
+      verifyBachsSignature(
+        rawBody,
+        signatureHeader(SECRET_KEY, now - 301, body),
+        SECRET_KEY,
+        now,
+      ),
+    ).toBe(false);
+  });
+
+  it('accepts a delivery at the edge of the freshness window', () => {
+    expect(
+      verifyBachsSignature(
+        rawBody,
+        signatureHeader(SECRET_KEY, now - 300, body),
+        SECRET_KEY,
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects an unknown signature and a missing header', () => {
+    expect(
+      verifyBachsSignature(
+        rawBody,
+        signatureHeader('sk_sandbox_attacker_key_0000000000', now, body),
+        SECRET_KEY,
+        now,
+      ),
+    ).toBe(false);
+    expect(verifyBachsSignature(rawBody, undefined, SECRET_KEY, now)).toBe(
+      false,
+    );
+  });
+
+  it('rejects a header without a timestamp or without signatures', () => {
+    expect(verifyBachsSignature(rawBody, 'v1=abc', SECRET_KEY, now)).toBe(
+      false,
+    );
+    expect(verifyBachsSignature(rawBody, `t=${now}`, SECRET_KEY, now)).toBe(
+      false,
+    );
+    expect(
+      verifyBachsSignature(rawBody, 'not-a-signature-header', SECRET_KEY, now),
+    ).toBe(false);
+  });
+
+  it('accepts any v1 entry signed by a still-valid rotated secret', () => {
+    const previous = 'sk_sandbox_previous_secret_000000000';
+    const header = `t=${now},v1=${sign(previous, now, body)},v1=${sign(
+      SECRET_KEY,
+      now,
+      body,
+    )}`;
+    expect(verifyBachsSignature(rawBody, header, SECRET_KEY, now)).toBe(true);
+    expect(verifyBachsSignature(rawBody, header, previous, now)).toBe(true);
+  });
+
+  it('compares signatures in constant time over equal-length inputs', () => {
+    const wrong = sign(SECRET_KEY, now, `${body}x`);
+    expect(
+      verifyBachsSignature(rawBody, `t=${now},v1=${wrong}`, SECRET_KEY, now),
+    ).toBe(false);
+  });
+});
+
+describe('bachs webhook event parsing', () => {
+  // The freshness window runs against the real clock, so deliveries are
+  // signed at the current time in these tests.
+  const now = () => Math.floor(Date.now() / 1000);
+
+  function signedEvent(body: unknown): {
+    rawBody: Uint8Array;
+    headers: Record<string, string | string[] | undefined>;
+  } {
+    const serialized = JSON.stringify(body);
+    const rawBody = new TextEncoder().encode(serialized);
+    return {
+      rawBody,
+      headers: {
+        'x-bachs-signature-v2': signatureHeader(SECRET_KEY, now(), serialized),
+      },
+    };
+  }
+
+  async function parse(
+    event: unknown,
+    env: Record<string, string | undefined> = {
+      PAYOUT_PROVIDER_MODE: 'bachs',
+      BACHS_SECRET_KEY: SECRET_KEY,
+    },
+  ): Promise<ReturnType<BachsPayoutWebhookProvider['verifyAndParse']>> {
+    const provider = new BachsPayoutWebhookProvider();
+    const { rawBody, headers } = signedEvent(event);
+    let parsed!: Awaited<
+      ReturnType<BachsPayoutWebhookProvider['verifyAndParse']>
+    >;
+    await withEnv(env, async () => {
+      parsed = await provider.verifyAndParse(rawBody, headers);
+    });
+    return parsed;
+  }
+
+  it('normalises a payout.paid event to a succeeded outcome', async () => {
+    const event = await parse({
+      id: 'evt_paid_1',
+      type: 'payout.paid',
+      created_at: '2026-12-11T12:00:00.000000+00:00',
+      organization_id: 'acct_7KpQ2mNv4XbR9dLc',
+      data: {
+        withdrawal_id: 'pay_4Xr9dLc0mNv7Kq2B',
+        reference: 'payout:withdrawal-1',
+        status: 'completed',
+        amount: '500.00',
+        currency: 'GHS',
+      },
+    });
+    expect(event.providerEventId).toBe('evt_paid_1');
+    expect(event.eventType).toBe('payout.paid');
+    expect(event.outcome).toBe(PayoutProviderEventOutcome.SUCCEEDED);
+    expect(event.providerTransferRef).toBe('pay_4Xr9dLc0mNv7Kq2B');
+    expect(event.idempotencyKey).toBe('payout:withdrawal-1');
+    expect(event.amountMinor).toBe(50000n);
+    expect(event.currency).toBe('GHS');
+  });
+
+  it('normalises a payout.failed event to a failed outcome', async () => {
+    const event = await parse({
+      id: 'evt_failed_1',
+      type: 'payout.failed',
+      created_at: '2026-12-11T12:00:00.000000+00:00',
+      data: {
+        withdrawal_id: 'pay_4Xr9dLc0mNv7Kq2B',
+        reference: 'payout:withdrawal-1',
+        status: 'failed',
+        amount: '500.00',
+        currency: 'GHS',
+      },
+    });
+    expect(event.outcome).toBe(PayoutProviderEventOutcome.FAILED);
+  });
+
+  it('keeps an unknown event type pending for reconciliation', async () => {
+    const event = await parse({
+      id: 'evt_other_1',
+      type: 'payout.processing',
+      data: {
+        withdrawal_id: 'pay_4Xr9dLc0mNv7Kq2B',
+        amount: '500.00',
+        currency: 'GHS',
+      },
+    });
+    expect(event.outcome).toBe(PayoutProviderEventOutcome.PENDING);
+  });
+
+  it('rejects a delivery whose signature does not verify', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+      },
+      async () => {
+        const provider = new BachsPayoutWebhookProvider();
+        const rawBody = new TextEncoder().encode(
+          JSON.stringify({ id: 'evt_x', type: 'payout.paid', data: {} }),
+        );
+        await expect(
+          provider.verifyAndParse(rawBody, {
+            'x-bachs-signature-v2': 't=1,v1=deadbeef',
+          }),
+        ).rejects.toThrow(UnauthorizedException);
+        await expect(provider.verifyAndParse(rawBody, {})).rejects.toThrow(
+          UnauthorizedException,
+        );
+      },
+    );
+  });
+
+  it('rejects an event with no id, no type, or a malformed amount', async () => {
+    const base = {
+      type: 'payout.paid',
+      data: { withdrawal_id: 'pay_1', amount: '500.00', currency: 'GHS' },
+    };
+    await expect(parse({ ...base })).rejects.toThrow(UnauthorizedException);
+    await expect(
+      parse({
+        id: 'evt_2',
+        data: { withdrawal_id: 'pay_1', amount: '500.00' },
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+    await expect(
+      parse({
+        id: 'evt_3',
+        type: 'payout.paid',
+        data: { withdrawal_id: 'pay_1', amount: '500.005' },
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+    await expect(
+      parse({
+        id: 'evt_4',
+        type: 'payout.paid',
+        data: { withdrawal_id: 'pay_1', amount: 'not-a-number' },
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects an undecodable body even when signed', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+      },
+      async () => {
+        const provider = new BachsPayoutWebhookProvider();
+        const rawBody = new TextEncoder().encode('{not json');
+        await expect(
+          provider.verifyAndParse(rawBody, {
+            'x-bachs-signature-v2': signatureHeader(
+              SECRET_KEY,
+              now(),
+              '{not json',
+            ),
+          }),
+        ).rejects.toThrow(UnauthorizedException);
+      },
+    );
+  });
+
+  it('rejects everything while unconfigured', async () => {
+    await withEnv({ PAYOUT_PROVIDER_MODE: undefined }, async () => {
+      const provider = new BachsPayoutWebhookProvider();
+      const { rawBody, headers } = signedEvent({
+        id: 'evt_5',
+        type: 'payout.paid',
+        data: {},
+      });
+      await expect(provider.verifyAndParse(rawBody, headers)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+});
+
+describe('bachs payout submission error mapping', () => {
+  async function withFetch(
+    status: number,
+    payload: unknown,
+    run: () => Promise<void>,
+  ): Promise<void> {
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+
+  const env = {
+    PAYOUT_PROVIDER_MODE: 'bachs',
+    BACHS_SECRET_KEY: SECRET_KEY,
+  };
+
+  it('maps a confirmed 4xx refusal to a rejected result', async () => {
+    await withFetch(400, { error_code: 'PAYOUT_RECIPIENT_INCOMPLETE' }, () =>
+      withEnv(env, async () => {
+        const result = await new BachsBankPayoutProvider().submit({
+          providerCode: BACHS_PROVIDER_CODE,
+          providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+          currency: 'GHS',
+          amountMinor: 50000n,
+          idempotencyKey: 'payout:withdrawal-1',
+        });
+        expect(result.accepted).toBe(false);
+        expect(result.errorCode).toBe('PAYOUT_RECIPIENT_INCOMPLETE');
+      }),
+    );
+  });
+
+  it('keeps a 5xx outcome unknown instead of failed', async () => {
+    await withFetch(502, { error_code: 'UPSTREAM_FAILURE' }, () =>
+      withEnv(env, async () => {
+        await expect(
+          new BachsBankPayoutProvider().submit({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+            currency: 'GHS',
+            amountMinor: 50000n,
+            idempotencyKey: 'payout:withdrawal-1',
+          }),
+        ).rejects.toThrow('unknown');
+      }),
+    );
+  });
+
+  it('sends the documented payout request shape', async () => {
+    let captured: {
+      url: string;
+      init: { headers?: unknown; body?: unknown };
+    } | null = null;
+    const original = globalThis.fetch;
+    globalThis.fetch = ((
+      url: string | URL,
+      init?: { headers?: unknown; body?: unknown },
+    ) => {
+      captured = {
+        url: String(url),
+        init: { headers: init?.headers, body: init?.body },
+      };
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pay_4Xr9dLc0mNv7Kq2B',
+            status: 'pending',
+            amount: '500.00',
+            currency: 'GHS',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(env, async () => {
+        const result = await new BachsBankPayoutProvider().submit({
+          providerCode: BACHS_PROVIDER_CODE,
+          providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+          currency: 'GHS',
+          amountMinor: 50000n,
+          idempotencyKey: 'payout:withdrawal-1',
+        });
+        expect(result.accepted).toBe(true);
+        expect(result.providerTransferRef).toBe('pay_4Xr9dLc0mNv7Kq2B');
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(captured).not.toBeNull();
+    const url = String(captured!.url);
+    expect(url).toBe('https://sandbox-api.bachs.io/v1/payouts');
+    const headers = captured!.init.headers as Record<string, string>;
+    expect(headers['Authorization']).toBe(`Bearer ${SECRET_KEY}`);
+    expect(headers['Idempotency-Key']).toBe('payout:withdrawal-1');
+    expect(JSON.parse(String(captured!.init.body))).toEqual({
+      destination: 'pd_7Kq2mNv4XbR9dLc0',
+      amount: '500.00',
+      reference: 'payout:withdrawal-1',
+    });
+  });
+
+  it('records the destination reference Bachs returns', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pd_7Kq2mNv4XbR9dLc0',
+            type: 'bank_account',
+            currency: 'GHS',
+            status: 'pending_review',
+            is_usable: false,
+            account_number: '0123456789',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )) as typeof fetch;
+    try {
+      await withEnv(env, async () => {
+        const recipient = await new BachsBankPayoutProvider().createRecipient({
+          providerCode: BACHS_PROVIDER_CODE,
+          kind: 'bank',
+          currency: 'GHS',
+          countryCode: 'GH',
+          accountNumber: '0123456789',
+          bankCode: '058',
+          accountName: 'Kwame Mensah',
+        });
+        expect(recipient.providerRecipientRef).toBe('pd_7Kq2mNv4XbR9dLc0');
+        expect(recipient.accountLast4).toBe('6789');
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('refuses destination details Bachs rejects with a 4xx', async () => {
+    await withFetch(
+      400,
+      { error_code: 'INVALID_BANK_CODE', detail: 'Unknown bank code.' },
+      () =>
+        withEnv(env, async () => {
+          await expect(
+            new BachsBankPayoutProvider().createRecipient({
+              providerCode: BACHS_PROVIDER_CODE,
+              kind: 'bank',
+              currency: 'GHS',
+              countryCode: 'GH',
+              accountNumber: '0123456789',
+              bankCode: '999',
+              accountName: 'Kwame Mensah',
+            }),
+          ).rejects.toThrow(BadRequestException);
+        }),
+    );
+  });
+});

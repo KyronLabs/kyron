@@ -15,10 +15,10 @@ import {
   SandboxPayoutWebhookProvider,
 } from './payout-sandbox.providers';
 import {
-  PaystackBankPayoutProvider,
-  PaystackFxQuoteProvider,
-  PaystackPayoutWebhookProvider,
-} from './payout-paystack.providers';
+  BachsBankPayoutProvider,
+  BachsFxQuoteProvider,
+  BachsPayoutWebhookProvider,
+} from './payout-bachs.providers';
 import {
   DisabledPayoutWebhookProvider,
   PayoutReconciliationService,
@@ -58,30 +58,30 @@ import {
     SandboxBankPayoutProvider,
     SandboxPayoutWebhookProvider,
     SandboxAutoSettlement,
-    PaystackFxQuoteProvider,
-    PaystackBankPayoutProvider,
-    PaystackPayoutWebhookProvider,
+    BachsFxQuoteProvider,
+    BachsBankPayoutProvider,
+    BachsPayoutWebhookProvider,
     {
       provide: PayoutSettlementSink,
       useExisting: SandboxAutoSettlement,
     },
     {
-      // One provider runs at a time: Paystack when its mode and secret key
+      // One provider runs at a time: Bachs when its mode and secret key
       // are configured, the sandbox for test environments, otherwise the
       // disabled adapters that fail every readiness check.
       provide: FxQuoteProvider,
       useFactory: (
-        paystack: PaystackFxQuoteProvider,
+        bachs: BachsFxQuoteProvider,
         sandbox: SandboxFxQuoteProvider,
         disabled: DisabledFxQuoteProvider,
       ) =>
-        paystack.isConfigured()
-          ? paystack
+        bachs.isConfigured()
+          ? bachs
           : sandbox.isConfigured()
             ? sandbox
             : disabled,
       inject: [
-        PaystackFxQuoteProvider,
+        BachsFxQuoteProvider,
         SandboxFxQuoteProvider,
         DisabledFxQuoteProvider,
       ],
@@ -89,17 +89,17 @@ import {
     {
       provide: BankPayoutProvider,
       useFactory: (
-        paystack: PaystackBankPayoutProvider,
+        bachs: BachsBankPayoutProvider,
         sandbox: SandboxBankPayoutProvider,
         disabled: DisabledBankPayoutProvider,
       ) =>
-        paystack.isConfigured()
-          ? paystack
+        bachs.isConfigured()
+          ? bachs
           : sandbox.isConfigured()
             ? sandbox
             : disabled,
       inject: [
-        PaystackBankPayoutProvider,
+        BachsBankPayoutProvider,
         SandboxBankPayoutProvider,
         DisabledBankPayoutProvider,
       ],
@@ -107,17 +107,17 @@ import {
     {
       provide: PayoutWebhookProvider,
       useFactory: (
-        paystack: PaystackPayoutWebhookProvider,
+        bachs: BachsPayoutWebhookProvider,
         sandbox: SandboxPayoutWebhookProvider,
         disabled: DisabledPayoutWebhookProvider,
       ) =>
-        paystack.isConfigured()
-          ? paystack
+        bachs.isConfigured()
+          ? bachs
           : sandbox.isConfigured()
             ? sandbox
             : disabled,
       inject: [
-        PaystackPayoutWebhookProvider,
+        BachsPayoutWebhookProvider,
         SandboxPayoutWebhookProvider,
         DisabledPayoutWebhookProvider,
       ],

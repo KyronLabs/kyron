@@ -25,7 +25,7 @@ Kyron remains a modular monolith:
 - Prisma owns API-managed relational schema.
 - Supabase PostgreSQL remains the database.
 - Google Play is the first Android coin-purchase channel.
-- Bank payout provider selection is deferred; the model must not bind Kyron to an unselected vendor.
+- Bachs is the sole external payout provider (see `BACHS_PAYOUTS.md`); Paystack was rejected by its Acceptable Use Policy and is removed entirely, with no fallback or dormant integration.
 
 No separate financial microservice is introduced in this phase.
 

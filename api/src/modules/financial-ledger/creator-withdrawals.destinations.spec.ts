@@ -44,7 +44,7 @@ const baseInput = {
   creatorId: 'creator-1',
   actorId: 'staff-1',
   requestId: 'dst-request-1',
-  providerCode: 'paystack',
+  providerCode: 'bachs',
   countryCode: 'GH',
   currency: 'GHS',
 };
