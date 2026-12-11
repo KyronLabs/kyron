@@ -289,16 +289,45 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
       to_currency: currency,
       amount: '1.00',
     });
-    const fromMinor = roundedQuoteSource(
+    // Bachs deducts the withdrawal fee from the quoted source amount before
+    // applying the exchange rate, so the fee is invisible until a real quote
+    // comes back. Size the source from the probe rate, then keep re-quoting
+    // until the quote's own to_amount covers the policy target; a corridor
+    // that cannot deliver the target fails the request instead of silently
+    // shorting the creator.
+    let sourceMinor = roundedQuoteSource(
       targetMinor,
       probe.rateNumerator,
       probe.rateDenominator,
     );
-    const quote = await this.createQuote(key, {
+    let quote = await this.createQuote(key, {
       from_currency: balanceCurrency,
       to_currency: currency,
-      amount: minorUnitsToDecimalString(fromMinor),
+      amount: minorUnitsToDecimalString(sourceMinor),
     });
+    for (
+      let attempt = 0;
+      quote.toAmountMinor < targetMinor && attempt < 3;
+      attempt += 1
+    ) {
+      const shortfallMinor = targetMinor - quote.toAmountMinor;
+      sourceMinor +=
+        roundedQuoteSource(
+          shortfallMinor,
+          quote.rateNumerator,
+          quote.rateDenominator,
+        ) + 1n;
+      quote = await this.createQuote(key, {
+        from_currency: balanceCurrency,
+        to_currency: currency,
+        amount: minorUnitsToDecimalString(sourceMinor),
+      });
+    }
+    if (quote.toAmountMinor < targetMinor) {
+      throw new Error(
+        'The payout provider could not quote a conversion that delivers the payout amount.',
+      );
+    }
     return {
       providerCode: BACHS_PROVIDER_CODE,
       providerQuoteRef: quote.quoteId,
@@ -380,16 +409,17 @@ export function decimalStringToRatio(value: string): {
 }
 
 /**
- * The cent-rounded source amount whose conversion lands on the snapshot
- * target: half-up rounding of target divided by the provider rate.
+ * The smallest cent-rounded source amount whose conversion does not fall
+ * below the snapshot target: ceiling of target divided by the provider rate.
+ * The quote's own to_amount is validated separately, because the withdrawal
+ * fee comes out of the source before the rate is applied.
  */
 export function roundedQuoteSource(
   targetMinor: bigint,
   rateNumerator: bigint,
   rateDenominator: bigint,
 ): bigint {
-  const doubled = targetMinor * rateDenominator * 2n + rateNumerator;
-  return doubled / (rateNumerator * 2n);
+  return (targetMinor * rateDenominator + rateNumerator - 1n) / rateNumerator;
 }
 
 @Injectable()

@@ -67,7 +67,17 @@ on 11 December 2026. Nothing is invented.
   `quote_id`, the exchange rate and the quote expiry on the immutable FX
   quote row; submission passes `quote_id` instead of `amount`. The quote's
   `to_amount` is what the creator actually receives and what reconciliation
-  compares against.
+  compares against. Per the `PayoutQuoteResponse` schema, `to_amount` is
+  **net of the withdrawal fee**: Bachs deducts the fee from the quoted
+  `from_amount` before applying the exchange rate, so `to_amount` is not a
+  gross conversion. Because the fee is invisible until a real quote returns,
+  Kyron sizes the source amount from the probe rate, re-quotes while the
+  quote's own `to_amount` falls short of the policy target (at most three
+  re-quotes, each adding the shortfall at the quoted rate plus one cent), and
+  fails the withdrawal request closed if no quote delivers the target — so
+  the creator is never silently shorted and no coins are reserved for an
+  under-delivering corridor. Over-delivery is bounded at roughly the fee plus
+  one cent of source.
 - The payout fee is charged on top: the balance must cover `total_debited`,
   not just `amount`.
 - The payout object: `id` (`pay_...`), `status` `pending` → `processing` →

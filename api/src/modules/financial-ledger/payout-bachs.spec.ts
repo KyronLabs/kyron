@@ -906,9 +906,11 @@ describe('bachs reference translation and cross-currency helpers', () => {
     expect(decimalStringToRatio('abc')).toBeNull();
   });
 
-  it('rounds the quote source amount half-up onto whole cents', () => {
-    expect(roundedQuoteSource(850n, 134875n, 10000n)).toBe(63n);
+  it('rounds the quote source amount up onto whole cents', () => {
+    expect(roundedQuoteSource(850n, 134875n, 10000n)).toBe(64n);
     expect(roundedQuoteSource(857n, 134875n, 10000n)).toBe(64n);
+    expect(roundedQuoteSource(5n, 2n, 1n)).toBe(3n);
+    expect(roundedQuoteSource(4n, 2n, 1n)).toBe(2n);
   });
 
   it('normalises a cross-currency delivery against the destination snapshot', async () => {
@@ -1013,6 +1015,108 @@ describe('bachs reference translation and cross-currency helpers', () => {
       globalThis.fetch = original;
     }
     expect(bodies[0]['amount']).toBe('1.00');
-    expect(bodies[1]['amount']).toBe('0.63');
+    expect(bodies[1]['amount']).toBe('0.64');
+  });
+
+  it('re-quotes until the net-of-fee delivery covers the policy target', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((_url: string | URL, init?: { body?: unknown }) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      const amount = String(body['amount']);
+      const payload =
+        amount === '1.00'
+          ? {
+              quote_id: 'pqt_probe',
+              to_amount: '13.49',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            }
+          : {
+              quote_id: `pqt_real_${bodies.length}`,
+              to_amount: amount === '0.65' ? '8.63' : '8.90',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            };
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+          PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+        },
+        async () => {
+          const quote = await new BachsFxQuoteProvider().quote({
+            creatorId: 'creator-1',
+            coinAmount: 102,
+            targetCurrency: 'GHS',
+          });
+          expect(quote.providerQuoteRef).toBe('pqt_real_3');
+          expect(quote.targetAmountMinor).toBe(890n);
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(bodies[1]['amount']).toBe('0.65');
+    expect(bodies[2]['amount']).toBe('0.67');
+  });
+
+  it('fails the withdrawal when no quote delivers the policy target', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((_url: string | URL, init?: { body?: unknown }) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      const payload =
+        String(body['amount']) === '1.00'
+          ? {
+              quote_id: 'pqt_probe',
+              to_amount: '13.49',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            }
+          : {
+              quote_id: `pqt_short_${bodies.length}`,
+              to_amount: '0.01',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            };
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+          PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+        },
+        async () => {
+          await expect(
+            new BachsFxQuoteProvider().quote({
+              creatorId: 'creator-1',
+              coinAmount: 100,
+              targetCurrency: 'GHS',
+            }),
+          ).rejects.toThrow('delivers the payout amount');
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(bodies).toHaveLength(5);
   });
 });
