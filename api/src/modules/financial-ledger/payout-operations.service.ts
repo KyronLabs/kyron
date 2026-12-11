@@ -3,14 +3,17 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
+  CreatorEarningReservationStatus,
   CreatorWithdrawalStatus,
   PayoutAttemptStatus,
   PayoutProviderEventOutcome,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { DeliveryService } from '../push/delivery.service';
 import { PayoutReconciliationService } from './payout-reconciliation.service';
 
 const MAX_REPORT_LIMIT = 500;
@@ -31,6 +34,22 @@ export const PAYOUT_MANUAL_REVIEW_RESOLUTION_CODES = [
   'ESCALATED_TO_PROVIDER',
   'NO_ACTION_REQUIRED',
 ] as const;
+
+/**
+ * Why a settled payout is being reversed. Bachs documents no reversal event
+ * or status — its lifecycle ends at completed or failed — so a reversal is
+ * recorded by Kyron's own operations team from off-provider evidence, such
+ * as funds arriving back in the treasury account.
+ */
+export const PAYOUT_REVERSAL_REASON_CODES = [
+  'FUNDS_RETURNED_TO_TREASURY',
+  'PROVIDER_CLAWBACK',
+  'FRAUD_RECOVERY',
+  'OTHER',
+] as const;
+
+export type PayoutReversalReasonCode =
+  (typeof PAYOUT_REVERSAL_REASON_CODES)[number];
 
 function metadataString(
   metadata: Prisma.JsonValue,
@@ -110,6 +129,10 @@ export class PayoutOperationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reconciliation: PayoutReconciliationService,
+    // Optional so a spec that builds this by hand need not supply it; with
+    // none, a reversed payout is on the notifications list the next time it
+    // loads, and not told to a socket that moment.
+    @Optional() private readonly delivery?: DeliveryService,
   ) {}
 
   /**
@@ -642,6 +665,172 @@ export class PayoutOperationsService {
       },
     });
     return result;
+  }
+
+  /**
+   * Records an operator-confirmed reversal of a paid payout, from evidence
+   * outside the provider's API — funds arriving back in the treasury, a
+   * clawback notice, a fraud decision. The paid attempt becomes a failure
+   * and the settled earnings reservation is released, so the coins return
+   * to the creator's available balance; the withdrawal itself carries
+   * REVERSED, which the app shows as its own outcome. Idempotent on the
+   * request ID, and refuses anything but a paid withdrawal.
+   */
+  async recordPayoutReversal(input: {
+    withdrawalId: string;
+    actorId: string;
+    requestId: string;
+    reasonCode: PayoutReversalReasonCode;
+    note?: string;
+  }) {
+    this.validateAuditInput(input.actorId, input.requestId);
+    if (!PAYOUT_REVERSAL_REASON_CODES.includes(input.reasonCode)) {
+      throw new BadRequestException('Invalid payout reversal reason code.');
+    }
+    const note = input.note?.trim() ?? null;
+    if (note !== null && note.length > 500) {
+      throw new BadRequestException(
+        'The reversal note must be at most 500 characters.',
+      );
+    }
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${input.withdrawalId}::uuid FOR UPDATE`;
+      const withdrawal = await tx.creatorWithdrawal.findUnique({
+        where: { id: input.withdrawalId },
+        include: { attempts: { orderBy: { createdAt: 'desc' } } },
+      });
+      if (!withdrawal) {
+        throw new NotFoundException('Creator withdrawal not found.');
+      }
+
+      const priorReversal = await tx.financialAuditEvent.findFirst({
+        where: {
+          eventType: 'CREATOR_PAYOUT_REVERSED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+        },
+        select: { actorId: true, metadata: true },
+      });
+      if (priorReversal) {
+        if (
+          priorReversal.actorId !== input.actorId ||
+          metadataString(priorReversal.metadata, 'reasonCode') !==
+            input.reasonCode
+        ) {
+          throw new ConflictException(
+            'The withdrawal was already reversed with different details.',
+          );
+        }
+        return { status: 'DUPLICATE' as const, withdrawalId: withdrawal.id };
+      }
+      if (withdrawal.status === CreatorWithdrawalStatus.REVERSED) {
+        throw new ConflictException('The withdrawal was already reversed.');
+      }
+      if (withdrawal.status !== CreatorWithdrawalStatus.PAID) {
+        throw new ConflictException('Only a paid withdrawal can be reversed.');
+      }
+
+      await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
+      const reservation = await tx.creatorEarningReservation.findUnique({
+        where: { id: withdrawal.reservationId },
+      });
+      if (
+        !reservation ||
+        reservation.status !== CreatorEarningReservationStatus.SETTLED
+      ) {
+        throw new ConflictException(
+          'The paid withdrawal\u2019s earnings reservation is not settled; manual reconciliation is required.',
+        );
+      }
+
+      const paidAttempt = withdrawal.attempts.find(
+        (attempt) => attempt.status === PayoutAttemptStatus.SUCCEEDED,
+      );
+      if (!paidAttempt) {
+        throw new ConflictException(
+          'The paid withdrawal has no succeeded payout attempt; manual reconciliation is required.',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "PayoutAttempt" WHERE id = ${paidAttempt.id}::uuid FOR UPDATE`;
+      const lockedAttempt = await tx.payoutAttempt.findUnique({
+        where: { id: paidAttempt.id },
+      });
+      if (lockedAttempt?.status !== PayoutAttemptStatus.SUCCEEDED) {
+        throw new ConflictException(
+          'The payout attempt is not in a succeeded state; manual reconciliation is required.',
+        );
+      }
+
+      const now = new Date();
+      await tx.payoutAttempt.update({
+        where: { id: lockedAttempt.id },
+        data: {
+          status: PayoutAttemptStatus.FAILED,
+          providerErrorCode: 'OPERATOR_REVERSED',
+        },
+      });
+      await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: CreatorWithdrawalStatus.REVERSED,
+          failureCode: 'OPERATOR_REVERSED',
+        },
+      });
+      await tx.creatorEarningReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+          finalizedAt: now,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_REVERSED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+          metadata: {
+            reasonCode: input.reasonCode,
+            note,
+            payoutAttemptId: lockedAttempt.id,
+            providerCode: lockedAttempt.providerCode,
+            providerTransferRef: lockedAttempt.providerTransferRef ?? null,
+            reservationId: reservation.id,
+            amountMinor: withdrawal.fiatAmountMinor.toString(),
+            currency: withdrawal.currency,
+          },
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: reservation.id,
+          metadata: {
+            amount: reservation.amount,
+            payoutAttemptId: lockedAttempt.id,
+            reason: 'CREATOR_PAYOUT_REVERSED',
+          },
+        },
+      });
+      return {
+        status: 'REVERSED' as const,
+        withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
+      };
+    });
+
+    if (outcome.status === 'REVERSED' && this.delivery) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
   }
 
   private validateAuditInput(actorId: string, requestId: string): void {
