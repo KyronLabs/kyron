@@ -1,20 +1,19 @@
-import '../l10n/app_localizations.dart';
+import 'dart:async';
 
-// lib/widgets/sliding_drawer_content.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/current_user.dart';
 import '../providers/current_user_provider.dart';
 import '../routes.dart';
 import '../screens/profile_screen.dart' show FollowListArgs;
-import 'stamp.dart';
 import 'verified_badge.dart';
 import '../services/app_info.dart';
-import '../utils/api_error_message.dart';
+
 import '../utils/format_count.dart';
 import '../config/legal_links.dart';
 import '../services/app_browser.dart';
@@ -59,7 +58,7 @@ class SlidingDrawerContent extends ConsumerWidget {
             ),
             userAsync.when(
               loading: () => _headerSkeleton(),
-              error: (error, _) => _headerError(context, ref, scheme, error),
+              error: (_, __) => _RetryProfile(child: _headerSkeleton()),
               data: (user) => _header(context, scheme, user),
             ),
             const SizedBox(height: SpacingTokens.space16),
@@ -299,62 +298,6 @@ class SlidingDrawerContent extends ConsumerWidget {
     );
   }
 
-  /// A failed load says what went wrong and offers a retry. It used to show
-  /// "Unable to load profile" and nothing else -- no reason, no way back.
-  Widget _headerError(
-    BuildContext context,
-    WidgetRef ref,
-    ColorScheme scheme,
-    Object error,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.errorContainer,
-              border: Border.all(color: scheme.error, width: 2),
-            ),
-            child: Icon(
-              Iconsax.user_copy,
-              size: 24,
-              color: scheme.onErrorContainer,
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.space12),
-          Text(
-            AppLocalizations.of(context)
-                .ui('ui_could_not_load_profile', 'Could not load your profile'),
-            style: TextStyle(
-              fontSize: TypographyTokens.fontSize3,
-              fontWeight: FontWeight.w600,
-              color: scheme.error,
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.space4),
-          Text(
-            describeApiError(error, sessionIsLive: true),
-            style: TextStyle(
-              fontSize: TypographyTokens.fontSize1,
-              color: scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: SpacingTokens.space4),
-          TextButton(
-            onPressed: () => ref.read(currentUserProvider.notifier).refresh(),
-            style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            child: Text(AppLocalizations.of(context).tryAgain),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _truncateDID(String did) =>
       did.length <= 15 ? did : '${did.substring(0, 15)}…';
 
@@ -440,11 +383,46 @@ class SlidingDrawerContent extends ConsumerWidget {
               SpacingTokens.space12,
               SpacingTokens.space4,
             ),
-            child: StampCard(
+            child: Material(
               key: const ValueKey('drawer-verification'),
-              title: 'Get verified',
-              subtitle: 'A person checks it is really you',
-              onTap: () => _go(context, Routes.verification),
+              borderRadius: BorderRadius.circular(RadiusTokens.radius16),
+              clipBehavior: Clip.antiAlias,
+              child: Ink(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      KyronTheme.darkBackground,
+                      KyronTheme.darkBackground,
+                      Color(0xFFFF0000)
+                    ],
+                    stops: [0, .58, 1],
+                  ),
+                ),
+                child: InkWell(
+                  onTap: () => _go(context, Routes.verification),
+                  child: Padding(
+                    padding: const EdgeInsets.all(SpacingTokens.space16),
+                    child: Row(children: [
+                      const ExcludeSemantics(
+                          child: VerifiedBadge(
+                              size: 24, color: KyronTheme.primary500)),
+                      const SizedBox(width: SpacingTokens.space12),
+                      Expanded(
+                          child: Text(
+                              l10n.ui(
+                                  'ui_verify_hero', 'Get verified on Kyron'),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700))),
+                      const Icon(Iconsax.arrow_right_3_copy,
+                          color: Colors.white, size: 20),
+                    ]),
+                  ),
+                ),
+              ),
             ),
           ),
       ],
@@ -779,4 +757,44 @@ class SlidingDrawerContent extends ConsumerWidget {
           )),
     );
   }
+}
+
+/// Only the failed profile header owns the retry. Removing it cancels the timer.
+class _RetryProfile extends ConsumerStatefulWidget {
+  const _RetryProfile({required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<_RetryProfile> createState() => _RetryProfileState();
+}
+
+class _RetryProfileState extends ConsumerState<_RetryProfile> {
+  Timer? _timer;
+  int _seconds = 2;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  void _schedule() {
+    _timer = Timer(Duration(seconds: _seconds), () async {
+      if (!ref.read(currentUserProvider).hasError) return;
+      await ref.read(currentUserProvider.notifier).load(force: true);
+      if (mounted && ref.read(currentUserProvider).hasError) {
+        _seconds = (_seconds * 2).clamp(2, 30);
+        _schedule();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

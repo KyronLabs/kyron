@@ -173,7 +173,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           fontSize: TypographyTokens.fontSize4,
                           fontWeight: FontWeight.w500,
                           color: Theme.of(context).colorScheme.onSurface,
-                          fontFamily: 'SF Pro Rounded',
                         ),
                       ),
                       if (subtitle != null)
@@ -191,7 +190,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .colorScheme
                                 .onSurface
                                 .withOpacity(0.6),
-                            fontFamily: 'SF Pro Rounded',
                           ),
                         ),
                     ],
@@ -347,7 +345,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: scheme.background,
       appBar: KyronAppBar(
         leading: IconButton(
           icon: const Icon(Iconsax.arrow_left_copy),
