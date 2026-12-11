@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -266,6 +267,59 @@ export function readCreatorWithdrawalPolicy(
   };
 }
 
+/**
+ * The youngest age at which somebody may be paid. Kyron is open from 13,
+ * but payout eligibility is governed separately: minors are not paid, and
+ * an account whose date of birth is unknown is not paid either — the gate
+ * fails closed. Operators may raise the floor, never lower it below the
+ * platform's own minimum age.
+ */
+export function readPayoutMinimumAge(
+  env: NodeJS.ProcessEnv = process.env,
+): number | null {
+  const raw = env.PAYOUT_MINIMUM_AGE?.trim();
+  if (!raw) return 18;
+  if (!/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 13 && parsed <= 99
+    ? parsed
+    : null;
+}
+
+/** Completed years from a date-only birth date, in UTC. */
+export function completedYearsAt(dateOfBirth: Date, now: Date): number {
+  let years = now.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const beforeBirthday =
+    now.getUTCMonth() < dateOfBirth.getUTCMonth() ||
+    (now.getUTCMonth() === dateOfBirth.getUTCMonth() &&
+      now.getUTCDate() < dateOfBirth.getUTCDate());
+  if (beforeBirthday) years -= 1;
+  return years;
+}
+
+/**
+ * The countries a payout destination may name. It defaults to the one
+ * corridor the provider has actually been verified for — Ghanaian cedi —
+ * and widens only when operations explicitly list more, after the provider
+ * confirms them. An unparseable list disables destinations entirely rather
+ * than opening every country.
+ */
+export function readPayoutSupportedCountries(
+  env: NodeJS.ProcessEnv = process.env,
+): string[] | null {
+  const raw = env.PAYOUT_SUPPORTED_COUNTRIES?.trim();
+  if (!raw) return ['GH'];
+  const countries = [
+    ...new Set(
+      raw
+        .split(',')
+        .map((country) => country.trim().toUpperCase())
+        .filter((country) => /^[A-Z]{2}$/.test(country)),
+    ),
+  ];
+  return countries.length > 0 ? countries : null;
+}
+
 @Injectable()
 export class CreatorWithdrawalsService {
   constructor(
@@ -319,6 +373,25 @@ export class CreatorWithdrawalsService {
     if (!input.idempotencyKey.trim() || input.idempotencyKey.length > 160) {
       throw new BadRequestException(
         'A valid withdrawal idempotency key is required.',
+      );
+    }
+
+    const minimumAge = readPayoutMinimumAge();
+    if (minimumAge === null) {
+      throw new ServiceUnavailableException(
+        'Payout eligibility is not configured.',
+      );
+    }
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId: input.creatorId },
+      select: { dateOfBirth: true },
+    });
+    if (
+      !profile?.dateOfBirth ||
+      completedYearsAt(profile.dateOfBirth, new Date()) < minimumAge
+    ) {
+      throw new ForbiddenException(
+        'Creator payouts are not available to this account.',
       );
     }
 
@@ -1466,6 +1539,15 @@ export class CreatorWithdrawalsService {
     ) {
       throw new BadRequestException(
         'Mobile money destinations are Ghana-only.',
+      );
+    }
+    const supportedCountries = readPayoutSupportedCountries();
+    if (
+      supportedCountries === null ||
+      !supportedCountries.includes(input.countryCode.toUpperCase())
+    ) {
+      throw new BadRequestException(
+        'Payouts are not supported in this country yet.',
       );
     }
     let providerRecipientRef = input.providerRecipientRef?.trim() ?? '';
