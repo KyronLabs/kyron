@@ -72,6 +72,22 @@ function bachsSecretKey(): string | null {
   return readBachsSecretKey()?.key ?? null;
 }
 
+/**
+ * The signing secret of the webhook endpoint, not the API key. Bachs returns
+ * it once when the endpoint is created (whsec_...), shows it in the dashboard
+ * and rotates it on demand; deliveries carry one signature per currently
+ * valid secret. A leaked signing secret lets an attacker forge payout events,
+ * so it is stored and rotated like a password.
+ */
+function bachsWebhookSecret(): string | null {
+  const secret = process.env.BACHS_WEBHOOK_SECRET?.trim() ?? '';
+  return secret.startsWith('whsec_') &&
+    secret.length >= 16 &&
+    secret.length <= 255
+    ? secret
+    : null;
+}
+
 /** The one currency whose payout corridor the business has opened. */
 export function bachsPayoutCurrency(): string {
   const currency = process.env.PAYOUT_BACHS_CURRENCY?.trim() ?? '';
@@ -377,14 +393,18 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
   readonly providerCode = BACHS_PROVIDER_CODE;
 
   isConfigured(): boolean {
-    return bachsPayoutMode() && bachsSecretKey() !== null;
+    return (
+      bachsPayoutMode() &&
+      bachsSecretKey() !== null &&
+      bachsWebhookSecret() !== null
+    );
   }
 
   verifyAndParse(
     rawBody: Uint8Array,
     headers: Record<string, string | string[] | undefined>,
   ): Promise<NormalizedPayoutWebhookEvent> {
-    const secret = bachsSecretKey();
+    const secret = bachsWebhookSecret();
     const given = headers['x-bachs-signature-v2'];
     const signature = Array.isArray(given) ? given[0] : given;
     if (!bachsPayoutMode() || !secret || !signature) {
