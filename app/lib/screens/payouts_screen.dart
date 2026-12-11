@@ -349,6 +349,15 @@ class _RequestWithdrawalSheetState
       return;
     }
     final stamp = '$destinationId/$amount';
+    // The line must never show an estimate for an ask that is no longer on
+    // the sheet, so a changed amount or destination drops the old number at
+    // once, before its replacement has arrived.
+    if (stamp != _quoteStamp) {
+      setState(() {
+        _quote = null;
+        _quoteFailed = false;
+      });
+    }
     _quoteStamp = stamp;
     _quoteTimer = Timer(const Duration(milliseconds: 400), () async {
       try {
