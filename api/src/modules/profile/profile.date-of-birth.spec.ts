@@ -212,3 +212,55 @@ describe('ProfileService.updateProfile date of birth', () => {
     expect(prisma.userProfile.updateMany).not.toHaveBeenCalled();
   });
 });
+
+describe('ProfileService own profile reads', () => {
+  function serviceForMe() {
+    const profile = { bio: 'hello', dateOfBirth: new Date('2000-01-01') };
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'user-1',
+          role: 'USER',
+          verifiedAt: null,
+          createdAt: new Date('2020-01-01'),
+        }),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      userProfile: { findUnique: jest.fn().mockResolvedValue(profile) },
+      follow: { count: jest.fn().mockResolvedValue(0) },
+      post: { count: jest.fn().mockResolvedValue(0) },
+    };
+    const supabase = { getProfileRow: jest.fn() };
+    const service = new ProfileService(
+      supabase as never,
+      prisma as never,
+      {} as never,
+      hashScreen(),
+    );
+    return { service, prisma };
+  }
+
+  it('hands the account its own date of birth on /profile/me', async () => {
+    const { service, prisma } = serviceForMe();
+
+    const me = await service.getMe('user-1');
+
+    expect(me.profile).toMatchObject({ bio: 'hello' });
+    expect(me.profile).toHaveProperty('dateOfBirth');
+    const reads = jest.mocked(prisma.userProfile.findUnique).mock
+      .calls as unknown as Array<[{ select: Record<string, unknown> }]>;
+    expect(reads[0][0].select.dateOfBirth).toBe(true);
+  });
+
+  it('never sends the date of birth to a public profile read', () => {
+    const { service } = serviceForMe();
+
+    const shapes = service as unknown as {
+      profileShape: Record<string, unknown>;
+      ownProfileShape: Record<string, unknown>;
+    };
+
+    expect('dateOfBirth' in shapes.profileShape).toBe(false);
+    expect(shapes.ownProfileShape.dateOfBirth).toBe(true);
+  });
+});

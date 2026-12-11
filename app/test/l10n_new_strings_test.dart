@@ -159,6 +159,8 @@ void main() {
     'ui_post_demoted',
     'ui_post_held_short',
     'ui_post_demoted_short',
+    'profile_date_of_birth',
+    'profile_date_of_birth_locked',
   };
 
   final used = <String, String>{};

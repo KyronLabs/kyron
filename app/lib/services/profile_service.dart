@@ -51,6 +51,11 @@ class ProfileService {
     ({String? code})? country,
     String? website,
     String? coverUrl,
+
+    /// An ISO `YYYY-MM-DD` date. Left out to leave the recorded one alone:
+    /// the backend locks the field after the first save, so re-sending it
+    /// would be refused.
+    String? dateOfBirth,
   }) async {
     await _dio.patch(
       '/profile',
@@ -62,6 +67,7 @@ class ProfileService {
         if (country != null) 'country': country.code,
         if (website != null) 'website': website,
         if (coverUrl != null) 'coverUrl': coverUrl,
+        if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
       },
     );
   }

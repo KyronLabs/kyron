@@ -28,6 +28,8 @@ ENGLISH_FALLBACK_KEYS = {
     "ui_wallet_reward_coins",
     "ui_wallet_legacy_complimentary_coins",
     "ui_reminders_detail_away",
+    "profile_date_of_birth",
+    "profile_date_of_birth_locked",
 }
 
 

@@ -76,7 +76,7 @@ export class ProfileService {
 
         this.prisma.userProfile.findUnique({
           where: { userId },
-          select: this.profileShape,
+          select: this.ownProfileShape,
         }),
 
         this.prisma.follow.count({
@@ -112,12 +112,12 @@ export class ProfileService {
       // Retry after sync
       const syncedProfile = await this.prisma.userProfile.findUnique({
         where: { userId },
-        select: this.profileShape,
+        select: this.ownProfileShape,
       });
 
       return {
         user: { ...user, verified: !!user.verifiedAt },
-        profile: syncedProfile ?? this.emptyProfile,
+        profile: syncedProfile ?? this.emptyOwnProfile,
         stats: { followers, following, posts, memberNumber },
       };
     }
@@ -152,6 +152,21 @@ export class ProfileService {
     location: null,
     country: null,
     website: null,
+  };
+
+  /**
+   * What /profile/me adds on top of the public shape: the account's own date
+   * of birth, so the app knows whether the field is already recorded and
+   * locked. It is personal data, and /profile/:username never carries it.
+   */
+  private readonly ownProfileShape = {
+    ...this.profileShape,
+    dateOfBirth: true,
+  } as const;
+
+  private readonly emptyOwnProfile = {
+    ...this.emptyProfile,
+    dateOfBirth: null,
   };
 
   // ==========================================
@@ -959,6 +974,7 @@ export class ProfileService {
             location: true,
             country: true,
             website: true,
+            dateOfBirth: true,
           },
         },
       },
