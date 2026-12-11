@@ -1,0 +1,198 @@
+# Bachs creator payouts
+
+**Status:** Provider integration implemented; production payouts disabled pending activation gates
+**Provider:** Bachs (`bachs.io`) — sole external payout provider
+**Baseline:** 11 December 2026
+
+This document records what the Bachs payout integration is built on, what is
+verified against official documentation, and what remains blocked before any
+live money movement. It extends `docs/financial/README.md` and does not change
+any financial invariant there: Kyron's internal ledger stays the authoritative
+record of every obligation, Google Play Billing stays the only coin-purchase
+channel, and Bachs only ever executes payouts of already-reserved creator
+earnings.
+
+## Why Paystack is gone
+
+Paystack rejected KyronLabs' business account under its Acceptable Use Policy
+and declined creator disbursements even when used solely for payouts funded by
+Google Play revenue. The decision is final for this roadmap. The Paystack
+provider adapters (`payout-paystack.providers.ts` and its spec, previously on
+`kyron-play-test`) were removed entirely: no fallback, no dormant integration,
+no fake provider. `PAYOUT_PROVIDER_MODE` no longer accepts `paystack`, and no
+Paystack credential is read anywhere. Sandbox mode remains available for test
+environments. No historical financial records referenced Paystack in the
+database, so no audit evidence was affected.
+
+## Verified Bachs API surface
+
+Every claim below was checked against the official documentation at
+`docs.bachs.io` (API reference OpenAPI, webhook guides, authentication guide)
+on 11 December 2026. Nothing is invented.
+
+### Environments and authentication
+
+| | Sandbox | Production |
+| - | - | - |
+| Key prefix | `sk_sandbox_` | `sk_live_` |
+| Base URL | `https://sandbox-api.bachs.io` | `https://api.bachs.io` |
+
+- Requests carry `Authorization: Bearer <secret key>`.
+- Payout routes need the `payouts:read` and `payouts:write` scopes.
+- The environment is derived from the key prefix, never a separate switch, so
+  a sandbox key cannot reach production and a live key cannot reach the
+  sandbox. The two environments share nothing: not balances, not destinations,
+  not webhook endpoints.
+- Money is always a decimal string at the currency's precision (for example
+  `"29.00"`), never minor units. Kyron stores integer minor units and converts
+  exactly at the adapter boundary; no floating point is involved.
+
+### Payouts
+
+- `POST /v1/payouts` with `destination` (a registered `pd_...` id), `amount`
+  (decimal string) or `quote_id` for cross-currency payouts, and `reference`
+  (unique per account). Optional `Idempotency-Key` header: the same key with
+  the same body returns the cached response instead of sending a second
+  payout; the same key with a different body returns
+  `409 IDEMPOTENCY_CONFLICT`. Kyron always sends the payout attempt's
+  idempotency key both as `reference` and as `Idempotency-Key`.
+- The payout fee is charged on top: the balance must cover `total_debited`,
+  not just `amount`.
+- The payout object: `id` (`pay_...`), `status` `pending` → `processing` →
+  terminal `completed` or `failed`, `amount`, `currency`, `source_currency`,
+  `fee`, `total_debited`, `destination`, `reference`, `failure_reason`,
+  `created_at`, `completed_at`.
+- `GET /v1/payouts/{withdrawal_id}` retrieves a payout by id (reconciliation
+  path), and `GET /v1/payouts` lists payouts.
+- `POST /v1/payouts/quotes` locks an exchange rate for a cross-currency payout
+  and returns a `quote_id`.
+
+### Payout destinations
+
+- `POST /v1/payouts/destinations` creates a destination of type
+  `bank_account`, `mobile_money` or `crypto_wallet` with `name`, `currency`,
+  `account_number` and `bank_code`. Returns `id` (`pd_...`), `status`
+  (initially `pending_review`), `is_usable: false` until Bachs clears it,
+  plus the verified `account_name` and `bank_name`.
+- Kyron never stores raw account numbers: only the provider reference and the
+  last four digits, exactly as the existing `PayoutDestination` model requires.
+- A payout to mobile money or to a bank outside Nigeria requires the account
+  holder's name, email and address on file, or Bachs refuses with
+  `400 PAYOUT_RECIPIENT_INCOMPLETE`.
+
+### Webhooks
+
+- Deliveries carry `X-Bachs-Signature-V2: t=<unix timestamp>,v1=<hmac>` (one
+  `v1` entry per currently valid signing secret, so rotations produce several).
+- The signature is HMAC-SHA256 keyed by the endpoint's signing secret over
+  `<timestamp>.<exact raw request bytes>`. Verification must read the raw body
+  before JSON parsing.
+- The documented freshness window is 300 seconds; verification accepts any
+  `v1` entry that matches.
+- Event ids are `evt_...` and are the deduplication key. Payout events:
+  `payout.paid` and `payout.failed`, whose `data` carries `withdrawal_id`,
+  `reference`, `status`, `amount` (decimal string), `currency` (source
+  currency) and, for conversions, `from_currency`, `to_currency`,
+  `exchange_rate`, `to_amount`, `withdrawal_fee`, `net_from_amount`.
+- Unknown event types are stored and left pending for reconciliation rather
+  than guessed at.
+
+### Connect (sub accounts)
+
+- Connect gives each creator their own Bachs account with its own balance;
+  `X-Account-Id` on any API-key call acts as that account.
+- Kyron's model is the documented **Marketplace** setup: the platform takes
+  the payment (Google Play, outside Bachs) and pays its sellers. A user who
+  only receives money from the platform gives only what a bank asks for.
+- `POST /v1/accounts` (scope `connected_accounts:write`) opens a connected
+  account; account links hand creators a hosted `payout_destination` onboarding
+  flow; capabilities gate what an account can do, including `payouts` and
+  international payouts.
+- The old Connect API stops on 17 December 2026; the new API above is the only
+  supported one.
+
+## What is implemented
+
+- `api/src/modules/financial-ledger/payout-bachs.providers.ts`:
+  - `BachsFxQuoteProvider` — the configured coins-to-fiat corridor with the
+    exact configured rate, snapshotted into every accepted quote.
+  - `BachsBankPayoutProvider` — `createRecipient` (destination registration)
+    and `submit` (payout creation with `Idempotency-Key`), with exact
+    decimal-string conversion, 4xx mapped to provider-confirmed rejection,
+    and network/5xx outcomes left UNKNOWN for reconciliation.
+  - `BachsPayoutWebhookProvider` — raw-byte HMAC verification (constant-time,
+    300-second window, rotation-aware), event normalisation into the existing
+    `PayoutProviderEvent` store, terminal mapping for `payout.paid` /
+    `payout.failed`, PENDING for anything else.
+- Provider selection in `financial-ledger.module.ts`: Bachs when
+  `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
+  environments, otherwise the disabled adapters that fail every readiness
+  check. There is no fallback chain from Bachs to anything else.
+- `api/src/modules/financial-ledger/payout-bachs.spec.ts`: 31 tests covering
+  mode gating, environment isolation by key prefix, monetary precision, webhook
+  signature verification (replay, freshness, rotation, tampering), event
+  normalisation, and the documented request shapes via stubbed HTTP.
+- Configuration in `api/.env.example`: `PAYOUT_PROVIDER_MODE`,
+  `BACHS_SECRET_KEY`, `PAYOUT_BACHS_CURRENCY`, `PAYOUT_BACHS_MINOR_PER_COIN`.
+
+The existing withdrawal lifecycle (dual-control approval, reservation checks,
+payout attempts, UNKNOWN reconciliation, manual review) is unchanged: the
+Bachs adapters fill the same abstract interfaces the sandbox and the disabled
+adapters fill.
+
+## Environment variables
+
+| Variable | Purpose | Fail behaviour when missing |
+| - | - | - |
+| `PAYOUT_PROVIDER_MODE` | `bachs`, `sandbox`, or unset | Disabled adapters; every payout readiness check fails closed |
+| `BACHS_SECRET_KEY` | Secret key; prefix selects environment | Provider reports unconfigured; API startup is unaffected |
+| `PAYOUT_BACHS_CURRENCY` | The one opened fiat corridor (default `GHS`) | Defaults to `GHS` |
+| `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
+
+Credentials live only in Render's environment (or the secret store for local
+work). They are never committed, logged, or sent to any client. The Flutter
+app never sees any Bachs credential; payout status arrives through Kyron's own
+authenticated endpoints.
+
+## What is NOT yet done (honest status)
+
+The following are explicitly **not** implemented or **not** yet possible, and
+none of them is silently assumed:
+
+1. **Connected-account onboarding.** The current destination capture flow
+   registers destinations against Kyron's platform balance. Creating per-creator
+   connected accounts (`POST /v1/accounts`), requesting their `payouts`
+   capability, and issuing `payout_destination` account links is the next
+   phase. Until then, payouts run against the platform's own balance and
+   destinations must belong to KyronLabs — which is correct for treasury
+   testing, not for creator disbursements at scale.
+2. **Treasury funding.** Bachs payouts debit a Bachs balance. The mechanism
+   for funding that balance from Google Play settlement revenue (top-up,
+   transfer, or external funding) has been asked of Bachs and is unanswered.
+   This is a production activation blocker.
+3. **Outstanding Bachs answers.** The separate inquiries about creator
+   monetisation eligibility for a Ghana-based business, international
+   individual payouts, externally funded payout balances, pricing and
+   transaction limits remain unanswered. General dashboard approval is not
+   treated as confirmation of any of them.
+4. **Sandbox execution.** No sandbox payout has been executed yet because no
+   sandbox credentials have been placed in a test environment. The unit suite
+   verifies the documented contract; it is not evidence that real Bachs
+   payouts work.
+5. **Cross-currency payouts.** The integration sends same-currency payouts in
+   the configured corridor only. The `quote_id` path is documented but unused
+   until a second corridor is approved.
+6. **`GET /v1/payouts/{id}` reconciliation polling.** The reconciliation
+   service reprocesses stored provider events and unknown attempts; a periodic
+   status-polling job against the retrieve endpoint is planned as part of the
+   scheduled-reconciliation phase.
+
+## Production activation gates
+
+Production creator payouts stay disabled (`CREATOR_WITHDRAWALS_ENABLED` and
+`CREATOR_PAYOUT_SUBMISSIONS_ENABLED` both `false`) until every gate in
+`docs/financial/README.md` is satisfied, including: explicit Bachs
+confirmation of the creator-payout arrangement, verified Connect onboarding,
+funded treasury, sandbox payout evidence, webhook endpoint configuration with
+the signing secret, and explicit owner approval for live money movement. The
+Bachs dashboard showing "Payouts: Active" is none of these by itself.

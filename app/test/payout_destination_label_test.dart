@@ -4,7 +4,7 @@ import 'package:kyron_app/models/payout.dart';
 PayoutDestination destination({String? bankCode, String? accountLast4}) {
   return PayoutDestination(
     id: 'dest-1',
-    providerCode: 'paystack',
+    providerCode: 'bachs',
     countryCode: 'GH',
     currency: 'GHS',
     bankCode: bankCode,
