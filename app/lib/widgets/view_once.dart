@@ -142,7 +142,7 @@ class _SeedRandom {
 /// picture rather than the picture itself. Whoever sent it still holds the
 /// file, and while they do the blur is the real thing. Spent, the colour
 /// drains out and the speckles stop.
-class OnceGhostTile extends StatefulWidget {
+class OnceGhostTile extends StatelessWidget {
   /// What the blur and the speckles are drawn from: the message's id, so the
   /// same message always blurs the same way.
   final String seed;
@@ -165,39 +165,7 @@ class OnceGhostTile extends StatefulWidget {
   });
 
   @override
-  State<OnceGhostTile> createState() => _OnceGhostTileState();
-}
-
-class _OnceGhostTileState extends State<OnceGhostTile>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _swirl = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 9),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.spent) _swirl.repeat();
-  }
-
-  @override
-  void didUpdateWidget(OnceGhostTile old) {
-    super.didUpdateWidget(old);
-    if (widget.spent == old.spent) return;
-    widget.spent ? _swirl.stop() : _swirl.repeat();
-  }
-
-  @override
-  void dispose() {
-    _swirl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final frozen = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final still = widget.spent || frozen;
     return AspectRatio(
       aspectRatio: 4 / 3,
       // Opaque to a tap: the blur is not a picture that can be hit or missed,
@@ -210,7 +178,7 @@ class _OnceGhostTileState extends State<OnceGhostTile>
             fit: StackFit.expand,
             children: [
               _ghost(),
-              if (!still) _speckles(),
+              if (!spent) SwirlingSpeckles(seed: seed),
               // The line sits on a scrim, so it reads over any blur.
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -229,7 +197,7 @@ class _OnceGhostTileState extends State<OnceGhostTile>
                 left: SpacingTokens.space12,
                 right: SpacingTokens.space12,
                 bottom: SpacingTokens.space8,
-                child: widget.label,
+                child: label,
               ),
             ],
           ),
@@ -239,7 +207,7 @@ class _OnceGhostTileState extends State<OnceGhostTile>
   }
 
   Widget _ghost() {
-    final path = widget.localPath;
+    final path = localPath;
     if (path != null) {
       // The sender's own file, blurred out of recognition. Scaled up under
       // the blur so its edges do not fade to nothing at the tile's border.
@@ -260,18 +228,56 @@ class _OnceGhostTileState extends State<OnceGhostTile>
 
   Widget _drawn() {
     return CustomPaint(
-      painter: _GhostPainter(seed: widget.seed, spent: widget.spent),
+      painter: _GhostPainter(seed: seed, spent: spent),
     );
+  }
+}
+
+/// A decorative layer shared by unopened messages and the verification button.
+class SwirlingSpeckles extends StatefulWidget {
+  const SwirlingSpeckles({super.key, required this.seed, this.loop = true});
+  final String seed;
+  final bool loop;
+
+  @override
+  State<SwirlingSpeckles> createState() => _SwirlingSpecklesState();
+}
+
+class _SwirlingSpecklesState extends State<SwirlingSpeckles>
+    with SingleTickerProviderStateMixin {
+  late final _controller =
+      AnimationController(vsync: this, duration: const Duration(seconds: 9));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      if (widget.loop) {
+        _controller.repeat();
+      } else {
+        _controller.forward();
+      }
+    }
   }
 
-  Widget _speckles() {
-    return AnimatedBuilder(
-      animation: _swirl,
-      builder: (context, _) => CustomPaint(
-        painter: _SpecklePainter(phase: _swirl.value, seed: widget.seed),
-      ),
-    );
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: RepaintBoundary(
+            child: AnimatedBuilder(
+          animation: _controller,
+          builder: (_, __) => CustomPaint(
+              painter:
+                  _SpecklePainter(seed: widget.seed, phase: _controller.value)),
+        )),
+      );
 }
 
 /// Where the picture would be, for whoever was not sent the file: soft blobs

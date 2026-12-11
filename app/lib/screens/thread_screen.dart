@@ -1411,7 +1411,7 @@ class _Bubble extends StatelessWidget {
     // A view-once picture or clip is its own blurred tile, not a line in a
     // bubble: nothing is known of what it holds, and the tile is where the
     // blur and the speckles live.
-    final onceTile = once != null && _onceOpensVisual(once)
+    final onceTile = once != null && _showsOnceTile(once)
         ? _onceTile(context, scheme, once, overlapping: overlapping)
         : null;
     final hasWords = message.unreadable ||
@@ -1454,8 +1454,9 @@ class _Bubble extends StatelessWidget {
 
   /// Whether a view-once attachment is a picture or a clip -- the kinds the
   /// blurred tile stands in for. A voice note keeps its player in a bubble.
-  static bool _onceOpensVisual(ViewOnce once) =>
-      once.kind == MediaKind.image || once.kind == MediaKind.video;
+  bool _showsOnceTile(ViewOnce once) =>
+      (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
+      !(mine ? once.spent : once.opened || once.gone);
 
   /// The blurred tile an unopened view-once picture or clip is drawn as.
   Widget _onceTile(
@@ -1469,7 +1470,6 @@ class _Bubble extends StatelessWidget {
       child: OnceGhostTile(
         seed: message.id,
         localPath: once.localPath,
-        spent: mine ? once.spent : (once.opened || once.gone),
         label: _OnceLabel(
           once: once,
           mine: mine,
@@ -1590,7 +1590,7 @@ class _Bubble extends StatelessWidget {
             : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (message.once != null && !_onceOpensVisual(message.once!))
+          if (message.once != null && !_showsOnceTile(message.once!))
             _OnceLabel(
               once: message.once!,
               mine: mine,
@@ -3278,7 +3278,8 @@ class _OnceLabel extends StatelessWidget {
                     text: spent ? status ?? kind : kind,
                     style: line.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: spent ? ink.withValues(alpha: 0.6) : ink,
+                      fontStyle: spent ? FontStyle.italic : null,
+                      color: spent ? ink.withValues(alpha: 0.75) : ink,
                     ),
                   )
                 : TextSpan(

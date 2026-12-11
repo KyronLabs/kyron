@@ -12,6 +12,7 @@ import '../providers/current_user_provider.dart';
 import '../routes.dart';
 import '../screens/profile_screen.dart' show FollowListArgs;
 import 'verified_badge.dart';
+import 'view_once.dart' show SwirlingSpeckles;
 import '../services/app_info.dart';
 
 import '../utils/format_count.dart';
@@ -400,27 +401,36 @@ class SlidingDrawerContent extends ConsumerWidget {
                 ),
                 child: InkWell(
                   onTap: () => _go(context, Routes.verification),
-                  child: Padding(
-                    padding: const EdgeInsets.all(SpacingTokens.space16),
-                    child: Row(children: [
-                      const ExcludeSemantics(
-                          child: VerifiedBadge(
-                              size: 24, color: KyronTheme.primary500)),
-                      const SizedBox(width: SpacingTokens.space12),
-                      Expanded(
-                          child: Text(
-                              l10n.ui(
-                                  'ui_verify_hero', 'Get verified on Kyron'),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700))),
-                      const Icon(Iconsax.arrow_right_3_copy,
-                          color: Colors.white, size: 20),
-                    ]),
-                  ),
+                  child: Stack(alignment: Alignment.center, children: [
+                    const PositionedDirectional(
+                        top: 0,
+                        bottom: 0,
+                        end: 0,
+                        width: 100,
+                        child: SwirlingSpeckles(
+                            seed: 'verification', loop: false)),
+                    Padding(
+                      padding: const EdgeInsets.all(SpacingTokens.space16),
+                      child: Row(children: [
+                        const ExcludeSemantics(
+                            child: VerifiedBadge(
+                                size: 24, color: KyronTheme.primary500)),
+                        const SizedBox(width: SpacingTokens.space12),
+                        Expanded(
+                            child: Text(
+                                l10n.ui(
+                                    'ui_verify_hero', 'Get verified on Kyron'),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700))),
+                        const Icon(Iconsax.arrow_right_3_copy,
+                            color: Colors.white, size: 20),
+                      ]),
+                    ),
+                  ]),
                 ),
               ),
             ),
