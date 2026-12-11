@@ -43,6 +43,12 @@ describe('PayoutOperationsService', () => {
       findFirst: financialAuditFindFirst,
       create: financialAuditCreate,
     },
+    creatorWithdrawal: {
+      groupBy: withdrawalGroupBy,
+    },
+    creatorEarningReservation: {
+      aggregate: reservationAggregate,
+    },
   };
 
   const prisma = {

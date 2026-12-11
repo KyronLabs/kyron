@@ -414,18 +414,26 @@ export class PayoutOperationsService {
       throw new BadRequestException('A valid audit actor is required.');
     }
 
-    const [rows, reservations] = await Promise.all([
-      this.prisma.creatorWithdrawal.groupBy({
-        by: ['currency', 'status'],
-        _count: { _all: true },
-        _sum: { fiatAmountMinor: true, coinAmount: true },
-      }),
-      this.prisma.creatorEarningReservation.aggregate({
-        where: { status: CreatorEarningReservationStatus.ACTIVE },
-        _count: { _all: true },
-        _sum: { amount: true },
-      }),
-    ]);
+    // Both sides of the liability comparison must come from one snapshot:
+    // read independently, a payout completing in between would show a
+    // withdrawal still outstanding next to a reservation already settled,
+    // and report a treasury discrepancy that never existed.
+    const [rows, reservations] = await this.prisma.$transaction(
+      async (tx) =>
+        Promise.all([
+          tx.creatorWithdrawal.groupBy({
+            by: ['currency', 'status'],
+            _count: { _all: true },
+            _sum: { fiatAmountMinor: true, coinAmount: true },
+          }),
+          tx.creatorEarningReservation.aggregate({
+            where: { status: CreatorEarningReservationStatus.ACTIVE },
+            _count: { _all: true },
+            _sum: { amount: true },
+          }),
+        ]),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
 
     const mergeByCurrency = (filtered: typeof rows): TreasuryCurrencyRow[] => {
       const byCurrency = new Map<
