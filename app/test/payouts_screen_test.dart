@@ -316,6 +316,34 @@ void main() {
     expect(find.textContaining('after payout fees'), findsNothing);
   });
 
+  testWidgets('a changed amount drops the estimate it no longer matches', (
+    tester,
+  ) async {
+    final payouts = _Payouts(
+      destinationList: [_destination()],
+      withdrawalList: [],
+      quoteFor: (destinationId, coinAmount) =>
+          coinAmount == 100
+              ? const WithdrawalQuote(currency: 'USD', fiatAmountMinor: '850')
+              : null,
+    );
+    await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
+
+    await tester.tap(find.text('Request a withdrawal'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'$8.50'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '200');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining(r'$8.50'), findsNothing);
+    expect(find.textContaining('Estimate unavailable'), findsOneWidget);
+  });
+
   testWidgets('a reversed withdrawal says reversed, not requested', (
     tester,
   ) async {
