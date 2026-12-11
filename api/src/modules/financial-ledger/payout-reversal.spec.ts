@@ -128,11 +128,16 @@ describe('PayoutOperationsService.recordPayoutReversal', () => {
       partial({
         status: CreatorWithdrawalStatus.REVERSED,
         failureCode: 'OPERATOR_REVERSED',
+        completedAt: expect.any(Date),
       }),
     ]);
     expect(updates['reservation']).toEqual([
       partial({ status: CreatorEarningReservationStatus.RELEASED }),
     ]);
+    const reservationUpdate = (
+      updates['reservation'] as Array<Record<string, unknown>>
+    )[0];
+    expect(Object.keys(reservationUpdate)).toEqual(['status']);
     const auditEvents = updates['audit'] as Array<Record<string, unknown>>;
     expect(auditEvents.map((event) => event['eventType'])).toEqual([
       'CREATOR_PAYOUT_REVERSED',

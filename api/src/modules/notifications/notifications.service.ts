@@ -36,7 +36,7 @@ export type NotificationKind =
   | 'purchase'
   /** A verified refund took coins back out of the reader's wallet. */
   | 'refund'
-  /** A withdrawal request of the reader's was paid, or failed. */
+  /** A withdrawal request of the reader's was paid, failed, or reversed. */
   | 'withdrawal';
 
 /** The words of an account row are the app's, in the reader's language:
@@ -385,7 +385,7 @@ export class NotificationsService {
         ? this.prisma.creatorWithdrawal.findMany({
             where: {
               creatorId: userId,
-              status: { in: ['PAID', 'FAILED'] },
+              status: { in: ['PAID', 'FAILED', 'REVERSED'] },
               completedAt: when,
               ...this.undismissed(dismissed, 'withdrawal'),
             },
@@ -713,7 +713,7 @@ export class NotificationsService {
       this.prisma.creatorWithdrawal.count({
         where: {
           creatorId: userId,
-          status: { in: ['PAID', 'FAILED'] },
+          status: { in: ['PAID', 'FAILED', 'REVERSED'] },
           completedAt: fresh.createdAt,
           ...this.undismissed(dismissed, 'withdrawal'),
         },

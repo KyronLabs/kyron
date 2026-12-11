@@ -187,7 +187,15 @@ on 11 December 2026. Nothing is invented.
   attempt into a failure (`OPERATOR_REVERSED`), moves the withdrawal to
   `REVERSED`, and releases the settled earnings reservation, returning the
   coins to the creator's available balance, with audit events for the
-  reversal and the release. Anything inconsistent — an unpaid withdrawal, a
+  reversal and the release. The release uses the one compensating
+  reservation transition the database admits (migration
+  `20261216100000_creator_earning_reservation_reversal_transition`): a
+  settled reservation may return to `RELEASED` only with its original
+  settlement timestamp untouched, so the release cannot rewrite settlement
+  evidence. The withdrawal's `completedAt` moves to the reversal time so the
+  creator's notification list — which serves paid, failed and reversed
+  withdrawals — replaces the earlier paid notice with a fresh unread
+  reversed one. Anything inconsistent — an unpaid withdrawal, a
   reservation that is not settled, no succeeded attempt — is refused for
   manual reconciliation rather than forced.
 - Provider selection in `financial-ledger.module.ts`: Bachs when

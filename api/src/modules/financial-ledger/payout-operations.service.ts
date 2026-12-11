@@ -776,13 +776,15 @@ export class PayoutOperationsService {
         data: {
           status: CreatorWithdrawalStatus.REVERSED,
           failureCode: 'OPERATOR_REVERSED',
+          completedAt: now,
         },
       });
+      // The database trigger admits SETTLED→RELEASED only as this reversal
+      // transition, with the original settlement timestamp left untouched.
       await tx.creatorEarningReservation.update({
         where: { id: reservation.id },
         data: {
           status: CreatorEarningReservationStatus.RELEASED,
-          finalizedAt: now,
         },
       });
       await tx.financialAuditEvent.create({
