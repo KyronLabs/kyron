@@ -10,6 +10,7 @@ import {
   FxQuoteProvider,
   type FxQuoteResult,
   type PayoutRecipientResult,
+  type PayoutStatusLookup,
 } from './creator-withdrawals.service';
 import {
   type NormalizedPayoutWebhookEvent,
@@ -395,11 +396,62 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
   }
 }
 
+/**
+ * Maps a documented `PayoutResponse` — the one shape a payout has across
+ * create, retrieve and list — onto the shared lookup contract. `amount` is
+ * the net amount delivered to the destination, denominated in `currency`
+ * (the destination's currency), exactly what the webhook normalizer records
+ * and what reconciliation compares against the withdrawal snapshot.
+ */
+export function normalizeBachsPayoutResponse(
+  payload: Record<string, unknown> | null,
+): PayoutStatusLookup {
+  if (!payload) return { kind: 'UNAVAILABLE' };
+  const status = payload['status'];
+  const payoutId = payload['id'];
+  const currency = payload['currency'];
+  if (
+    typeof status !== 'string' ||
+    !['pending', 'processing', 'completed', 'failed'].includes(status) ||
+    typeof payoutId !== 'string' ||
+    !/^[\w.-]{1,128}$/.test(payoutId) ||
+    typeof currency !== 'string' ||
+    !/^[A-Z]{3}$/.test(currency)
+  ) {
+    return { kind: 'UNAVAILABLE' };
+  }
+  const amountMinor =
+    typeof payload['amount'] === 'string'
+      ? decimalStringToMinorUnits(payload['amount'])
+      : null;
+  if (amountMinor === null || amountMinor <= 0n) {
+    return { kind: 'UNAVAILABLE' };
+  }
+  const completedRaw = payload['completed_at'];
+  const completedAt =
+    typeof completedRaw === 'string' && completedRaw
+      ? new Date(completedRaw)
+      : null;
+  return {
+    kind: 'FOUND',
+    providerTransferRef: payoutId,
+    status: status as 'pending' | 'processing' | 'completed' | 'failed',
+    amountMinor,
+    currency,
+    failureReason:
+      typeof payload['failure_reason'] === 'string' &&
+      payload['failure_reason'].trim()
+        ? payload['failure_reason'].trim().slice(0, 255)
+        : null,
+    completedAt:
+      completedAt && !Number.isNaN(completedAt.getTime()) ? completedAt : null,
+  };
+}
+
 /** An exact ratio from a decimal exchange rate like "1500.00". */
-export function decimalStringToRatio(value: string): {
-  numerator: bigint;
-  denominator: bigint;
-} | null {
+export function decimalStringToRatio(
+  value: string,
+): { numerator: bigint; denominator: bigint } | null {
   const match = /^(\d+)(?:\.(\d{1,8}))?$/.exec(value.trim());
   if (!match) return null;
   const fraction = match[2] ?? '';
@@ -424,8 +476,65 @@ export function roundedQuoteSource(
 
 @Injectable()
 export class BachsBankPayoutProvider extends BankPayoutProvider {
+  readonly providerCode = BACHS_PROVIDER_CODE;
+
   isConfigured(): boolean {
     return bachsPayoutMode() && bachsSecretKey() !== null;
+  }
+
+  /**
+   * Retrieves one payout from Bachs by id, or — when the submission outcome
+   * was never learned and no id is recorded — by the exact reference the
+   * submission carried, which Bachs matches uniquely. The answer is mapped
+   * onto the shared lookup contract: anything malformed, refused or
+   * unreachable is UNAVAILABLE and the attempt keeps its state, because a
+   * retrieval that says nothing must never move money.
+   */
+  async fetchPayoutStatus(input: {
+    providerCode: string;
+    idempotencyKey: string;
+    providerTransferRef: string | null;
+  }): Promise<PayoutStatusLookup> {
+    const key = bachsSecretKey();
+    if (
+      !bachsPayoutMode() ||
+      !key ||
+      input.providerCode !== BACHS_PROVIDER_CODE
+    ) {
+      return { kind: 'UNAVAILABLE' };
+    }
+    try {
+      if (input.providerTransferRef) {
+        if (!/^[\w.-]{1,128}$/.test(input.providerTransferRef)) {
+          return { kind: 'UNAVAILABLE' };
+        }
+        const { status, payload } = await bachsRequest({
+          method: 'GET',
+          path: `/v1/payouts/${encodeURIComponent(input.providerTransferRef)}`,
+          key,
+        });
+        if (status === 404) return { kind: 'NOT_FOUND' };
+        if (status < 200 || status >= 300) return { kind: 'UNAVAILABLE' };
+        return normalizeBachsPayoutResponse(payload);
+      }
+      const reference = idempotencyKeyToReference(input.idempotencyKey);
+      if (!reference) return { kind: 'UNAVAILABLE' };
+      const { status, payload } = await bachsRequest({
+        method: 'GET',
+        path: `/v1/payouts?reference=${encodeURIComponent(reference)}`,
+        key,
+      });
+      if (status < 200 || status >= 300) {
+        return status === 404 ? { kind: 'NOT_FOUND' } : { kind: 'UNAVAILABLE' };
+      }
+      const items = Array.isArray(payload?.['items']) ? payload['items'] : null;
+      if (!items || items.length !== 1) return { kind: 'NOT_FOUND' };
+      return normalizeBachsPayoutResponse(
+        items[0] as Record<string, unknown> | null,
+      );
+    } catch {
+      return { kind: 'UNAVAILABLE' };
+    }
   }
 
   /**

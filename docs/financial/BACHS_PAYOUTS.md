@@ -160,6 +160,22 @@ on 11 December 2026. Nothing is invented.
     300-second window, rotation-aware), event normalisation into the existing
     `PayoutProviderEvent` store, terminal mapping for `payout.paid` /
     `payout.failed`, PENDING for anything else.
+- `api/src/modules/financial-ledger/scheduled-payout-reconciliation.service.ts`:
+  the poller behind the webhooks. Every ten minutes (disabled in tests and
+  with `PAYOUT_RECONCILIATION_POLLING=off`) it asks the active payout
+  provider about every submitted or unknown payout attempt whose withdrawal
+  is still processing — by payout id when the submission outcome was
+  learned, otherwise by the exact reference the submission carried
+  (`GET /v1/payouts?reference=...`, which Bachs matches uniquely). A
+  terminal answer becomes a `PayoutProviderEvent` with a deterministic id
+  (`poll:<payout id>:<terminal status>`) and is reconciled through the exact
+  webhook path: the same row locking, amount and currency validation against
+  the withdrawal snapshot, reservation settlement, audit events and creator
+  notification. The poller never submits, retries or releases anything:
+  in-flight payouts, lookups that say nothing (network failures, malformed
+  responses) and payouts the provider has never heard of are logged and left
+  exactly as they were, and recorded evidence that contradicts the provider
+  answer stops the run for manual reconciliation.
 - Provider selection in `financial-ledger.module.ts`: Bachs when
   `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
   environments, otherwise the disabled adapters that fail every readiness
@@ -186,6 +202,7 @@ adapters fill.
 | `PAYOUT_BACHS_CURRENCY` | The one opened fiat corridor (default `GHS`) | Defaults to `GHS` |
 | `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
 | `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`) | Defaults to `USD` |
+| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll | Polling runs every ten minutes |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter
@@ -220,10 +237,10 @@ none of them is silently assumed:
 5. **Cross-currency payouts.** The integration sends same-currency payouts in
    the configured corridor only. The `quote_id` path is documented but unused
    until a second corridor is approved.
-6. **`GET /v1/payouts/{id}` reconciliation polling.** The reconciliation
-   service reprocesses stored provider events and unknown attempts; a periodic
-   status-polling job against the retrieve endpoint is planned as part of the
-   scheduled-reconciliation phase.
+6. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
+   `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
+   Still verified against the live sandbox only once sandbox payout
+   execution is approved.
 
 ## Production activation gates
 

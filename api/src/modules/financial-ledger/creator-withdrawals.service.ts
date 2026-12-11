@@ -60,7 +60,29 @@ export interface PayoutRecipientResult {
   accountLast4?: string;
 }
 
+/**
+ * What an independent provider status lookup found for one payout attempt.
+ * UNAVAILABLE covers every outcome that says nothing about the payout's
+ * state — a network failure, a timeout, a malformed response — so the caller
+ * leaves the attempt exactly as it was.
+ */
+export type PayoutStatusLookup =
+  | {
+      kind: 'FOUND';
+      providerTransferRef: string;
+      status: 'pending' | 'processing' | 'completed' | 'failed';
+      amountMinor: bigint;
+      currency: string;
+      failureReason: string | null;
+      completedAt: Date | null;
+    }
+  | { kind: 'NOT_FOUND' }
+  | { kind: 'UNAVAILABLE' };
+
 export abstract class BankPayoutProvider {
+  /** The provider code this adapter answers submissions and lookups for. */
+  abstract readonly providerCode: string;
+
   abstract isConfigured(): boolean;
 
   abstract submit(input: {
@@ -92,6 +114,21 @@ export abstract class BankPayoutProvider {
       new Error('This payout provider does not create recipients.'),
     );
   }
+
+  /**
+   * Looks one payout attempt up on the provider by its transfer reference,
+   * or by the exact reference the submission carried. Providers without an
+   * independent retrieval path leave the default, which reports the payout
+   * as unavailable and leaves every attempt state alone.
+   */
+  fetchPayoutStatus(_input: {
+    providerCode: string;
+    idempotencyKey: string;
+    providerTransferRef: string | null;
+  }): Promise<PayoutStatusLookup> {
+    void _input;
+    return Promise.resolve({ kind: 'UNAVAILABLE' });
+  }
 }
 
 @Injectable()
@@ -111,6 +148,8 @@ export class DisabledFxQuoteProvider extends FxQuoteProvider {
 
 @Injectable()
 export class DisabledBankPayoutProvider extends BankPayoutProvider {
+  readonly providerCode = 'disabled';
+
   isConfigured(): boolean {
     return false;
   }

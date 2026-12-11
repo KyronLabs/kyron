@@ -93,6 +93,8 @@ export class SandboxFxQuoteProvider extends FxQuoteProvider {
 
 @Injectable()
 export class SandboxBankPayoutProvider extends BankPayoutProvider {
+  readonly providerCode = SANDBOX_PROVIDER_CODE;
+
   isConfigured(): boolean {
     return sandboxPayoutMode();
   }
