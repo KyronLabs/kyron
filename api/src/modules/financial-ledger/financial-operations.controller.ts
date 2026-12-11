@@ -16,6 +16,7 @@ import {
   CreatorWithdrawalApprovalDto,
   CreatorWithdrawalQueueQueryDto,
   PayoutOperationsReportQueryDto,
+  RecordPayoutReversalDto,
   ReprocessPayoutProviderEventDto,
   RequestPayoutManualReviewDto,
   ResolvePayoutManualReviewDto,
@@ -94,6 +95,26 @@ export class FinancialOperationsController {
       providerEventId,
       actorId: request.user.id,
       requestId: dto.requestId,
+    });
+  }
+
+  /**
+   * Records an operator-confirmed reversal of a paid payout. The provider
+   * offers no reversal event, so this lands from off-provider evidence;
+   * the earnings reservation is released back to the creator.
+   */
+  @Post('creator-withdrawals/:id/reversal')
+  recordPayoutReversal(
+    @Req() request: AuthRequest,
+    @Param('id', ParseUUIDPipe) withdrawalId: string,
+    @Body() dto: RecordPayoutReversalDto,
+  ) {
+    return this.operations.recordPayoutReversal({
+      withdrawalId,
+      actorId: request.user.id,
+      requestId: dto.requestId,
+      reasonCode: dto.reasonCode,
+      note: dto.note,
     });
   }
   /** First administrator requests approval; withdrawal state is unchanged. */

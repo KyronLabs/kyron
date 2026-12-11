@@ -176,6 +176,20 @@ on 11 December 2026. Nothing is invented.
   responses) and payouts the provider has never heard of are logged and left
   exactly as they were, and recorded evidence that contradicts the provider
   answer stops the run for manual reconciliation.
+- Payout reversals in `api/src/modules/financial-ledger/payout-operations.service.ts`:
+  `POST /financial-operations/creator-withdrawals/:id/reversal` records an
+  operator-confirmed reversal of a **paid** payout. Bachs documents no
+  reversal event and no reversed status — its payout lifecycle ends at
+  `completed` or `failed` — so a reversal lands from off-provider evidence
+  (funds returned to the treasury, a clawback notice, a fraud decision),
+  never from a guessed webhook mapping. The endpoint is ADMIN + AAL2 only,
+  idempotent on its request ID, and in one transaction turns the succeeded
+  attempt into a failure (`OPERATOR_REVERSED`), moves the withdrawal to
+  `REVERSED`, and releases the settled earnings reservation, returning the
+  coins to the creator's available balance, with audit events for the
+  reversal and the release. Anything inconsistent — an unpaid withdrawal, a
+  reservation that is not settled, no succeeded attempt — is refused for
+  manual reconciliation rather than forced.
 - Provider selection in `financial-ledger.module.ts`: Bachs when
   `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
   environments, otherwise the disabled adapters that fail every readiness
@@ -258,6 +272,11 @@ none of them is silently assumed:
    sandbox credentials have been placed in a test environment. The unit suite
    verifies the documented contract; it is not evidence that real Bachs
    payouts work.
+5. **Provider-side reversal evidence.** Bachs documents no reversal event and
+   no reversed payout status, so reversals are recorded only by Kyron's
+   operators from off-provider evidence (see "What is implemented"). If Bachs
+   later documents a reversal signal, it should be mapped into the same
+   `REVERSED` transition through the existing reconciliation path.
 5. **Cross-currency payouts.** The integration sends same-currency payouts in
    the configured corridor only. The `quote_id` path is documented but unused
    until a second corridor is approved.

@@ -7,13 +7,16 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import {
   PAYOUT_MANUAL_REVIEW_REASON_CODES,
   PAYOUT_MANUAL_REVIEW_RESOLUTION_CODES,
+  PAYOUT_REVERSAL_REASON_CODES,
   type PayoutManualReviewReasonCode,
   type PayoutManualReviewResolutionCode,
+  type PayoutReversalReasonCode,
 } from './payout-operations.service';
 
 const trimmed = ({ value }: { value: unknown }) =>
@@ -67,6 +70,23 @@ export class ReprocessPayoutProviderEventDto {
   @Transform(trimmed)
   @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
   requestId!: string;
+}
+
+/** Operator-confirmed reversal of a paid payout, with its evidence trail. */
+export class RecordPayoutReversalDto {
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
+  requestId!: string;
+
+  @IsIn([...PAYOUT_REVERSAL_REASON_CODES])
+  reasonCode!: PayoutReversalReasonCode;
+
+  @IsOptional()
+  @IsString()
+  @Transform(trimmed)
+  @MaxLength(500)
+  note?: string;
 }
 
 /** Bounded query for the operator withdrawal queue. */
