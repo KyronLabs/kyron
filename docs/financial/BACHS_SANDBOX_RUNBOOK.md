@@ -1,0 +1,151 @@
+# Bachs sandbox runbook
+
+**Scope:** end-to-end sandbox validation of the Bachs payout integration on
+the `kyron-play-test` deployment
+**Prerequisite:** PR replacing Paystack with Bachs merged
+**Baseline:** 11 December 2026
+
+This runbook takes the play-test environment from the disabled adapters to a
+completed sandbox payout, using only simulated money. Nothing here moves real
+funds, and none of it changes production behaviour: production stays fail-
+closed until every gate in `BACHS_PAYOUTS.md` is satisfied.
+
+All Bachs facts below are from the official documentation at `docs.bachs.io`
+(API reference and webhook guides), checked on 11 December 2026.
+
+## 0. What you need before starting
+
+- Access to the KyronLabs Bachs dashboard (`app.bachs.io`) with a role that
+  can manage API keys and webhooks (Owner, Super Admin or Developer).
+- Access to the Render dashboard for the play-test API service.
+- An operator account that holds the financial-operations role on the API
+  (withdrawals require two different administrators for approval).
+
+## 1. Create the sandbox API key
+
+1. In the Bachs dashboard, open **Developer Portal → API keys** and switch to
+   the **sandbox** first, so the key you create is a sandbox key.
+2. Create a secret key named after its use (for example `kyron-play-test`).
+   Tick only the scopes the integration uses:
+   - `payouts:read` — retrieve payouts and destinations
+   - `payouts:write` — create destinations and start payouts
+   - `webhooks:read` / `webhooks:write` — only if you manage the webhook
+     endpoint through the API instead of the dashboard
+3. Copy the key (`sk_sandbox_...`) into the Render environment of the
+   play-test service as `BACHS_SECRET_KEY`. It is shown once; if it is lost,
+   rotate it.
+
+The key prefix decides the environment: `sk_sandbox_` always talks to
+`sandbox-api.bachs.io`, `sk_live_` always to `api.bachs.io`. A sandbox key
+sent to the production URL is rejected. Never mix the two in one deployment.
+
+## 2. Configure the play-test environment
+
+Set these on the play-test API service in Render (or the equivalent secret
+store), then redeploy:
+
+| Variable | Value for the sandbox run |
+| - | - |
+| `PAYOUT_PROVIDER_MODE` | `bachs` |
+| `BACHS_SECRET_KEY` | the `sk_sandbox_...` key from step 1 |
+| `PAYOUT_BACHS_CURRENCY` | `GHS` (the corridor opened for testing) |
+| `PAYOUT_BACHS_MINOR_PER_COIN` | the approved coins-to-pesewas test rate |
+| `CREATOR_WITHDRAWALS_ENABLED` | `true` |
+| `CREATOR_WITHDRAWAL_MIN_COINS` | the approved test minimum |
+| `CREATOR_PAYOUT_SUBMISSIONS_ENABLED` | `true` |
+
+Leave every `PAYSTACK_*` variable unset or deleted; nothing reads them
+anymore. The sandbox fallback (`PAYOUT_PROVIDER_MODE=sandbox`) is unaffected
+and still available for environments that must run without Bachs.
+
+After deploy, confirm the readiness surfaces report the Bachs provider (the
+financial readiness endpoint names the active provider configuration) rather
+than the disabled adapters.
+
+## 3. Register the webhook endpoint
+
+1. In the Developer Portal, open **Webhooks → Add destination** (or create
+   the endpoint with `POST /v1/webhooks/endpoints` using a key with
+   `webhooks:write`).
+2. URL: `https://<play-test-api-host>/internal/payouts/webhooks/bachs`
+   — the route is registered as a public route that authenticates the
+   delivery itself; there is no Kyron session involved.
+3. Subscribe to the withdrawal events: `payout.created`, `payout.paid`,
+   `payout.failed`. Optionally also `payout_destination.approved`,
+   `payout_destination.rejected` and `balance_alert.triggered`; unknown event
+   types are stored as PENDING and never guessed at.
+4. Copy the endpoint's signing secret (`whsec_...`) — shown once on creation
+   and viewable afterwards on the endpoint detail page — into Render as
+   `BACHS_WEBHOOK_SECRET`, then redeploy.
+
+The signing secret is not the API key. Deliveries are signed with HMAC-SHA256
+over the timestamp and exact raw body; the API verifies the
+`X-Bachs-Signature-V2` header in constant time with the documented 300-second
+freshness window, and accepts one signature per currently valid secret, so a
+rotation does not drop in-flight deliveries. If a secret leaks, rotate it in
+the dashboard, update `BACHS_WEBHOOK_SECRET`, and redeploy.
+
+Sandbox webhook deliveries can also be exercised locally with the Bachs CLI
+(`bachs listen --forward-to ...` and `bachs trigger payout.paid`) before the
+public URL is configured.
+
+## 4. Exercise the withdrawal lifecycle in sandbox
+
+Run the existing flow exactly as designed — no new endpoint, no operator
+bypass:
+
+1. **Record a destination.** Capture a sandbox bank account through the
+   staff-verified destination flow. Kyron calls
+   `POST /v1/payouts/destinations` and stores only the `pd_...` reference and
+   the last four digits. Expect Bachs to answer `status: pending_review`,
+   `is_usable: false` until its review clears; submission stays blocked for
+   destinations Bachs has not cleared.
+2. **Earnings.** Ensure the test creator holds withdrawable, unreserved
+   earnings from qualifying gifts in the internal ledger.
+3. **Quote.** The creator requests a withdrawal; the coins-to-fiat rate comes
+   from `PAYOUT_BACHS_MINOR_PER_COIN` and is snapshotted as immutable FX
+   evidence.
+4. **Dual-control approval.** Two different administrators approve the
+   withdrawal (requester ≠ approver).
+5. **Submission.** Submit the payout. Kyron creates a `PayoutAttempt` with an
+   idempotency key and calls `POST /v1/payouts` with `Idempotency-Key` set,
+   debiting the sandbox balance. The payout answer starts at `pending`; this
+   is **not** treated as success.
+6. **Settlement.** Wait for the `payout.paid` webhook (or observe `payout.
+   failed`). The API verifies the signature, stores the event by its `evt_...`
+   id, reconciles the attempt and reservation, and only then settles the
+   withdrawal. An accepted submission without a terminal webhook or a
+   completed `GET /v1/payouts/{id}` stays `SUBMITTED`/`UNKNOWN` and lands in
+   the reconciliation report — that is by design.
+7. **Idempotency check.** Re-submitting the same attempt must return the
+   cached sandbox response, never a second payout (`409 IDEMPOTENCY_CONFLICT`
+   on a conflicting body).
+
+## 5. What to check afterwards
+
+- The payout attempt, provider transfer reference, event rows and ledger
+  postings line up in the operations report; no unresolved or unmatched
+  terminal events remain.
+- A delivery with a bad signature is rejected (401) and nothing is stored.
+- A duplicate delivery is deduplicated by event id.
+- A failed payout leaves the reservation intact and the withdrawal FAILED
+  with the provider error code; nothing is silently reversed.
+- No raw account numbers, keys or secrets appear in logs — only references
+  and last-four digits.
+
+## 6. Evidence to record before production activation
+
+Successful sandbox execution is an activation gate, not a formality. Record:
+the sandbox payout ids, the webhook delivery events, the reconciliation
+report output, and the failure-path result from a forced `payout.failed`.
+These artifacts go into the production-activation review alongside the still
+outstanding Bachs confirmations (creator-payout eligibility for the Ghana
+entity, external treasury funding, corridor limits and pricing).
+
+## 7. Rollback
+
+Set `PAYOUT_PROVIDER_MODE` back to `sandbox` (or unset it) and redeploy: the
+disabled or sandbox adapters take over, withdrawal and submission kill
+switches can be closed independently, and no Paystack code exists to fall
+back to. Bachs credentials can be rotated or revoked in the Developer Portal
+at any time without touching the deployment beyond the env change.

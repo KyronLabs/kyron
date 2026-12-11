@@ -82,6 +82,10 @@ on 11 December 2026. Nothing is invented.
 
 ### Webhooks
 
+- A webhook endpoint is created in the dashboard or with `POST
+  /v1/webhooks/endpoints` (scope `webhooks:write`); it returns the endpoint's
+  signing secret **once** (`whsec_...`). The signing secret is not the API
+  key, is per endpoint, and is rotatable.
 - Deliveries carry `X-Bachs-Signature-V2: t=<unix timestamp>,v1=<hmac>` (one
   `v1` entry per currently valid signing secret, so rotations produce several).
 - The signature is HMAC-SHA256 keyed by the endpoint's signing secret over
@@ -89,11 +93,14 @@ on 11 December 2026. Nothing is invented.
   before JSON parsing.
 - The documented freshness window is 300 seconds; verification accepts any
   `v1` entry that matches.
-- Event ids are `evt_...` and are the deduplication key. Payout events:
-  `payout.paid` and `payout.failed`, whose `data` carries `withdrawal_id`,
-  `reference`, `status`, `amount` (decimal string), `currency` (source
-  currency) and, for conversions, `from_currency`, `to_currency`,
-  `exchange_rate`, `to_amount`, `withdrawal_fee`, `net_from_amount`.
+- Event ids are `evt_...` and are the deduplication key. Withdrawal events:
+  `payout.created`, `payout.paid`, `payout.failed`, plus
+  `payout_destination.approved`, `payout_destination.rejected` and
+  `balance_alert.triggered`. The `payout.paid` / `payout.failed` `data`
+  carries `withdrawal_id`, `reference`, `status`, `amount` (decimal string),
+  `currency` (source currency) and, for conversions, `from_currency`,
+  `to_currency`, `exchange_rate`, `to_amount`, `withdrawal_fee`,
+  `net_from_amount`.
 - Unknown event types are stored and left pending for reconciliation rather
   than guessed at.
 
@@ -146,6 +153,7 @@ adapters fill.
 | - | - | - |
 | `PAYOUT_PROVIDER_MODE` | `bachs`, `sandbox`, or unset | Disabled adapters; every payout readiness check fails closed |
 | `BACHS_SECRET_KEY` | Secret key; prefix selects environment | Provider reports unconfigured; API startup is unaffected |
+| `BACHS_WEBHOOK_SECRET` | Webhook endpoint signing secret (`whsec_...`) | Webhook deliveries rejected; payout submission still works |
 | `PAYOUT_BACHS_CURRENCY` | The one opened fiat corridor (default `GHS`) | Defaults to `GHS` |
 | `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
 

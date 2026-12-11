@@ -16,6 +16,7 @@ import {
 } from './payout-bachs.providers';
 
 const SECRET_KEY = 'sk_sandbox_bachs_spec_key_0000000000000';
+const WEBHOOK_SECRET = 'whsec_bachs_spec_signing_secret_00000000';
 
 function withEnv(
   values: Record<string, string | undefined>,
@@ -70,6 +71,7 @@ describe('bachs provider selection', () => {
       {
         PAYOUT_PROVIDER_MODE: 'bachs',
         BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
         PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
       },
       () => {
@@ -88,6 +90,7 @@ describe('bachs provider selection', () => {
       {
         PAYOUT_PROVIDER_MODE: 'sandbox',
         BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
         PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
       },
       () => {
@@ -101,7 +104,18 @@ describe('bachs provider selection', () => {
   it('stays unconfigured without a key or with a malformed one', async () => {
     await withEnv({ PAYOUT_PROVIDER_MODE: 'bachs' }, () => {
       expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+      expect(new BachsPayoutWebhookProvider().isConfigured()).toBe(false);
     });
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: 'not-a-whsec-secret',
+      },
+      () => {
+        expect(new BachsPayoutWebhookProvider().isConfigured()).toBe(false);
+      },
+    );
     await withEnv(
       { PAYOUT_PROVIDER_MODE: 'bachs', BACHS_SECRET_KEY: 'not-a-bachs-key' },
       () => {
@@ -215,6 +229,7 @@ describe('bachs monetary precision', () => {
 });
 
 describe('bachs webhook signature verification', () => {
+  const signingKey = WEBHOOK_SECRET;
   const body = JSON.stringify({
     id: 'evt_1a2b3c4d5e6f7g8h',
     type: 'payout.paid',
@@ -234,8 +249,8 @@ describe('bachs webhook signature verification', () => {
     expect(
       verifyBachsSignature(
         rawBody,
-        signatureHeader(SECRET_KEY, now, body),
-        SECRET_KEY,
+        signatureHeader(signingKey, now, body),
+        signingKey,
         now,
       ),
     ).toBe(true);
@@ -246,8 +261,8 @@ describe('bachs webhook signature verification', () => {
     expect(
       verifyBachsSignature(
         mutated,
-        signatureHeader(SECRET_KEY, now, body),
-        SECRET_KEY,
+        signatureHeader(signingKey, now, body),
+        signingKey,
         now,
       ),
     ).toBe(false);
@@ -257,8 +272,8 @@ describe('bachs webhook signature verification', () => {
     expect(
       verifyBachsSignature(
         rawBody,
-        signatureHeader(SECRET_KEY, now - 301, body),
-        SECRET_KEY,
+        signatureHeader(signingKey, now - 301, body),
+        signingKey,
         now,
       ),
     ).toBe(false);
@@ -268,8 +283,8 @@ describe('bachs webhook signature verification', () => {
     expect(
       verifyBachsSignature(
         rawBody,
-        signatureHeader(SECRET_KEY, now - 300, body),
-        SECRET_KEY,
+        signatureHeader(signingKey, now - 300, body),
+        signingKey,
         now,
       ),
     ).toBe(true);
@@ -280,42 +295,53 @@ describe('bachs webhook signature verification', () => {
       verifyBachsSignature(
         rawBody,
         signatureHeader('sk_sandbox_attacker_key_0000000000', now, body),
-        SECRET_KEY,
+        signingKey,
         now,
       ),
     ).toBe(false);
-    expect(verifyBachsSignature(rawBody, undefined, SECRET_KEY, now)).toBe(
+    expect(verifyBachsSignature(rawBody, undefined, signingKey, now)).toBe(
       false,
     );
   });
 
+  it('rejects a delivery signed with the API key instead of the signing secret', () => {
+    expect(
+      verifyBachsSignature(
+        rawBody,
+        signatureHeader('sk_sandbox_bachs_spec_key_0000000000000', now, body),
+        signingKey,
+        now,
+      ),
+    ).toBe(false);
+  });
+
   it('rejects a header without a timestamp or without signatures', () => {
-    expect(verifyBachsSignature(rawBody, 'v1=abc', SECRET_KEY, now)).toBe(
+    expect(verifyBachsSignature(rawBody, 'v1=abc', signingKey, now)).toBe(
       false,
     );
-    expect(verifyBachsSignature(rawBody, `t=${now}`, SECRET_KEY, now)).toBe(
+    expect(verifyBachsSignature(rawBody, `t=${now}`, signingKey, now)).toBe(
       false,
     );
     expect(
-      verifyBachsSignature(rawBody, 'not-a-signature-header', SECRET_KEY, now),
+      verifyBachsSignature(rawBody, 'not-a-signature-header', signingKey, now),
     ).toBe(false);
   });
 
   it('accepts any v1 entry signed by a still-valid rotated secret', () => {
     const previous = 'sk_sandbox_previous_secret_000000000';
     const header = `t=${now},v1=${sign(previous, now, body)},v1=${sign(
-      SECRET_KEY,
+      signingKey,
       now,
       body,
     )}`;
-    expect(verifyBachsSignature(rawBody, header, SECRET_KEY, now)).toBe(true);
+    expect(verifyBachsSignature(rawBody, header, signingKey, now)).toBe(true);
     expect(verifyBachsSignature(rawBody, header, previous, now)).toBe(true);
   });
 
   it('compares signatures in constant time over equal-length inputs', () => {
-    const wrong = sign(SECRET_KEY, now, `${body}x`);
+    const wrong = sign(signingKey, now, `${body}x`);
     expect(
-      verifyBachsSignature(rawBody, `t=${now},v1=${wrong}`, SECRET_KEY, now),
+      verifyBachsSignature(rawBody, `t=${now},v1=${wrong}`, signingKey, now),
     ).toBe(false);
   });
 });
@@ -334,7 +360,11 @@ describe('bachs webhook event parsing', () => {
     return {
       rawBody,
       headers: {
-        'x-bachs-signature-v2': signatureHeader(SECRET_KEY, now(), serialized),
+        'x-bachs-signature-v2': signatureHeader(
+          WEBHOOK_SECRET,
+          now(),
+          serialized,
+        ),
       },
     };
   }
@@ -344,6 +374,7 @@ describe('bachs webhook event parsing', () => {
     env: Record<string, string | undefined> = {
       PAYOUT_PROVIDER_MODE: 'bachs',
       BACHS_SECRET_KEY: SECRET_KEY,
+      BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
     },
   ): Promise<ReturnType<BachsPayoutWebhookProvider['verifyAndParse']>> {
     const provider = new BachsPayoutWebhookProvider();
@@ -414,6 +445,7 @@ describe('bachs webhook event parsing', () => {
       {
         PAYOUT_PROVIDER_MODE: 'bachs',
         BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
       },
       async () => {
         const provider = new BachsPayoutWebhookProvider();
@@ -465,6 +497,7 @@ describe('bachs webhook event parsing', () => {
       {
         PAYOUT_PROVIDER_MODE: 'bachs',
         BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
       },
       async () => {
         const provider = new BachsPayoutWebhookProvider();
@@ -472,7 +505,7 @@ describe('bachs webhook event parsing', () => {
         await expect(
           provider.verifyAndParse(rawBody, {
             'x-bachs-signature-v2': signatureHeader(
-              SECRET_KEY,
+              WEBHOOK_SECRET,
               now(),
               '{not json',
             ),
