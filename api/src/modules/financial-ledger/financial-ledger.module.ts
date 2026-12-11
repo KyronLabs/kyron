@@ -24,6 +24,7 @@ import {
   PayoutReconciliationService,
   PayoutWebhookProvider,
 } from './payout-reconciliation.service';
+import { ScheduledPayoutReconciliationService } from './scheduled-payout-reconciliation.service';
 import {
   BankPayoutProvider,
   CreatorWithdrawalsService,
@@ -45,6 +46,7 @@ import {
     CreatorEarningsService,
     CreatorWithdrawalsService,
     PayoutReconciliationService,
+    ScheduledPayoutReconciliationService,
     PayoutOperationsService,
     FinancialOperationsGuard,
     DisabledPayoutWebhookProvider,

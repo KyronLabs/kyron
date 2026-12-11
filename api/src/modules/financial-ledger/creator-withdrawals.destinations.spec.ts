@@ -29,6 +29,8 @@ const buildHarness = () => {
       providerRecipientRef: 'RCP_new_1',
       accountLast4: '0123',
     }),
+    providerCode: 'bachs',
+    fetchPayoutStatus: jest.fn(),
     submit: jest.fn(),
   };
   const service = new CreatorWithdrawalsService(

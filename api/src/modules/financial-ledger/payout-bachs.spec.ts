@@ -767,6 +767,163 @@ describe('bachs payout submission error mapping', () => {
     );
   });
 
+  it('retrieves a payout by id from the documented endpoint', async () => {
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((url: string | URL) => {
+      urls.push(String(url));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pay_4Xr9dLc0mNv7Kq2B',
+            status: 'completed',
+            amount: '8.50',
+            currency: 'GHS',
+            source_currency: 'USD',
+            fee: '0.01',
+            total_debited: '0.65',
+            destination: 'pd_7Kq2mNv4XbR9dLc0',
+            reference: 'payout-withdrawal-1',
+            failure_reason: null,
+            created_at: '2026-12-11T18:00:00.000Z',
+            completed_at: '2026-12-11T19:00:00.000Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const lookup = await new BachsBankPayoutProvider().fetchPayoutStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            idempotencyKey: 'payout:withdrawal-1',
+            providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B',
+          });
+          expect(lookup).toMatchObject({
+            kind: 'FOUND',
+            providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B',
+            status: 'completed',
+            amountMinor: 850n,
+            currency: 'GHS',
+          });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(urls[0]).toBe(
+      'https://sandbox-api.bachs.io/v1/payouts/pay_4Xr9dLc0mNv7Kq2B',
+    );
+  });
+
+  it('looks an unknown outcome up by the exact submission reference', async () => {
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((url: string | URL) => {
+      urls.push(String(url));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            total: 0,
+            items: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const lookup = await new BachsBankPayoutProvider().fetchPayoutStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            idempotencyKey: 'payout:0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f',
+            providerTransferRef: null,
+          });
+          expect(lookup).toEqual({ kind: 'NOT_FOUND' });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(urls[0]).toBe(
+      'https://sandbox-api.bachs.io/v1/payouts?reference=payout-0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f',
+    );
+  });
+
+  it('treats a malformed payout response as unavailable', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pay_4Xr9dLc0mNv7Kq2B',
+            status: 'mysteriously_finished',
+            amount: '8.50',
+            currency: 'GHS',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const lookup = await new BachsBankPayoutProvider().fetchPayoutStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            idempotencyKey: 'payout:withdrawal-1',
+            providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B',
+          });
+          expect(lookup).toEqual({ kind: 'UNAVAILABLE' });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('answers unavailable for another provider or an unreachable API', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.reject(new Error('connection reset'))) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const provider = new BachsBankPayoutProvider();
+          const foreign = await provider.fetchPayoutStatus({
+            providerCode: 'sandbox',
+            idempotencyKey: 'payout:withdrawal-1',
+            providerTransferRef: 'tr_1',
+          });
+          expect(foreign).toEqual({ kind: 'UNAVAILABLE' });
+          const unreachable = await provider.fetchPayoutStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            idempotencyKey: 'payout:withdrawal-1',
+            providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B',
+          });
+          expect(unreachable).toEqual({ kind: 'UNAVAILABLE' });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('sends the documented mobile money destination fields', async () => {
     let captured: { url: string; body: unknown } | null = null;
     const original = globalThis.fetch;
