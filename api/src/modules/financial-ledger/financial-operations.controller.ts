@@ -50,6 +50,12 @@ export class FinancialOperationsController {
     );
   }
 
+  /** Read-only view of what the treasury must cover, by currency. */
+  @Get('treasury/overview')
+  treasuryOverview(@Req() request: AuthRequest) {
+    return this.operations.getTreasuryOverviewForOperator(request.user.id);
+  }
+
   /** Opens an auditable manual-review item for an unresolved payout attempt. */
   @Post('payout-attempts/:id/manual-review')
   requestManualReview(

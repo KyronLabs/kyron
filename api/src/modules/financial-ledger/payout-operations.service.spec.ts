@@ -25,6 +25,8 @@ describe('PayoutOperationsService', () => {
   const financialAuditCreate = jest.fn();
   const payoutAttemptFindUnique = jest.fn();
   const payoutProviderEventFindUnique = jest.fn();
+  const withdrawalGroupBy = jest.fn();
+  const reservationAggregate = jest.fn();
   const queryRaw = jest.fn();
   const transaction = jest.fn();
   const reconcile = jest.fn();
@@ -57,6 +59,12 @@ describe('PayoutOperationsService', () => {
       findMany: financialAuditFindMany,
       findFirst: financialAuditFindFirst,
       create: financialAuditCreate,
+    },
+    creatorWithdrawal: {
+      groupBy: withdrawalGroupBy,
+    },
+    creatorEarningReservation: {
+      aggregate: reservationAggregate,
     },
     $transaction: transaction,
   };
@@ -178,6 +186,129 @@ describe('PayoutOperationsService', () => {
       await expect(
         service.getOperationalReport({ staleAfterMinutes: 0 }),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('getTreasuryOverviewForOperator', () => {
+    const row = (
+      currency: string,
+      status: string,
+      fiatAmountMinor: bigint,
+      coinAmount: number,
+      withdrawalCount = 1,
+    ) => ({
+      currency,
+      status,
+      _count: { _all: withdrawalCount },
+      _sum: { fiatAmountMinor, coinAmount },
+    });
+
+    it('separates outstanding liabilities from in-flight and settled payouts', async () => {
+      withdrawalGroupBy.mockResolvedValue([
+        row('GHS', 'REQUESTED', 5000n, 1000),
+        row('GHS', 'PROCESSING', 2500n, 500),
+        row('USD', 'APPROVED', 850n, 100),
+        row('USD', 'PAID', 1700n, 200, 2),
+        row('GHS', 'FAILED', 0n, 0),
+      ]);
+      reservationAggregate.mockResolvedValue({
+        _count: { _all: 3 },
+        _sum: { amount: 1600 },
+      });
+
+      const overview = await service.getTreasuryOverviewForOperator('admin-1');
+
+      expect(overview.fundingRequired).toEqual([
+        {
+          currency: 'GHS',
+          withdrawalCount: 2,
+          fiatAmountMinor: '7500',
+          coinAmount: 1500,
+        },
+        {
+          currency: 'USD',
+          withdrawalCount: 1,
+          fiatAmountMinor: '850',
+          coinAmount: 100,
+        },
+      ]);
+      expect(overview.inFlight).toEqual([
+        {
+          currency: 'GHS',
+          withdrawalCount: 1,
+          fiatAmountMinor: '2500',
+          coinAmount: 500,
+        },
+      ]);
+      expect(overview.settled).toEqual([
+        {
+          currency: 'USD',
+          withdrawalCount: 2,
+          fiatAmountMinor: '1700',
+          coinAmount: 200,
+        },
+      ]);
+      expect(overview.activeReservations).toEqual({
+        count: 3,
+        coinAmount: 1600,
+      });
+      expect(overview.reservationsReconcile).toBe(true);
+      expect(financialAuditCreate).toHaveBeenCalledTimes(1);
+      expect(
+        (
+          firstMockCallArgument(financialAuditCreate) as {
+            data: Record<string, unknown>;
+          }
+        ).data,
+      ).toMatchObject({
+        eventType: 'FINANCIAL_TREASURY_OVERVIEW_VIEWED',
+        actorId: 'admin-1',
+      });
+    });
+
+    it('flags reservations that do not cover the outstanding withdrawals', async () => {
+      withdrawalGroupBy.mockResolvedValue([
+        row('GHS', 'UNDER_REVIEW', 5000n, 1000),
+      ]);
+      reservationAggregate.mockResolvedValue({
+        _count: { _all: 2 },
+        _sum: { amount: 900 },
+      });
+
+      const overview = await service.getTreasuryOverviewForOperator('admin-1');
+
+      expect(overview.reservationsReconcile).toBe(false);
+      expect(overview.activeReservations).toEqual({
+        count: 2,
+        coinAmount: 900,
+      });
+    });
+
+    it('returns an empty reconciled overview when nothing is outstanding', async () => {
+      withdrawalGroupBy.mockResolvedValue([]);
+      reservationAggregate.mockResolvedValue({
+        _count: { _all: 0 },
+        _sum: { amount: null },
+      });
+
+      const overview = await service.getTreasuryOverviewForOperator('admin-1');
+
+      expect(overview.fundingRequired).toEqual([]);
+      expect(overview.inFlight).toEqual([]);
+      expect(overview.settled).toEqual([]);
+      expect(overview.activeReservations).toEqual({
+        count: 0,
+        coinAmount: 0,
+      });
+      expect(overview.reservationsReconcile).toBe(true);
+    });
+
+    it('requires a valid audit actor', async () => {
+      await expect(
+        service.getTreasuryOverviewForOperator('   '),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(withdrawalGroupBy).not.toHaveBeenCalled();
+      expect(financialAuditCreate).not.toHaveBeenCalled();
     });
   });
 

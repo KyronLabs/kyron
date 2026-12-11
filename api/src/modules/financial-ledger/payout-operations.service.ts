@@ -124,6 +124,27 @@ export interface PayoutOperationalReport {
   }>;
 }
 
+export interface TreasuryCurrencyRow {
+  currency: string;
+  withdrawalCount: number;
+  fiatAmountMinor: string;
+  coinAmount: number;
+}
+
+export interface TreasuryOverview {
+  generatedAt: Date;
+  /** Withdrawals whose earnings are still reserved: the fiat Kyron owes. */
+  fundingRequired: TreasuryCurrencyRow[];
+  /** The slice of that liability already with the payout provider. */
+  inFlight: TreasuryCurrencyRow[];
+  /** Paid payouts, for context only: no longer owed. */
+  settled: TreasuryCurrencyRow[];
+  /** Coins held by ACTIVE reservations, whatever their withdrawal's state. */
+  activeReservations: { count: number; coinAmount: number };
+  /** True when reserved coins exactly cover the outstanding withdrawals. */
+  reservationsReconcile: boolean;
+}
+
 @Injectable()
 export class PayoutOperationsService {
   constructor(
@@ -375,6 +396,119 @@ export class PayoutOperationsService {
       },
     });
     return report;
+  }
+
+  /**
+   * What the treasury must cover, by currency. Creator liabilities are the
+   * withdrawals whose earnings are still reserved; a paid, failed, cancelled
+   * or reversed payout is no longer owed. Nothing here claims cash is sitting
+   * in the Bachs balance — only the provider's own statements establish that —
+   * so the reservation totals are what funding decisions must clear, and a
+   * mismatch between them and the outstanding withdrawals is surfaced rather
+   * than smoothed over.
+   */
+  async getTreasuryOverviewForOperator(
+    actorId: string,
+  ): Promise<TreasuryOverview> {
+    if (!actorId.trim() || actorId.length > 80) {
+      throw new BadRequestException('A valid audit actor is required.');
+    }
+
+    const [rows, reservations] = await Promise.all([
+      this.prisma.creatorWithdrawal.groupBy({
+        by: ['currency', 'status'],
+        _count: { _all: true },
+        _sum: { fiatAmountMinor: true, coinAmount: true },
+      }),
+      this.prisma.creatorEarningReservation.aggregate({
+        where: { status: CreatorEarningReservationStatus.ACTIVE },
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const mergeByCurrency = (filtered: typeof rows): TreasuryCurrencyRow[] => {
+      const byCurrency = new Map<
+        string,
+        {
+          currency: string;
+          withdrawalCount: number;
+          fiatAmountMinor: bigint;
+          coinAmount: number;
+        }
+      >();
+      for (const row of filtered) {
+        const merged = byCurrency.get(row.currency) ?? {
+          currency: row.currency,
+          withdrawalCount: 0,
+          fiatAmountMinor: 0n,
+          coinAmount: 0,
+        };
+        merged.withdrawalCount += row._count._all;
+        merged.fiatAmountMinor += row._sum.fiatAmountMinor ?? 0n;
+        merged.coinAmount += row._sum.coinAmount ?? 0;
+        byCurrency.set(row.currency, merged);
+      }
+      return [...byCurrency.values()]
+        .map((merged) => ({
+          currency: merged.currency,
+          withdrawalCount: merged.withdrawalCount,
+          fiatAmountMinor: merged.fiatAmountMinor.toString(),
+          coinAmount: merged.coinAmount,
+        }))
+        .sort((a, b) => a.currency.localeCompare(b.currency));
+    };
+
+    const outstandingStatuses: CreatorWithdrawalStatus[] = [
+      CreatorWithdrawalStatus.REQUESTED,
+      CreatorWithdrawalStatus.UNDER_REVIEW,
+      CreatorWithdrawalStatus.APPROVED,
+      CreatorWithdrawalStatus.PROCESSING,
+    ];
+    const fundingRequired = mergeByCurrency(
+      rows.filter((row) => outstandingStatuses.includes(row.status)),
+    );
+    const inFlight = mergeByCurrency(
+      rows.filter((row) => row.status === CreatorWithdrawalStatus.PROCESSING),
+    );
+    const settled = mergeByCurrency(
+      rows.filter((row) => row.status === CreatorWithdrawalStatus.PAID),
+    );
+
+    const reservedCoins = reservations._sum.amount ?? 0;
+    const outstandingCoins = fundingRequired.reduce(
+      (sum, row) => sum + row.coinAmount,
+      0,
+    );
+
+    await this.prisma.financialAuditEvent.create({
+      data: {
+        actorId,
+        eventType: 'FINANCIAL_TREASURY_OVERVIEW_VIEWED',
+        subjectType: 'TREASURY_OVERVIEW',
+        metadata: {
+          outstandingWithdrawalCount: fundingRequired.reduce(
+            (sum, row) => sum + row.withdrawalCount,
+            0,
+          ),
+          outstandingFiatCurrencies: fundingRequired.map((row) => row.currency),
+          reservedCoins,
+          reservationsReconcile: reservedCoins === outstandingCoins,
+        },
+      },
+    });
+
+    return {
+      generatedAt: new Date(),
+      fundingRequired,
+      inFlight,
+      settled,
+      activeReservations: {
+        count: reservations._count._all,
+        coinAmount: reservedCoins,
+      },
+      reservationsReconcile: reservedCoins === outstandingCoins,
+    };
   }
 
   /**
