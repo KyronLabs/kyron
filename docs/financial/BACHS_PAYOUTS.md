@@ -32,10 +32,10 @@ on 11 December 2026. Nothing is invented.
 
 ### Environments and authentication
 
-| | Sandbox | Production |
-| - | - | - |
-| Key prefix | `sk_sandbox_` | `sk_live_` |
-| Base URL | `https://sandbox-api.bachs.io` | `https://api.bachs.io` |
+|            | Sandbox                        | Production             |
+| ---------- | ------------------------------ | ---------------------- |
+| Key prefix | `sk_sandbox_`                  | `sk_live_`             |
+| Base URL   | `https://sandbox-api.bachs.io` | `https://api.bachs.io` |
 
 - Requests carry `Authorization: Bearer <secret key>`.
 - Payout routes need the `payouts:read` and `payouts:write` scopes.
@@ -112,7 +112,7 @@ on 11 December 2026. Nothing is invented.
 ### Webhooks
 
 - A webhook endpoint is created in the dashboard or with `POST
-  /v1/webhooks/endpoints` (scope `webhooks:write`); it returns the endpoint's
+/v1/webhooks/endpoints` (scope `webhooks:write`); it returns the endpoint's
   signing secret **once** (`whsec_...`). The signing secret is not the API
   key, is per endpoint, and is rotatable.
 - Deliveries carry `X-Bachs-Signature-V2: t=<unix timestamp>,v1=<hmac>` (one
@@ -198,8 +198,18 @@ on 11 December 2026. Nothing is invented.
   reversed one. Anything inconsistent — an unpaid withdrawal, a
   reservation that is not settled, no succeeded attempt — is refused for
   manual reconciliation rather than forced.
-- Provider selection in `financial-ledger.module.ts`: Bachs when
-  `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
+- Treasury overview in `payout-operations.service.ts`:
+  `GET /financial-operations/treasury/overview` (ADMIN + AAL2) reports, per
+  currency, the outstanding creator liability — withdrawals whose earnings
+  are still reserved (requested, under review, approved, processing) — the
+  in-flight slice already with Bachs, and settled totals for context, with
+  all amounts in integer minor units. It also totals the coins held by
+  active reservations and flags when those coins do not exactly cover the
+  outstanding withdrawals. It is a liability view, not a cash statement:
+  whether the Bachs balance actually holds the funds is established only by
+  the provider's own records, which is exactly the unresolved treasury
+  funding question in "What is NOT yet done".
+- Provider selection in `financial-ledger.module.ts`: Bachs when `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
   environments, otherwise the disabled adapters that fail every readiness
   check. There is no fallback chain from Bachs to anything else.
 - `api/src/modules/financial-ledger/payout-bachs.spec.ts`: 31 tests covering
@@ -238,17 +248,17 @@ fails closed:
 
 ## Environment variables
 
-| Variable | Purpose | Fail behaviour when missing |
-| - | - | - |
-| `PAYOUT_PROVIDER_MODE` | `bachs`, `sandbox`, or unset | Disabled adapters; every payout readiness check fails closed |
-| `BACHS_SECRET_KEY` | Secret key; prefix selects environment | Provider reports unconfigured; API startup is unaffected |
-| `BACHS_WEBHOOK_SECRET` | Webhook endpoint signing secret (`whsec_...`) | Webhook deliveries rejected; payout submission still works |
-| `PAYOUT_BACHS_CURRENCY` | The one opened fiat corridor (default `GHS`) | Defaults to `GHS` |
-| `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
-| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`) | Defaults to `USD` |
-| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll | Polling runs every ten minutes |
-| `PAYOUT_MINIMUM_AGE` | Youngest age a creator may be paid (default `18`; may not go below the platform minimum of 13) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
-| `PAYOUT_SUPPORTED_COUNTRIES` | Countries a payout destination may name (default `GH`, the verified corridor) | Unparseable value disables destination recording entirely; an unlisted country is refused |
+| Variable                        | Purpose                                                                                        | Fail behaviour when missing                                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `PAYOUT_PROVIDER_MODE`          | `bachs`, `sandbox`, or unset                                                                   | Disabled adapters; every payout readiness check fails closed                                                 |
+| `BACHS_SECRET_KEY`              | Secret key; prefix selects environment                                                         | Provider reports unconfigured; API startup is unaffected                                                     |
+| `BACHS_WEBHOOK_SECRET`          | Webhook endpoint signing secret (`whsec_...`)                                                  | Webhook deliveries rejected; payout submission still works                                                   |
+| `PAYOUT_BACHS_CURRENCY`         | The one opened fiat corridor (default `GHS`)                                                   | Defaults to `GHS`                                                                                            |
+| `PAYOUT_BACHS_MINOR_PER_COIN`   | Exact coins-to-minor-units rate                                                                | FX provider unconfigured; quotes refused                                                                     |
+| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`)                                      | Defaults to `USD`                                                                                            |
+| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll                                                | Polling runs every ten minutes                                                                               |
+| `PAYOUT_MINIMUM_AGE`            | Youngest age a creator may be paid (default `18`; may not go below the platform minimum of 13) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
+| `PAYOUT_SUPPORTED_COUNTRIES`    | Countries a payout destination may name (default `GH`, the verified corridor)                  | Unparseable value disables destination recording entirely; an unlisted country is refused                    |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter
@@ -285,14 +295,14 @@ none of them is silently assumed:
    operators from off-provider evidence (see "What is implemented"). If Bachs
    later documents a reversal signal, it should be mapped into the same
    `REVERSED` transition through the existing reconciliation path.
-5. **Cross-currency payouts.** The integration sends same-currency payouts in
+6. **Cross-currency payouts.** The integration sends same-currency payouts in
    the configured corridor only. The `quote_id` path is documented but unused
    until a second corridor is approved.
-6. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
+7. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
    execution is approved.
-7. **Date-of-birth entry in the app.** The backend collects a date of birth
+8. **Date-of-birth entry in the app.** The backend collects a date of birth
    through `PATCH /profile` (`dateOfBirth`, `YYYY-MM-DD`, set once, never
    editable, never public) and the withdrawal gate requires it, but the
    Flutter edit-profile screen does not send the field yet, so app users

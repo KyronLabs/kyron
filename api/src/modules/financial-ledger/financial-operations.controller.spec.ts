@@ -221,4 +221,43 @@ describe('FinancialOperationsController', () => {
       'admin-1',
     );
   });
+
+  it('reads the treasury overview under the authenticated actor', async () => {
+    const getTreasuryOverviewForOperator = jest.fn().mockResolvedValue({
+      fundingRequired: [],
+      reservationsReconcile: true,
+    });
+    const module = await Test.createTestingModule({
+      controllers: [FinancialOperationsController],
+      providers: [
+        {
+          provide: PayoutOperationsService,
+          useValue: {
+            getOperationalReportForOperator,
+            requestManualReview,
+            resolveManualReview,
+            reprocessUnmatchedProviderEvent,
+            getTreasuryOverviewForOperator,
+          },
+        },
+        {
+          provide: CreatorWithdrawalsService,
+          useValue: {
+            requestApproval,
+            approve,
+            getSubmissionReadinessForOperator,
+          },
+        },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(FinancialOperationsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    await module.get(FinancialOperationsController).treasuryOverview(request);
+
+    expect(getTreasuryOverviewForOperator).toHaveBeenCalledWith('admin-1');
+  });
 });
