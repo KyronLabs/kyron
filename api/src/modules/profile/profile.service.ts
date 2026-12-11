@@ -779,38 +779,43 @@ export class ProfileService {
           })
         : Promise.resolve(),
 
-      // Update Prisma Profile
+      // Update Prisma Profile. A birth date is claimed conditionally — the
+      // update only lands on a profile whose date is still null — so two
+      // concurrent saves with different dates cannot both succeed: exactly
+      // one wins the claim and the other is refused, whatever order the
+      // database applies them in.
       bio !== undefined ||
       location !== undefined ||
       country !== undefined ||
       website !== undefined ||
       coverUrl !== undefined ||
       recordedDateOfBirth !== undefined
-        ? this.prisma.userProfile.upsert({
-            where: { userId },
-            update: {
-              bio: bio ?? undefined,
-              location: location ?? undefined,
-              // Null is an answer here: it clears the country.
-              country,
-              website: website ?? undefined,
-              coverUrl: coverUrl ?? undefined,
-              // Set exactly once; the guard above refuses a change, and the
-              // column keeps its value when this save touches other fields.
-              ...(recordedDateOfBirth !== undefined
-                ? { dateOfBirth: recordedDateOfBirth }
-                : {}),
-            },
-            create: {
+        ? recordedDateOfBirth !== undefined
+          ? this.claimDateOfBirth(
               userId,
-              bio: bio ?? null,
-              location: location ?? null,
-              country: country ?? null,
-              website: website ?? null,
-              coverUrl: coverUrl ?? null,
-              dateOfBirth: recordedDateOfBirth ?? null,
-            },
-          })
+              { bio, location, country, website, coverUrl },
+              recordedDateOfBirth,
+            )
+          : this.prisma.userProfile.upsert({
+              where: { userId },
+              update: {
+                bio: bio ?? undefined,
+                location: location ?? undefined,
+                // Null is an answer here: it clears the country.
+                country,
+                website: website ?? undefined,
+                coverUrl: coverUrl ?? undefined,
+              },
+              create: {
+                userId,
+                bio: bio ?? null,
+                location: location ?? null,
+                country: country ?? null,
+                website: website ?? null,
+                coverUrl: coverUrl ?? null,
+                dateOfBirth: null,
+              },
+            })
         : Promise.resolve(),
     ]);
 
@@ -856,6 +861,75 @@ export class ProfileService {
         (mirrored ? ' (dual-write)' : ' (Prisma only -- mirror failed)'),
     );
     return { ok: true, mirrored };
+  }
+
+  /**
+   * Records a birth date on a profile whose date is still null, atomically:
+   * the conditional update claims the row, a create covers the profile that
+   * does not exist yet, and a create that loses a race to a concurrent save
+   * falls back to claiming the winner's row. Every path either ends with
+   * this request's date recorded on a row that had none, or refuses — a
+   * recorded date is never overwritten.
+   */
+  private async claimDateOfBirth(
+    userId: string,
+    fields: {
+      bio?: string;
+      location?: string;
+      country?: string | null;
+      website?: string;
+      coverUrl?: string;
+    },
+    dateOfBirth: Date,
+  ): Promise<void> {
+    const data = {
+      bio: fields.bio ?? undefined,
+      location: fields.location ?? undefined,
+      country: fields.country,
+      website: fields.website ?? undefined,
+      coverUrl: fields.coverUrl ?? undefined,
+      dateOfBirth,
+    };
+    const claimed = await this.prisma.userProfile.updateMany({
+      where: { userId, dateOfBirth: null },
+      data,
+    });
+    if (claimed.count === 1) return;
+    const existing = await this.prisma.userProfile.findUnique({
+      where: { userId },
+      select: { dateOfBirth: true },
+    });
+    if (existing === null) {
+      try {
+        await this.prisma.userProfile.create({
+          data: {
+            userId,
+            bio: fields.bio ?? null,
+            location: fields.location ?? null,
+            country: fields.country ?? null,
+            website: fields.website ?? null,
+            coverUrl: fields.coverUrl ?? null,
+            dateOfBirth,
+          },
+        });
+        return;
+      } catch (error) {
+        const code =
+          typeof error === 'object' && error !== null
+            ? (error as { code?: unknown }).code
+            : undefined;
+        if (code !== 'P2002') throw error;
+        // Lost a create race against a concurrent save; claim its row.
+        const claimedAfterRace = await this.prisma.userProfile.updateMany({
+          where: { userId, dateOfBirth: null },
+          data,
+        });
+        if (claimedAfterRace.count === 1) return;
+      }
+    }
+    throw new BadRequestException(
+      'Your date of birth is already recorded and cannot be changed.',
+    );
   }
 
   // ==========================================

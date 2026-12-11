@@ -14,6 +14,10 @@ describe('ProfileService.updateProfile date of birth', () => {
         upsert: jest.fn(({ create }: { create: Record<string, unknown> }) =>
           Promise.resolve({ id: 'profile-1', ...create }),
         ),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'profile-1', ...data }),
+        ),
       },
       user: { update: jest.fn() },
       userInterest: { deleteMany: jest.fn(), createMany: jest.fn() },
@@ -33,13 +37,15 @@ describe('ProfileService.updateProfile date of birth', () => {
 
     await service.updateProfile('user-1', { dateOfBirth: '2008-06-15' });
 
-    expect(prisma.userProfile.upsert).toHaveBeenCalledWith(
+    expect(prisma.userProfile.updateMany).toHaveBeenCalledWith(
       partial({
-        create: partial({
+        where: partial({ userId: 'user-1', dateOfBirth: null }),
+        data: partial({
           dateOfBirth: new Date('2008-06-15T00:00:00.000Z'),
         }),
       }),
     );
+    expect(prisma.userProfile.upsert).not.toHaveBeenCalled();
     const mirroredCalls = jest.mocked(supabase.upsertProfileRow).mock
       .calls as unknown as Array<[Record<string, unknown>]>;
     expect('dateOfBirth' in mirroredCalls[0][0]).toBe(false);
@@ -53,14 +59,87 @@ describe('ProfileService.updateProfile date of birth', () => {
       dateOfBirth: '1990-02-28',
     });
 
-    expect(prisma.userProfile.upsert).toHaveBeenCalledWith(
+    expect(prisma.userProfile.updateMany).toHaveBeenCalledWith(
       partial({
-        create: partial({
+        data: partial({
           bio: 'hello',
           dateOfBirth: new Date('1990-02-28T00:00:00.000Z'),
         }),
       }),
     );
+  });
+
+  it('creates the profile with the date when none exists yet', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
+
+    await h.service.updateProfile('user-1', {
+      bio: 'hello',
+      dateOfBirth: '1990-02-28',
+    });
+
+    expect(h.prisma.userProfile.create).toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          userId: 'user-1',
+          bio: 'hello',
+          dateOfBirth: new Date('1990-02-28T00:00:00.000Z'),
+        }),
+      }),
+    );
+  });
+
+  it('refuses when a concurrent save recorded a different date first', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
+    h.prisma.userProfile.findUnique.mockResolvedValue({
+      dateOfBirth: new Date('1999-01-01'),
+    });
+
+    await expect(
+      h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.prisma.userProfile.create).not.toHaveBeenCalled();
+  });
+
+  it('claims the winner row after losing a create race to a dateless profile', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+    h.prisma.userProfile.findUnique.mockResolvedValue(null);
+    h.prisma.userProfile.create.mockRejectedValue(
+      Object.assign(new Error('unique'), { code: 'P2002' }),
+    );
+
+    await h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' });
+
+    expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses after losing a create race to a profile that already has a date', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
+    h.prisma.userProfile.findUnique.mockResolvedValue(null);
+    h.prisma.userProfile.create.mockRejectedValue(
+      Object.assign(new Error('unique'), { code: 'P2002' }),
+    );
+
+    await expect(
+      h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('rethrows a create failure that is not a profile race', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
+    h.prisma.userProfile.findUnique.mockResolvedValue(null);
+    h.prisma.userProfile.create.mockRejectedValue(new Error('disconnected'));
+
+    await expect(
+      h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' }),
+    ).rejects.toThrow('disconnected');
   });
 
   it('refuses to change or clear a recorded date', async () => {
@@ -72,6 +151,7 @@ describe('ProfileService.updateProfile date of birth', () => {
       recorded.service.updateProfile('user-1', { dateOfBirth: null }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(recorded.prisma.userProfile.upsert).not.toHaveBeenCalled();
+    expect(recorded.prisma.userProfile.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -85,6 +165,7 @@ describe('ProfileService.updateProfile date of birth', () => {
       service.updateProfile('user-1', { dateOfBirth: value }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.userProfile.upsert).not.toHaveBeenCalled();
+    expect(prisma.userProfile.updateMany).not.toHaveBeenCalled();
   });
 
   it('leaves the date alone when the save touches other fields', async () => {
@@ -97,5 +178,6 @@ describe('ProfileService.updateProfile date of birth', () => {
     const updateCall = jest.mocked(prisma.userProfile.upsert).mock
       .calls[0][0] as unknown as { update: Record<string, unknown> };
     expect('dateOfBirth' in updateCall.update).toBe(false);
+    expect(prisma.userProfile.updateMany).not.toHaveBeenCalled();
   });
 });
