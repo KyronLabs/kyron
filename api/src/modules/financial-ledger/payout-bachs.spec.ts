@@ -859,6 +859,48 @@ describe('bachs payout submission error mapping', () => {
     );
   });
 
+  it('refuses a reference lookup whose payout echoes a different reference', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = ((url: string | URL) => {
+      void url;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            total: 1,
+            items: [
+              {
+                id: 'pay_other1',
+                status: 'completed',
+                amount: '8.50',
+                currency: 'GHS',
+                reference: 'payout-someone-else',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const lookup = await new BachsBankPayoutProvider().fetchPayoutStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            idempotencyKey: 'payout:0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f',
+            providerTransferRef: null,
+          });
+          expect(lookup).toEqual({ kind: 'UNAVAILABLE' });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('treats a malformed payout response as unavailable', async () => {
     const original = globalThis.fetch;
     globalThis.fetch = (() =>

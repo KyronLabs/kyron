@@ -50,8 +50,7 @@ class StubBankProvider extends BankPayoutProvider {
 
   fetchPayoutStatus(): Promise<PayoutStatusLookup> {
     const next = this.statuses.shift();
-    if (!next) throw new Error('no scripted status');
-    return next;
+    return next ?? Promise.resolve({ kind: 'UNAVAILABLE' });
   }
 }
 
@@ -65,7 +64,23 @@ const createHarness = ({
   const createdEvents: Array<Record<string, unknown>> = [];
   const prisma = {
     payoutAttempt: {
-      findMany: jest.fn().mockResolvedValue(attempts),
+      findMany: jest
+        .fn()
+        .mockImplementation(
+          ({
+            where,
+            take,
+          }: {
+            where?: { id?: { gt?: string } };
+            take?: number;
+          }) =>
+            Promise.resolve(
+              (attempts ?? [])
+                .filter((a) => !where?.id?.gt || String(a.id) > where.id.gt)
+                .slice(0, take ?? attempts?.length ?? 0),
+            ),
+        ),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     payoutProviderEvent: {
       create: jest
@@ -246,5 +261,63 @@ describe('scheduled payout reconciliation', () => {
     const counts = await h.service.runDue();
     expect(counts.unavailable).toBe(1);
     expect(h.createdEvents).toHaveLength(0);
+  });
+
+  it('records a recovered reference on an unknown attempt before reconciling', async () => {
+    const h = createHarness({
+      attempts: [{ ...SUBMITTED_ATTEMPT, providerTransferRef: null }],
+    });
+    h.bankProvider.statuses.push(Promise.resolve(found()));
+    const counts = await h.service.runDue();
+    expect(counts.settled).toBe(1);
+    expect(h.prisma.payoutAttempt.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'attempt-1',
+        providerTransferRef: null,
+        status: {
+          in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+        },
+      },
+      data: { providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B' },
+    });
+    expect(h.reconciliation.reconcile).toHaveBeenCalledWith('event-1');
+  });
+
+  it('does not correlate when the recovered reference cannot be recorded', async () => {
+    const h = createHarness({
+      attempts: [{ ...SUBMITTED_ATTEMPT, providerTransferRef: null }],
+    });
+    h.prisma.payoutAttempt.updateMany.mockResolvedValue({ count: 0 });
+    h.bankProvider.statuses.push(Promise.resolve(found()));
+    const counts = await h.service.runDue();
+    expect(counts.settled).toBe(0);
+    expect(h.createdEvents).toHaveLength(0);
+    expect(h.reconciliation.reconcile).not.toHaveBeenCalled();
+  });
+
+  it('does not re-record a reference on an attempt that already has one', async () => {
+    const h = createHarness();
+    h.bankProvider.statuses.push(Promise.resolve(found()));
+    await h.service.runDue();
+    expect(h.prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('pages past the first batch and wraps around on the next run', async () => {
+    const attempts = Array.from({ length: 60 }, (_, i) => ({
+      ...SUBMITTED_ATTEMPT,
+      id: `attempt-${String(i + 1).padStart(3, '0')}`,
+    }));
+    const h = createHarness({ attempts });
+    const first = await h.service.runDue();
+    expect(first.unavailable).toBe(60);
+    expect(h.prisma.payoutAttempt.findMany).toHaveBeenCalledTimes(3);
+    const allCalls = jest.mocked(h.prisma.payoutAttempt.findMany).mock
+      .calls as Array<[{ where: { id?: { gt?: string } }; take?: number }]>;
+    const secondPageCall = allCalls[1][0];
+    expect(secondPageCall.where.id).toEqual({ gt: 'attempt-050' });
+    const second = await h.service.runDue();
+    expect(second.unavailable).toBe(60);
+    const firstCallOfSecondRun = allCalls[3][0];
+    expect(firstCallOfSecondRun.where.id).toBeUndefined();
   });
 });
