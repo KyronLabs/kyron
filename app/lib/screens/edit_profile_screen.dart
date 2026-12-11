@@ -374,6 +374,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
+  /// The picked date as the ISO day the API wants, built without intl: a
+  /// DateFormat takes the app's locale, and languages with no intl date data
+  /// would throw here before anything was sent.
+  String _serializeDob(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
 
@@ -384,9 +392,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         bio: _bio.text.trim(),
         country: (code: _country),
         website: _website.text.trim(),
-        dateOfBirth: _pickedDob == null
-            ? null
-            : DateFormat('yyyy-MM-dd').format(_pickedDob!),
+        dateOfBirth:
+            _pickedDob == null ? null : _serializeDob(_pickedDob!),
       );
       ref.read(currentUserProvider.notifier).refresh();
       ref.read(profileProvider(null).notifier).load(force: true);
