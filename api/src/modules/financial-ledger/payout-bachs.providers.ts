@@ -529,9 +529,18 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
       }
       const items = Array.isArray(payload?.['items']) ? payload['items'] : null;
       if (!items || items.length !== 1) return { kind: 'NOT_FOUND' };
-      return normalizeBachsPayoutResponse(
-        items[0] as Record<string, unknown> | null,
-      );
+      const found = items[0] as Record<string, unknown> | null;
+      // The list endpoint matched on the reference server-side; when the
+      // payout echoes one back, it must be the exact reference the
+      // submission carried before anything is correlated with an attempt.
+      if (
+        found &&
+        typeof found['reference'] === 'string' &&
+        found['reference'] !== reference
+      ) {
+        return { kind: 'UNAVAILABLE' };
+      }
+      return normalizeBachsPayoutResponse(found);
     } catch {
       return { kind: 'UNAVAILABLE' };
     }

@@ -19,6 +19,16 @@ import { PayoutReconciliationService } from './payout-reconciliation.service';
 
 const POLL_INTERVAL_MS = 10 * 60_000;
 const BATCH = 50;
+/** The most attempts one run may look up on the provider. */
+const MAX_ATTEMPTS_PER_RUN = 200;
+
+interface PolledPayoutAttempt {
+  id: string;
+  providerCode: string;
+  idempotencyKey: string;
+  providerTransferRef: string | null;
+  withdrawal: { id: string; fiatAmountMinor: bigint; currency: string };
+}
 
 /**
  * The poller behind the webhooks. Webhooks can arrive late, out of order or
@@ -48,6 +58,8 @@ export class ScheduledPayoutReconciliationService
   private readonly log = new Logger(ScheduledPayoutReconciliationService.name);
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  /** The id the next run continues from; null starts from the beginning. */
+  private pollingCursor: string | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -88,26 +100,43 @@ export class ScheduledPayoutReconciliationService
     if (this.running || !this.bankProvider.isConfigured()) return idle;
     this.running = true;
     try {
-      const attempts = await this.prisma.payoutAttempt.findMany({
-        where: {
-          providerCode: this.bankProvider.providerCode,
-          status: {
-            in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+      // Selection walks the eligible attempts in id order from where the
+      // last run stopped, wrapping around when it reaches the end, so a
+      // block of old attempts that stays unresolved cannot permanently
+      // starve newer ones out of a bounded window.
+      const selected: PolledPayoutAttempt[] = [];
+      let cursor = this.pollingCursor;
+      while (selected.length < MAX_ATTEMPTS_PER_RUN) {
+        const page = await this.prisma.payoutAttempt.findMany({
+          where: {
+            providerCode: this.bankProvider.providerCode,
+            status: {
+              in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+            },
+            withdrawal: { status: CreatorWithdrawalStatus.PROCESSING },
+            ...(cursor ? { id: { gt: cursor } } : {}),
           },
-          withdrawal: { status: CreatorWithdrawalStatus.PROCESSING },
-        },
-        select: {
-          id: true,
-          providerCode: true,
-          idempotencyKey: true,
-          providerTransferRef: true,
-          withdrawal: {
-            select: { id: true, fiatAmountMinor: true, currency: true },
+          select: {
+            id: true,
+            providerCode: true,
+            idempotencyKey: true,
+            providerTransferRef: true,
+            withdrawal: {
+              select: { id: true, fiatAmountMinor: true, currency: true },
+            },
           },
-        },
-        orderBy: { createdAt: 'asc' },
-        take: BATCH,
-      });
+          orderBy: { id: 'asc' },
+          take: BATCH,
+        });
+        if (!page.length) {
+          cursor = null;
+          break;
+        }
+        selected.push(...page);
+        cursor = page[page.length - 1].id;
+      }
+      this.pollingCursor = cursor;
+      const attempts = selected;
       const counts = { ...idle };
       for (const attempt of attempts) {
         let lookup: PayoutStatusLookup;
@@ -172,14 +201,36 @@ export class ScheduledPayoutReconciliationService
    * something the poller adjudicates.
    */
   private async recordTerminalOutcome(
-    attempt: {
-      id: string;
-      idempotencyKey: string;
-      providerTransferRef: string | null;
-    },
+    attempt: PolledPayoutAttempt,
     lookup: Extract<PayoutStatusLookup, { kind: 'FOUND' }>,
   ): Promise<'settled' | 'failed' | 'skipped'> {
     const succeeded = lookup.status === 'completed';
+    // An UNKNOWN attempt records no transfer reference, but reconciliation
+    // matches events by reference when one is present, so a recovered
+    // payout would never find its attempt. Correlation here is sound: the
+    // lookup found this payout by the exact reference the submission
+    // carried, and references are unique per provider account. Recording
+    // the reference restores exactly what a submission response would have
+    // written; if another writer recorded a different one in the meantime,
+    // the run stops instead of adjudicating.
+    if (attempt.providerTransferRef === null) {
+      const claimed = await this.prisma.payoutAttempt.updateMany({
+        where: {
+          id: attempt.id,
+          providerTransferRef: null,
+          status: {
+            in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+          },
+        },
+        data: { providerTransferRef: lookup.providerTransferRef },
+      });
+      if (claimed.count !== 1) {
+        this.log.error(
+          `Payout attempt ${attempt.id} changed while a recovered payout reference was being recorded; manual reconciliation is required.`,
+        );
+        return 'skipped';
+      }
+    }
     const providerEventId = `poll:${lookup.providerTransferRef}:${lookup.status}`;
     const payloadHash = createHash('sha256')
       .update(
