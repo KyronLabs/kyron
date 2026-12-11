@@ -117,10 +117,28 @@ describe('ProfileService.updateProfile date of birth', () => {
     expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(2);
   });
 
+  it('claims the date when a concurrent save created a dateless row first', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+    h.prisma.userProfile.findUnique.mockResolvedValue({
+      dateOfBirth: null,
+    });
+
+    await h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' });
+
+    expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(2);
+    expect(h.prisma.userProfile.create).not.toHaveBeenCalled();
+  });
+
   it('refuses after losing a create race to a profile that already has a date', async () => {
     const h = serviceWith(null);
     h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
-    h.prisma.userProfile.findUnique.mockResolvedValue(null);
+    h.prisma.userProfile.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ dateOfBirth: new Date('1999-05-05') });
     h.prisma.userProfile.create.mockRejectedValue(
       Object.assign(new Error('unique'), { code: 'P2002' }),
     );
@@ -129,6 +147,19 @@ describe('ProfileService.updateProfile date of birth', () => {
       h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(2);
+    expect(h.prisma.userProfile.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up refusing rather than spinning on a pathological interleaving', async () => {
+    const h = serviceWith(null);
+    h.prisma.userProfile.updateMany.mockResolvedValue({ count: 0 });
+    h.prisma.userProfile.findUnique.mockResolvedValue({ dateOfBirth: null });
+
+    await expect(
+      h.service.updateProfile('user-1', { dateOfBirth: '2008-06-15' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.prisma.userProfile.updateMany).toHaveBeenCalledTimes(3);
+    expect(h.prisma.userProfile.create).not.toHaveBeenCalled();
   });
 
   it('rethrows a create failure that is not a profile race', async () => {

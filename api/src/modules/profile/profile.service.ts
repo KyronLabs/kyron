@@ -890,42 +890,47 @@ export class ProfileService {
       coverUrl: fields.coverUrl ?? undefined,
       dateOfBirth,
     };
-    const claimed = await this.prisma.userProfile.updateMany({
-      where: { userId, dateOfBirth: null },
-      data,
-    });
-    if (claimed.count === 1) return;
-    const existing = await this.prisma.userProfile.findUnique({
-      where: { userId },
-      select: { dateOfBirth: true },
-    });
-    if (existing === null) {
-      try {
-        await this.prisma.userProfile.create({
-          data: {
-            userId,
-            bio: fields.bio ?? null,
-            location: fields.location ?? null,
-            country: fields.country ?? null,
-            website: fields.website ?? null,
-            coverUrl: fields.coverUrl ?? null,
-            dateOfBirth,
-          },
-        });
-        return;
-      } catch (error) {
-        const code =
-          typeof error === 'object' && error !== null
-            ? (error as { code?: unknown }).code
-            : undefined;
-        if (code !== 'P2002') throw error;
-        // Lost a create race against a concurrent save; claim its row.
-        const claimedAfterRace = await this.prisma.userProfile.updateMany({
-          where: { userId, dateOfBirth: null },
-          data,
-        });
-        if (claimedAfterRace.count === 1) return;
+    // A concurrent save that does not carry a birth date — an avatar upload,
+    // an ordinary profile edit — can create or rewrite the row between this
+    // save's steps, so a failed claim is retried against whatever is there
+    // now. Only a row that has acquired a birth date ends the retry, with a
+    // refusal; a bounded number of rounds keeps a pathological interleaving
+    // from spinning.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const claimed = await this.prisma.userProfile.updateMany({
+        where: { userId, dateOfBirth: null },
+        data,
+      });
+      if (claimed.count === 1) return;
+      const existing = await this.prisma.userProfile.findUnique({
+        where: { userId },
+        select: { dateOfBirth: true },
+      });
+      if (existing === null) {
+        try {
+          await this.prisma.userProfile.create({
+            data: {
+              userId,
+              bio: fields.bio ?? null,
+              location: fields.location ?? null,
+              country: fields.country ?? null,
+              website: fields.website ?? null,
+              coverUrl: fields.coverUrl ?? null,
+              dateOfBirth,
+            },
+          });
+          return;
+        } catch (error) {
+          const code =
+            typeof error === 'object' && error !== null
+              ? (error as { code?: unknown }).code
+              : undefined;
+          if (code !== 'P2002') throw error;
+          // Lost a create race against a concurrent save; claim its row.
+          continue;
+        }
       }
+      if (existing.dateOfBirth) break;
     }
     throw new BadRequestException(
       'Your date of birth is already recorded and cannot be changed.',
