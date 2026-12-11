@@ -588,7 +588,7 @@ describe('NotificationsService', () => {
 
       expect(where.withdrawal).toMatchObject({
         creatorId: ME,
-        status: { in: ['PAID', 'FAILED'] },
+        status: { in: ['PAID', 'FAILED', 'REVERSED'] },
       });
     });
 
