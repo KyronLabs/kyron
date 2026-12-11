@@ -711,10 +711,54 @@ export class ProfileService {
       website?: string;
       coverUrl?: string;
       interests?: string[];
+      dateOfBirth?: string | null;
     },
   ) {
     const { name, bio, location, country, website, coverUrl, interests } =
       payload;
+
+    // A date of birth is what payout eligibility reads, so it is recorded
+    // once and never edited: an editable birth date is an editable age, and
+    // the withdrawal gate fails closed on an unknown one. Plausible only:
+    // a real calendar date in the past, not so far back nobody was born.
+    let recordedDateOfBirth: Date | undefined;
+    if (payload.dateOfBirth !== undefined) {
+      const existing = await this.prisma.userProfile.findUnique({
+        where: { userId },
+        select: { dateOfBirth: true },
+      });
+      if (existing?.dateOfBirth) {
+        throw new BadRequestException(
+          'Your date of birth is already recorded and cannot be changed.',
+        );
+      }
+      if (payload.dateOfBirth !== null) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(payload.dateOfBirth);
+        const parsed = match
+          ? new Date(
+              Date.UTC(
+                Number(match[1]),
+                Number(match[2]) - 1,
+                Number(match[3]),
+              ),
+            )
+          : null;
+        const valid =
+          parsed !== null &&
+          !Number.isNaN(parsed.getTime()) &&
+          parsed.getUTCFullYear() === Number(match![1]) &&
+          parsed.getUTCMonth() === Number(match![2]) - 1 &&
+          parsed.getUTCDate() === Number(match![3]) &&
+          parsed.getTime() <= Date.now() &&
+          Number(match![1]) >= 1900;
+        if (!valid) {
+          throw new BadRequestException(
+            'dateOfBirth must be a real calendar date in the past.',
+          );
+        }
+        recordedDateOfBirth = parsed;
+      }
+    }
 
     // A verified account that renames itself loses the badge: the badge says
     // somebody checked the account is who its name says, and a new name is
@@ -740,7 +784,8 @@ export class ProfileService {
       location !== undefined ||
       country !== undefined ||
       website !== undefined ||
-      coverUrl !== undefined
+      coverUrl !== undefined ||
+      recordedDateOfBirth !== undefined
         ? this.prisma.userProfile.upsert({
             where: { userId },
             update: {
@@ -750,6 +795,11 @@ export class ProfileService {
               country,
               website: website ?? undefined,
               coverUrl: coverUrl ?? undefined,
+              // Set exactly once; the guard above refuses a change, and the
+              // column keeps its value when this save touches other fields.
+              ...(recordedDateOfBirth !== undefined
+                ? { dateOfBirth: recordedDateOfBirth }
+                : {}),
             },
             create: {
               userId,
@@ -758,6 +808,7 @@ export class ProfileService {
               country: country ?? null,
               website: website ?? null,
               coverUrl: coverUrl ?? null,
+              dateOfBirth: recordedDateOfBirth ?? null,
             },
           })
         : Promise.resolve(),

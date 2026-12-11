@@ -201,7 +201,11 @@ fails closed:
   showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18, never
   below the platform's own minimum of 13). An unknown age is refused, not
   routed to review: a minor is never paid, and neither is an account whose
-  age nobody knows.
+  age nobody knows. The date is collected through `PATCH /profile`
+  (`dateOfBirth`, `YYYY-MM-DD`), recorded exactly once, validated as a real
+  past calendar date, never mirrored publicly, and locked once set — an
+  editable birth date is an editable age. The Flutter edit-profile screen
+  does not send this field yet (see "What is NOT yet done").
 - **Country.** A payout destination may name only a country on
   `PAYOUT_SUPPORTED_COUNTRIES` (default `GH` — the one corridor the provider
   has actually been verified for). The list widens only when operations
@@ -261,6 +265,12 @@ none of them is silently assumed:
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
    execution is approved.
+7. **Date-of-birth entry in the app.** The backend collects a date of birth
+   through `PATCH /profile` (`dateOfBirth`, `YYYY-MM-DD`, set once, never
+   editable, never public) and the withdrawal gate requires it, but the
+   Flutter edit-profile screen does not send the field yet, so app users
+   cannot complete the flow end to end. Until the screen adds it, the gate
+   is testable only through the API.
 
 ## Production activation gates
 
