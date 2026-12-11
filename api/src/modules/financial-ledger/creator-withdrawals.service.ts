@@ -338,6 +338,117 @@ export class CreatorWithdrawalsService {
     return readCreatorWithdrawalPolicy();
   }
 
+  /**
+   * A provider quote is only as good as its shape: anything off — a currency
+   * that does not match the destination, a non-positive amount, an expired
+   * quote — would corrupt the withdrawal's fiat figure, so the quote is
+   * refused rather than trusted.
+   */
+  private assertQuoteUsable(quote: FxQuoteResult, currency: string): void {
+    if (
+      quote.currency !== currency ||
+      !/^[A-Z]{3}$/.test(quote.currency) ||
+      !quote.providerCode.trim() ||
+      quote.providerCode.length > 40 ||
+      (quote.providerQuoteRef?.length ?? 0) > 255 ||
+      quote.targetAmountMinor <= 0n ||
+      quote.targetAmountMinor > MAX_POSTGRES_BIGINT ||
+      quote.rateNumerator <= 0n ||
+      quote.rateNumerator > MAX_POSTGRES_BIGINT ||
+      quote.rateDenominator <= 0n ||
+      quote.rateDenominator > MAX_POSTGRES_BIGINT ||
+      !Number.isFinite(quote.expiresAt.getTime()) ||
+      quote.expiresAt <= new Date()
+    ) {
+      throw new BadRequestException(
+        'The FX provider returned an invalid quote.',
+      );
+    }
+  }
+
+  /**
+   * What a withdrawal of [coinAmount] coins to [destinationId] would pay out,
+   * without reserving anything. The estimate the withdrawal request itself
+   * shows is priced again at submission, so this is advisory: it exists so
+   * the app can disclose the payout amount, fees included, before the
+   * creator commits. It passes the same eligibility gates as the request so
+   * it never shows a number a request would refuse.
+   */
+  async quoteWithdrawal(input: {
+    creatorId: string;
+    destinationId: string;
+    coinAmount: number;
+  }) {
+    const policy = this.policy();
+    if (!policy.enabled || policy.minimumCoins === null) {
+      throw new ServiceUnavailableException(
+        'Creator withdrawals are not enabled.',
+      );
+    }
+    if (
+      !Number.isSafeInteger(input.coinAmount) ||
+      input.coinAmount <= 0 ||
+      input.coinAmount > MAX_POSTGRES_INT ||
+      input.coinAmount < policy.minimumCoins
+    ) {
+      throw new BadRequestException(
+        'The withdrawal amount is below the configured minimum or invalid.',
+      );
+    }
+    if (!this.fxProvider.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'No foreign-exchange quote provider has been configured.',
+      );
+    }
+
+    const minimumAge = readPayoutMinimumAge();
+    if (minimumAge === null) {
+      throw new ServiceUnavailableException(
+        'Payout eligibility is not configured.',
+      );
+    }
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId: input.creatorId },
+      select: { dateOfBirth: true },
+    });
+    if (
+      !profile?.dateOfBirth ||
+      completedYearsAt(profile.dateOfBirth, new Date()) < minimumAge
+    ) {
+      throw new ForbiddenException(
+        'Creator payouts are not available to this account.',
+      );
+    }
+
+    const destination = await this.prisma.payoutDestination.findFirst({
+      where: {
+        id: input.destinationId,
+        creatorId: input.creatorId,
+        status: PayoutDestinationStatus.ACTIVE,
+      },
+    });
+    if (!destination) {
+      throw new NotFoundException(
+        'An active payout destination was not found.',
+      );
+    }
+
+    const quote = await this.fxProvider.quote({
+      creatorId: input.creatorId,
+      coinAmount: input.coinAmount,
+      targetCurrency: destination.currency,
+    });
+    this.assertQuoteUsable(quote, destination.currency);
+
+    return {
+      currency: quote.currency,
+      fiatAmountMinor: quote.targetAmountMinor.toString(),
+      rateNumerator: quote.rateNumerator.toString(),
+      rateDenominator: quote.rateDenominator.toString(),
+      expiresAt: quote.expiresAt.toISOString(),
+    };
+  }
+
   async request(input: {
     creatorId: string;
     destinationId: string;
@@ -436,25 +547,7 @@ export class CreatorWithdrawalsService {
       targetCurrency: destination.currency,
     });
     const now = new Date();
-    if (
-      quote.currency !== destination.currency ||
-      !/^[A-Z]{3}$/.test(quote.currency) ||
-      !quote.providerCode.trim() ||
-      quote.providerCode.length > 40 ||
-      (quote.providerQuoteRef?.length ?? 0) > 255 ||
-      quote.targetAmountMinor <= 0n ||
-      quote.targetAmountMinor > MAX_POSTGRES_BIGINT ||
-      quote.rateNumerator <= 0n ||
-      quote.rateNumerator > MAX_POSTGRES_BIGINT ||
-      quote.rateDenominator <= 0n ||
-      quote.rateDenominator > MAX_POSTGRES_BIGINT ||
-      !Number.isFinite(quote.expiresAt.getTime()) ||
-      quote.expiresAt <= now
-    ) {
-      throw new BadRequestException(
-        'The FX provider returned an invalid quote.',
-      );
-    }
+    this.assertQuoteUsable(quote, destination.currency);
 
     const reservation = await this.earnings.reserve({
       creatorId: input.creatorId,

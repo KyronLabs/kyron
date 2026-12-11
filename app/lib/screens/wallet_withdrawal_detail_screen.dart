@@ -49,7 +49,8 @@ class _WalletWithdrawalDetailScreenState
       name: withdrawal.currency,
       decimalDigits: 2,
     ).format(int.parse(withdrawal.fiatAmountMinor) / 100);
-    final failed = withdrawal.status == 'FAILED';
+    final unsuccessful =
+        withdrawal.status == 'FAILED' || withdrawal.status == 'REVERSED';
     final destination = withdrawal.destination;
     return Scaffold(
       appBar: KyronAppBar(
@@ -105,7 +106,7 @@ class _WalletWithdrawalDetailScreenState
                     .add_jm()
                     .format(withdrawal.completedAt!),
               ),
-            if (failed && withdrawal.failureCode != null)
+            if (unsuccessful && withdrawal.failureCode != null)
               _Row(
                 label: strings.ui(
                   'ui_payouts_failed_reason',
@@ -186,6 +187,8 @@ String _statusLabel(AppLocalizations strings, String status) {
     'FAILED' => strings.ui('ui_payouts_status_failed', 'Failed'),
     'PROCESSING' => strings.ui('ui_payouts_status_processing', 'Processing'),
     'APPROVED' => strings.ui('ui_payouts_status_approved', 'Approved'),
+    'CANCELLED' => strings.ui('ui_payouts_status_cancelled', 'Cancelled'),
+    'REVERSED' => strings.ui('ui_payouts_status_reversed', 'Reversed'),
     'UNDER_REVIEW' =>
       strings.ui('ui_payouts_status_under_review', 'Under review'),
     _ => strings.ui('ui_payouts_status_requested', 'Requested'),
@@ -222,6 +225,7 @@ String _attemptLabel(AppLocalizations strings, String status) {
   return switch (status) {
     'SUCCEEDED' => strings.ui('ui_payouts_status_paid', 'Paid'),
     'FAILED' => strings.ui('ui_payouts_status_failed', 'Failed'),
+    'UNKNOWN' => strings.ui('ui_payouts_status_checking', 'Checking'),
     _ => strings.ui('ui_payouts_status_processing', 'Processing'),
   };
 }

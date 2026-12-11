@@ -1,4 +1,6 @@
 // lib/screens/payouts_screen.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -309,10 +311,87 @@ class _RequestWithdrawalSheetState
   String? _destinationId;
   bool _busy = false;
 
+  Timer? _quoteTimer;
+
+  /// The latest priced estimate, and the destination/amount it was priced
+  /// for. A slower answer for an older ask must not overwrite the newer one,
+  /// so every fetch carries its stamp and only a current one is shown.
+  WithdrawalQuote? _quote;
+  bool _quoteFailed = false;
+  String _quoteStamp = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _amount.addListener(_scheduleQuote);
+  }
+
   @override
   void dispose() {
+    _quoteTimer?.cancel();
     _amount.dispose();
     super.dispose();
+  }
+
+  /// Prices the withdrawal while the reader chooses, so the payout amount,
+  /// fees included, is on the sheet before they commit. Nothing here
+  /// reserves anything: the request is priced again when it is submitted.
+  void _scheduleQuote() {
+    final destinationId = _destinationId ?? widget.destinations.first.id;
+    final amount = int.tryParse(_amount.text.trim());
+    _quoteTimer?.cancel();
+    if (amount == null || amount <= 0) {
+      setState(() {
+        _quote = null;
+        _quoteFailed = false;
+        _quoteStamp = '';
+      });
+      return;
+    }
+    final stamp = '$destinationId/$amount';
+    _quoteStamp = stamp;
+    _quoteTimer = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final quote = await ref.read(payoutsRepositoryProvider).quote(
+              destinationId: destinationId,
+              coinAmount: amount,
+            );
+        if (!mounted || _quoteStamp != stamp) return;
+        setState(() {
+          _quote = quote;
+          _quoteFailed = false;
+        });
+      } catch (_) {
+        if (!mounted || _quoteStamp != stamp) return;
+        setState(() => _quoteFailed = true);
+      }
+    });
+  }
+
+  /// The estimate line under the amount, or null while there is nothing
+  /// truthful to say.
+  String? _quoteLine() {
+    final quote = _quote;
+    if (quote != null) {
+      final minor = int.tryParse(quote.fiatAmountMinor);
+      if (minor == null) return null;
+      final locale = Localizations.localeOf(context).toString();
+      final fiat = NumberFormat.simpleCurrency(
+        locale: locale,
+        name: quote.currency,
+        decimalDigits: 2,
+      ).format(minor / 100);
+      final afterFees = AppLocalizations.of(context).ui(
+        'ui_payouts_quote_after_fees',
+        'paid out, after payout fees',
+      );
+      return '≈ $fiat $afterFees';
+    }
+    if (_quoteFailed) {
+      return AppLocalizations.of(context)
+          .ui('ui_payouts_quote_unavailable', 'Estimate unavailable right now');
+    }
+    return null;
   }
 
   Future<void> _submit() async {
@@ -424,6 +503,7 @@ class _RequestWithdrawalSheetState
                       onChanged: (value) {
                         HapticFeedback.selectionClick();
                         setState(() => _destinationId = value);
+                        _scheduleQuote();
                       },
                       title: Text(destination.label),
                       subtitle: Text(
@@ -441,6 +521,13 @@ class _RequestWithdrawalSheetState
                       ),
                     ),
                   ),
+                  if (_quoteLine() != null) ...[
+                    const SizedBox(height: SpacingTokens.space8),
+                    Text(
+                      _quoteLine()!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                   const SizedBox(height: SpacingTokens.space12),
                   Text(
                     strings.ui(

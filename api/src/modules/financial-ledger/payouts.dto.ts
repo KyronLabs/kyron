@@ -1,4 +1,4 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
@@ -99,4 +99,16 @@ export class RecordPayoutDestinationDto {
   @Transform(trimmed)
   @Matches(/^[0-9]{4}$/)
   accountLast4?: string;
+}
+
+/** A creator's read-only ask for what a withdrawal would pay out. */
+export class QuoteWithdrawalDto {
+  @IsUUID()
+  destinationId!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  coinAmount!: number;
 }

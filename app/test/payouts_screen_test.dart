@@ -16,11 +16,17 @@ import 'package:kyron_app/widgets/action_button.dart';
 /// explainer, and the request flow -- which needs a destination to be
 /// selectable and refuses an unreadable amount.
 class _Payouts extends Fake implements PayoutsRepository {
-  _Payouts({this.destinationList, this.withdrawalList, this.onRequest});
+  _Payouts({
+    this.destinationList,
+    this.withdrawalList,
+    this.onRequest,
+    this.quoteFor,
+  });
 
   final List<PayoutDestination>? destinationList;
   final List<CreatorWithdrawal>? withdrawalList;
   final CreatorWithdrawal? Function(String, int)? onRequest;
+  final WithdrawalQuote? Function(String, int)? quoteFor;
 
   final List<({String destinationId, int coinAmount})> requested = [];
 
@@ -41,6 +47,18 @@ class _Payouts extends Fake implements PayoutsRepository {
   @override
   Future<List<PayoutDestination>> destinations() async =>
       destinationList ?? const [];
+
+  @override
+  Future<WithdrawalQuote> quote({
+    required String destinationId,
+    required int coinAmount,
+  }) async {
+    final priced = quoteFor?.call(destinationId, coinAmount);
+    if (priced == null) {
+      throw _refusal();
+    }
+    return priced;
+  }
 
   @override
   Future<List<CreatorWithdrawal>> withdrawals() async =>
@@ -252,5 +270,67 @@ void main() {
 
     expect(payouts.requested, isEmpty);
     expect(find.textContaining('how many coins'), findsOneWidget);
+  });
+
+  testWidgets('the payout amount is disclosed before the request is made', (
+    tester,
+  ) async {
+    final payouts = _Payouts(
+      destinationList: [_destination()],
+      withdrawalList: [],
+      quoteFor: (destinationId, coinAmount) =>
+          destinationId == 'dest-1' && coinAmount == 100
+              ? const WithdrawalQuote(currency: 'USD', fiatAmountMinor: '850')
+              : null,
+    );
+    await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
+
+    await tester.tap(find.text('Request a withdrawal'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('after payout fees'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('after payout fees'), findsOneWidget);
+    expect(find.textContaining(r'$8.50'), findsOneWidget);
+  });
+
+  testWidgets('a broken quote says so rather than showing a number', (
+    tester,
+  ) async {
+    final payouts = _Payouts(
+      destinationList: [_destination()],
+      withdrawalList: [],
+    );
+    await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
+
+    await tester.tap(find.text('Request a withdrawal'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Estimate unavailable'), findsOneWidget);
+    expect(find.textContaining('after payout fees'), findsNothing);
+  });
+
+  testWidgets('a reversed withdrawal says reversed, not requested', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 960);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WalletWithdrawalDetailScreen(
+          withdrawal: _withdrawal(status: 'REVERSED'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reversed'), findsOneWidget);
   });
 }

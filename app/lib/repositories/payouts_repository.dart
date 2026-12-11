@@ -34,6 +34,23 @@ class PayoutsRepository {
         .toList();
   }
 
+  /// What [coinAmount] coins would pay out to [destinationId], priced by the
+  /// server without reserving anything. Nothing is committed: the request
+  /// itself is priced again at submission.
+  Future<WithdrawalQuote> quote({
+    required String destinationId,
+    required int coinAmount,
+  }) async {
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      '/payouts/quote',
+      queryParameters: {
+        'destinationId': destinationId,
+        'coinAmount': coinAmount,
+      },
+    );
+    return WithdrawalQuote.fromJson(res.data ?? const {});
+  }
+
   /// Asks to convert [coinAmount] of reserved earnings into a bank payout to
   /// [destinationId]. [idempotencyKey] is made once per press and reused for
   /// any retry.

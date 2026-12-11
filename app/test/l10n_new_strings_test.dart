@@ -161,6 +161,11 @@ void main() {
     'ui_post_demoted_short',
     'profile_date_of_birth',
     'profile_date_of_birth_locked',
+    'ui_payouts_quote_after_fees',
+    'ui_payouts_quote_unavailable',
+    'ui_payouts_status_cancelled',
+    'ui_payouts_status_reversed',
+    'ui_payouts_status_checking',
   };
 
   final used = <String, String>{};
