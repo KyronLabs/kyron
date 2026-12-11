@@ -1,3 +1,4 @@
+import 'package:kyron_app/widgets/skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,6 +125,16 @@ ActionButton _button(WidgetTester tester, String label) =>
     tester.widget<ActionButton>(
       find.ancestor(of: find.text(label), matching: find.byType(ActionButton)),
     );
+
+class _OfflineThenOnline extends CurrentUserRepository {
+  _OfflineThenOnline() : super(ApiClient());
+  int attempts = 0;
+  @override
+  Future<CurrentUser> fetchMe({bool force = false}) async {
+    if (++attempts < 3) throw StateError('Offline');
+    return _me();
+  }
+}
 
 class _Answers extends CurrentUserRepository {
   _Answers(this.user) : super(ApiClient());
@@ -289,7 +300,7 @@ void main() {
       await tester.tap(find.text('Withdraw the request'));
       await tester.pumpAndSettle();
       expect(repo.withdrawn, 1);
-      expect(find.text('Ask to be verified'), findsOneWidget);
+      expect(find.text('Before you ask'), findsOneWidget);
       await tester.pump(const Duration(seconds: 6));
     });
 
@@ -333,23 +344,16 @@ void main() {
           ],
         ),
       );
+      await tester.tap(find.text('Before you ask'));
+      await tester.pumpAndSettle();
       expect(find.text('Edit your profile'), findsOneWidget);
       expect(
         find.text('Everything above needs a tick before you can ask.'),
         findsOneWidget,
       );
 
-      // Even a complete form waits on the profile.
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Who you are'),
-        'I report on the city council for the Gazette.',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Where we can check'),
-        'https://gazette.example/staff/ada',
-      );
-      await tester.pump();
-      expect(_button(tester, 'Ask to be verified').onPressed, isNull);
+      expect(_button(tester, 'Continue').onPressed, isNull);
+      expect(find.byType(TextField), findsNothing);
     });
 
     testWidgets('asks with who you are and a link that proves it', (
@@ -363,7 +367,11 @@ void main() {
           requirements: _all,
         ),
       );
+      await tester.tap(find.text('Before you ask'));
+      await tester.pumpAndSettle();
       expect(find.text('Edit your profile'), findsNothing);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
       expect(_button(tester, 'Ask to be verified').onPressed, isNull);
 
       await tester.tap(find.text('Journalist'));
@@ -422,13 +430,32 @@ void main() {
     double top(WidgetTester tester, Finder finder) =>
         tester.getTopLeft(finder).dy;
 
+    testWidgets('keeps the skeleton until the profile retry succeeds',
+        (tester) async {
+      final repo = _OfflineThenOnline();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [currentUserRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+            home: Scaffold(body: SlidingDrawerContent(onCloseDrawer: () {}))),
+      ));
+      await tester.pump();
+      expect(find.byType(SkeletonGroup), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(find.byType(SkeletonGroup), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(find.text('Ada Lovelace'), findsOneWidget);
+      expect(repo.attempts, 3);
+    });
+
     testWidgets('offers the badge to an account without it, last', (
       tester,
     ) async {
       await _drawer(tester, verified: false);
       final card = find.byKey(const ValueKey('drawer-verification'));
       expect(card, findsOneWidget);
-      expect(find.text('Get verified'), findsOneWidget);
+      expect(find.text('Get verified on Kyron'), findsOneWidget);
       // After everything somebody opens the menu to reach.
       expect(
         top(tester, card),

@@ -589,7 +589,20 @@ void main() {
 
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
-      expect(find.text('Opened'), findsOneWidget);
+      final opened = find.text('Opened');
+      expect(find.byType(OnceGhostTile), findsNothing);
+      expect(tester.widget<Text>(opened).textSpan!.style!.fontStyle,
+          FontStyle.italic);
+      final bubble =
+          find.ancestor(of: opened, matching: find.byType(Container)).first;
+      final size = tester.getSize(bubble);
+      expect(
+          size.width,
+          closeTo(
+              tester.getSize(find.byKey(const ValueKey("once-label"))).width +
+                  28,
+              1));
+      expect(size.height, lessThan(tile.height / 2));
     });
 
     testWidgets('a voice note keeps its line in a bubble, not a tile', (
