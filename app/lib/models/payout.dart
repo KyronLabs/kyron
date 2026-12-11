@@ -178,3 +178,30 @@ class CreatorWithdrawal {
 
 DateTime? _date(Object? value) =>
     value is String ? DateTime.parse(value) : null;
+
+/// What a withdrawal of some coins to a destination would pay out, priced by
+/// the server before anything is reserved. The final request is priced again,
+/// so this is an estimate the app shows before the creator commits.
+class WithdrawalQuote {
+  final String currency;
+
+  /// What lands in the payout account, in minor units, payout fees included.
+  final String fiatAmountMinor;
+
+  const WithdrawalQuote({
+    required this.currency,
+    required this.fiatAmountMinor,
+  });
+
+  factory WithdrawalQuote.fromJson(Map<String, dynamic> json) {
+    final currency = json['currency'];
+    final fiatAmountMinor = json['fiatAmountMinor'];
+    if (currency is! String || fiatAmountMinor is! String) {
+      throw const FormatException('Incomplete withdrawal quote');
+    }
+    return WithdrawalQuote(
+      currency: currency,
+      fiatAmountMinor: fiatAmountMinor,
+    );
+  }
+}

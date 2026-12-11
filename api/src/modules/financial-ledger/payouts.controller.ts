@@ -1,8 +1,16 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { CreatorWithdrawalsService } from './creator-withdrawals.service';
-import { RequestWithdrawalDto } from './payouts.dto';
+import { QuoteWithdrawalDto, RequestWithdrawalDto } from './payouts.dto';
 
 /**
  * The creator's own payout surface. Authentication is verified by AuthGuard;
@@ -18,6 +26,16 @@ export class PayoutsController {
   @Get('destinations')
   destinations(@Req() request: AuthRequest) {
     return this.withdrawals.listDestinations(request.user.id);
+  }
+
+  /** What a withdrawal would pay out, priced but nothing reserved. */
+  @Get('quote')
+  quote(@Req() request: AuthRequest, @Query() query: QuoteWithdrawalDto) {
+    return this.withdrawals.quoteWithdrawal({
+      creatorId: request.user.id,
+      destinationId: query.destinationId,
+      coinAmount: query.coinAmount,
+    });
   }
 
   /** Idempotent withdrawal request against reserved available earnings. */
