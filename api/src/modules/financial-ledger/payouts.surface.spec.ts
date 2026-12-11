@@ -110,6 +110,18 @@ describe('creator payout surface', () => {
   });
 
   describe('recordDestination', () => {
+    const previousSupportedCountries = process.env.PAYOUT_SUPPORTED_COUNTRIES;
+    beforeAll(() => {
+      process.env.PAYOUT_SUPPORTED_COUNTRIES = 'GH,US';
+    });
+    afterAll(() => {
+      if (previousSupportedCountries === undefined) {
+        delete process.env.PAYOUT_SUPPORTED_COUNTRIES;
+      } else {
+        process.env.PAYOUT_SUPPORTED_COUNTRIES = previousSupportedCountries;
+      }
+    });
+
     const input = {
       creatorId: 'creator-1',
       actorId: 'admin-1',

@@ -192,6 +192,24 @@ payout attempts, UNKNOWN reconciliation, manual review) is unchanged: the
 Bachs adapters fill the same abstract interfaces the sandbox and the disabled
 adapters fill.
 
+### Payout eligibility
+
+Kyron is open from age 13, but payout eligibility is governed separately and
+fails closed:
+
+- **Age.** A withdrawal requires a date of birth on the creator's profile
+  showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18, never
+  below the platform's own minimum of 13). An unknown age is refused, not
+  routed to review: a minor is never paid, and neither is an account whose
+  age nobody knows.
+- **Country.** A payout destination may name only a country on
+  `PAYOUT_SUPPORTED_COUNTRIES` (default `GH` — the one corridor the provider
+  has actually been verified for). The list widens only when operations
+  explicitly list more, after Bachs confirms the corridor. The corridor gate
+  in the FX provider still applies on top at withdrawal time.
+- These are backend gates; the client cannot bypass them, and an unparseable
+  configuration disables payouts rather than opening them up.
+
 ## Environment variables
 
 | Variable | Purpose | Fail behaviour when missing |
@@ -203,6 +221,8 @@ adapters fill.
 | `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
 | `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`) | Defaults to `USD` |
 | `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll | Polling runs every ten minutes |
+| `PAYOUT_MINIMUM_AGE` | Youngest age a creator may be paid (default `18`; may not go below the platform minimum of 13) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
+| `PAYOUT_SUPPORTED_COUNTRIES` | Countries a payout destination may name (default `GH`, the verified corridor) | Unparseable value disables destination recording entirely; an unlisted country is refused |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter

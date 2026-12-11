@@ -62,6 +62,11 @@ const buildHarness = () => {
         createdAt: new Date('2025-01-01T00:00:00Z'),
       }),
     },
+    userProfile: {
+      findUnique: jest.fn().mockResolvedValue({
+        dateOfBirth: new Date('2000-01-01T00:00:00Z'),
+      }),
+    },
     fxQuote: {
       update: jest.fn(),
     },
