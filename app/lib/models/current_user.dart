@@ -19,6 +19,12 @@ class CurrentUser {
   /// ISO 3166-1 code picked on Edit profile, or null.
   final String? country;
   final String? website;
+
+  /// The account's recorded date of birth, as an ISO `YYYY-MM-DD` string.
+  /// Only /profile/me carries it -- public reads never do -- and once it is
+  /// set the backend locks it. Null when the account has not recorded one,
+  /// which is also what cached copies written before the field existed show.
+  final String? dateOfBirth;
   final int followers;
   final int following;
   final int posts;
@@ -50,6 +56,7 @@ class CurrentUser {
     this.location,
     this.country,
     this.website,
+    this.dateOfBirth,
     required this.followers,
     required this.following,
     required this.posts,
@@ -78,6 +85,7 @@ class CurrentUser {
       location: profile['location'] as String?,
       country: profile['country'] as String?,
       website: profile['website'] as String?,
+      dateOfBirth: profile['dateOfBirth'] as String?,
       followers: _int(stats['followers']),
       following: _int(stats['following']),
       posts: _int(stats['posts']),
@@ -130,6 +138,7 @@ class CurrentUser {
         'location': location,
         'country': country,
         'website': website,
+        'dateOfBirth': dateOfBirth,
       },
       'stats': {
         'followers': followers,

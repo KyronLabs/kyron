@@ -549,6 +549,8 @@
   "profile_bio": "Bio",
   "profile_location": "Location",
   "profile_website": "Website",
+  "profile_date_of_birth": "Date of birth",
+  "profile_date_of_birth_locked": "Recorded. This cannot be changed.",
   "translation_description": "This changes Kyron's own words, the parts of the interface Flutter draws itself, dates and numbers, and the direction the app lays out in for right-to-left languages.",
   "theme_system_detail": "Follow the phone’s own light or dark setting",
   "theme_light_detail": "Always light",
