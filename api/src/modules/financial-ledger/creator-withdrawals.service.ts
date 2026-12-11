@@ -69,6 +69,7 @@ export abstract class BankPayoutProvider {
     currency: string;
     amountMinor: bigint;
     idempotencyKey: string;
+    providerQuoteRef?: string;
   }): Promise<BankPayoutResult>;
 
   /**
@@ -1166,6 +1167,8 @@ export class CreatorWithdrawalsService {
         currency: prepared.withdrawal.currency,
         amountMinor: prepared.withdrawal.fiatAmountMinor,
         idempotencyKey: prepared.attempt.idempotencyKey,
+        providerQuoteRef:
+          prepared.withdrawal.fxQuote.providerQuoteRef ?? undefined,
       });
     } catch (error) {
       await this.prisma.payoutAttempt.update({

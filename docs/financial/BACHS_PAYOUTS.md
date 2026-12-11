@@ -49,13 +49,25 @@ on 11 December 2026. Nothing is invented.
 
 ### Payouts
 
-- `POST /v1/payouts` with `destination` (a registered `pd_...` id), `amount`
-  (decimal string) or `quote_id` for cross-currency payouts, and `reference`
-  (unique per account). Optional `Idempotency-Key` header: the same key with
-  the same body returns the cached response instead of sending a second
-  payout; the same key with a different body returns
-  `409 IDEMPOTENCY_CONFLICT`. Kyron always sends the payout attempt's
-  idempotency key both as `reference` and as `Idempotency-Key`.
+- `POST /v1/payouts` with `destination` (a registered, usable `pd_...` id),
+  exactly one of `amount` (decimal string, same-currency payouts) or
+  `quote_id` (cross-currency payouts — the quote fixes both sides), and
+  `reference` (unique per account; letters, digits, `.`, `-` and `_` only).
+  Optional `Idempotency-Key` header: the same key with the same body returns
+  the cached response instead of sending a second payout; the same key with a
+  different body returns `409 IDEMPOTENCY_CONFLICT`. Kyron always sends the
+  payout attempt's idempotency key as the `Idempotency-Key`, and a
+  Bachs-safe translation of it (`payout:<uuid>` becomes `payout-<uuid>`,
+  inverted again when the webhook echoes the reference) as the `reference`.
+- **Funding currency.** Bachs funds Nigerian bank payouts from an NGN
+  balance; every international bank and mobile money route — the GHS corridor
+  included — is funded from the USD balance. A GHS payout is therefore always
+  cross-currency: Kyron's FX quote provider prices it with a Bachs payout
+  quote (`POST /v1/payouts/quotes`, USD→GHS) at request time and stores the
+  `quote_id`, the exchange rate and the quote expiry on the immutable FX
+  quote row; submission passes `quote_id` instead of `amount`. The quote's
+  `to_amount` is what the creator actually receives and what reconciliation
+  compares against.
 - The payout fee is charged on top: the balance must cover `total_debited`,
   not just `amount`.
 - The payout object: `id` (`pay_...`), `status` `pending` → `processing` →
@@ -70,12 +82,19 @@ on 11 December 2026. Nothing is invented.
 ### Payout destinations
 
 - `POST /v1/payouts/destinations` creates a destination of type
-  `bank_account`, `mobile_money` or `crypto_wallet` with `name`, `currency`,
-  `account_number` and `bank_code`. Returns `id` (`pd_...`), `status`
-  (initially `pending_review`), `is_usable: false` until Bachs clears it,
-  plus the verified `account_name` and `bank_name`.
-- Kyron never stores raw account numbers: only the provider reference and the
-  last four digits, exactly as the existing `PayoutDestination` model requires.
+  `bank_account`, `mobile_money` or `crypto_wallet`. Bank destinations take
+  `name`, `currency`, `account_number` and `bank_code`. Mobile money
+  destinations take `phone_number` (with the country code, e.g.
+  `233240000000` for Ghana) and `mobile_provider` — for Ghana, exactly `MTN`,
+  `VODAFONE` or `AIRTEL`, as listed by
+  `GET /v1/payouts/mobile-money-providers`. Kyron translates the recorded
+  carrier codes (MTN, VOD, ATL) and lifts local wallet numbers to dial-code
+  form. Returns `id` (`pd_...`), `status` (initially `pending_review`),
+  `is_usable: false` until Bachs clears it, plus the verified account holder
+  details.
+- Kyron never stores raw account numbers or phone numbers: only the provider
+  reference and the last four digits, exactly as the existing
+  `PayoutDestination` model requires.
 - A payout to mobile money or to a bank outside Nigeria requires the account
   holder's name, email and address on file, or Bachs refuses with
   `400 PAYOUT_RECIPIENT_INCOMPLETE`.
@@ -156,6 +175,7 @@ adapters fill.
 | `BACHS_WEBHOOK_SECRET` | Webhook endpoint signing secret (`whsec_...`) | Webhook deliveries rejected; payout submission still works |
 | `PAYOUT_BACHS_CURRENCY` | The one opened fiat corridor (default `GHS`) | Defaults to `GHS` |
 | `PAYOUT_BACHS_MINOR_PER_COIN` | Exact coins-to-minor-units rate | FX provider unconfigured; quotes refused |
+| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`) | Defaults to `USD` |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter

@@ -8,10 +8,16 @@ import {
   BachsFxQuoteProvider,
   BachsPayoutWebhookProvider,
   bachsApiBaseUrl,
+  bachsBalanceCurrency,
   bachsEnvironment,
   bachsPayoutCurrency,
   decimalStringToMinorUnits,
+  decimalStringToRatio,
+  idempotencyKeyToReference,
   minorUnitsToDecimalString,
+  normalizeMobilePhoneNumber,
+  referenceToIdempotencyKey,
+  roundedQuoteSource,
   verifyBachsSignature,
 } from './payout-bachs.providers';
 
@@ -155,6 +161,7 @@ describe('bachs FX quotes', () => {
         PAYOUT_PROVIDER_MODE: 'bachs',
         BACHS_SECRET_KEY: SECRET_KEY,
         PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+        PAYOUT_BACHS_BALANCE_CURRENCY: 'GHS',
       },
       async () => {
         const quote = await new BachsFxQuoteProvider().quote({
@@ -554,6 +561,7 @@ describe('bachs payout submission error mapping', () => {
   const env = {
     PAYOUT_PROVIDER_MODE: 'bachs',
     BACHS_SECRET_KEY: SECRET_KEY,
+    PAYOUT_BACHS_BALANCE_CURRENCY: 'GHS',
   };
 
   it('maps a confirmed 4xx refusal to a rejected result', async () => {
@@ -638,7 +646,7 @@ describe('bachs payout submission error mapping', () => {
     expect(JSON.parse(String(captured!.init.body))).toEqual({
       destination: 'pd_7Kq2mNv4XbR9dLc0',
       amount: '500.00',
-      reference: 'payout:withdrawal-1',
+      reference: 'payout-withdrawal-1',
     });
   });
 
@@ -677,6 +685,156 @@ describe('bachs payout submission error mapping', () => {
     }
   });
 
+  it('funds a cross-currency payout from its provider quote', async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((
+      url: string | URL,
+      init?: { headers?: unknown; body?: unknown },
+    ) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      calls.push({ url: String(url), body });
+      const payload = String(url).endsWith('/v1/payouts')
+        ? {
+            id: 'pay_4Xr9dLc0mNv7Kq2B',
+            status: 'pending',
+            amount: '8.50',
+            currency: 'GHS',
+          }
+        : {
+            quote_id: 'pqt_probe',
+            from_currency: 'USD',
+            to_currency: 'GHS',
+            from_amount: '1.00',
+            to_amount: '13.49',
+            exchange_rate: '13.4875',
+            expires_at: '2026-12-11T18:40:00.000Z',
+          };
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+        },
+        async () => {
+          const result = await new BachsBankPayoutProvider().submit({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+            currency: 'GHS',
+            amountMinor: 50000n,
+            idempotencyKey: 'payout:withdrawal-1',
+            providerQuoteRef: 'pqt_real',
+          });
+          expect(result.accepted).toBe(true);
+          expect(result.providerTransferRef).toBe('pay_4Xr9dLc0mNv7Kq2B');
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(calls[0].url).toBe('https://sandbox-api.bachs.io/v1/payouts');
+    expect(calls[0].body).toEqual({
+      destination: 'pd_7Kq2mNv4XbR9dLc0',
+      reference: 'payout-withdrawal-1',
+      quote_id: 'pqt_real',
+    });
+  });
+
+  it('refuses a cross-currency payout without its provider quote', async () => {
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+      },
+      async () => {
+        await expect(
+          new BachsBankPayoutProvider().submit({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+            currency: 'GHS',
+            amountMinor: 50000n,
+            idempotencyKey: 'payout:withdrawal-1',
+          }),
+        ).rejects.toThrow('provider quote reference');
+      },
+    );
+  });
+
+  it('sends the documented mobile money destination fields', async () => {
+    let captured: { url: string; body: unknown } | null = null;
+    const original = globalThis.fetch;
+    globalThis.fetch = ((
+      url: string | URL,
+      init?: { headers?: unknown; body?: unknown },
+    ) => {
+      captured = {
+        url: String(url),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      };
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pd_mobile_1',
+            type: 'mobile_money',
+            currency: 'GHS',
+            status: 'pending_review',
+            is_usable: false,
+            phone_number: '233240000000',
+            mobile_provider: 'MTN',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(env, async () => {
+        const recipient = await new BachsBankPayoutProvider().createRecipient({
+          providerCode: BACHS_PROVIDER_CODE,
+          kind: 'mobile_money',
+          currency: 'GHS',
+          countryCode: 'GH',
+          accountNumber: '0240000000',
+          bankCode: 'MTN',
+          accountName: 'Kwame Mensah',
+        });
+        expect(recipient.providerRecipientRef).toBe('pd_mobile_1');
+        expect(recipient.accountLast4).toBe('0000');
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(captured!.body).toEqual({
+      name: 'Kwame Mensah',
+      type: 'mobile_money',
+      currency: 'GHS',
+      phone_number: '233240000000',
+      mobile_provider: 'MTN',
+    });
+  });
+
+  it('refuses a mobile money carrier Bachs does not name', async () => {
+    await withEnv(env, async () => {
+      await expect(
+        new BachsBankPayoutProvider().createRecipient({
+          providerCode: BACHS_PROVIDER_CODE,
+          kind: 'mobile_money',
+          currency: 'GHS',
+          countryCode: 'GH',
+          accountNumber: '0240000000',
+          bankCode: '999',
+          accountName: 'Kwame Mensah',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
   it('refuses destination details Bachs rejects with a 4xx', async () => {
     await withFetch(
       400,
@@ -696,5 +854,165 @@ describe('bachs payout submission error mapping', () => {
           ).rejects.toThrow(BadRequestException);
         }),
     );
+  });
+});
+
+describe('bachs reference translation and cross-currency helpers', () => {
+  it('translates the attempt key into a Bachs-safe reference and back', () => {
+    const uuid = '0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f';
+    const key = `payout:${uuid}`;
+    const reference = idempotencyKeyToReference(key);
+    expect(reference).toBe(`payout-${uuid}`);
+    expect(reference).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(referenceToIdempotencyKey(reference)).toBe(key);
+  });
+
+  it('leaves already-safe keys and foreign references alone', () => {
+    expect(idempotencyKeyToReference('payout-withdrawal-1')).toBe(
+      'payout-withdrawal-1',
+    );
+    expect(referenceToIdempotencyKey('payout-2026-08-07-001')).toBe(
+      'payout-2026-08-07-001',
+    );
+    expect(referenceToIdempotencyKey('not-a-payout-ref')).toBe(
+      'not-a-payout-ref',
+    );
+  });
+
+  it('lifts local Ghanaian wallet numbers to dial-code form', () => {
+    expect(normalizeMobilePhoneNumber('0240000000', 'GH')).toBe('233240000000');
+    expect(normalizeMobilePhoneNumber('233240000000', 'GH')).toBe(
+      '233240000000',
+    );
+    expect(normalizeMobilePhoneNumber('233 24 000 0000', 'GH')).toBe(
+      '233240000000',
+    );
+    expect(normalizeMobilePhoneNumber('+233240000000', 'GH')).toBe(
+      '233240000000',
+    );
+    expect(normalizeMobilePhoneNumber('0240000000', 'ZZ')).toBe('0240000000');
+  });
+
+  it('parses exchange rates into exact ratios', () => {
+    expect(decimalStringToRatio('13.4875')).toEqual({
+      numerator: 134875n,
+      denominator: 10000n,
+    });
+    expect(decimalStringToRatio('1500')).toEqual({
+      numerator: 1500n,
+      denominator: 1n,
+    });
+    expect(decimalStringToRatio('0')).toBeNull();
+    expect(decimalStringToRatio('abc')).toBeNull();
+  });
+
+  it('rounds the quote source amount half-up onto whole cents', () => {
+    expect(roundedQuoteSource(850n, 134875n, 10000n)).toBe(63n);
+    expect(roundedQuoteSource(857n, 134875n, 10000n)).toBe(64n);
+  });
+
+  it('normalises a cross-currency delivery against the destination snapshot', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const serialized = JSON.stringify({
+      id: 'evt_cross_1',
+      type: 'payout.paid',
+      created_at: '2026-12-11T18:00:00.000000+00:00',
+      data: {
+        withdrawal_id: 'pay_4Xr9dLc0mNv7Kq2B',
+        reference: `payout-0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f`,
+        status: 'completed',
+        amount: '0.63',
+        currency: 'USD',
+        from_currency: 'USD',
+        to_currency: 'GHS',
+        exchange_rate: '13.4875',
+        to_amount: '8.50',
+      },
+    });
+    const rawBody = new TextEncoder().encode(serialized);
+    let parsed!: Awaited<
+      ReturnType<BachsPayoutWebhookProvider['verifyAndParse']>
+    >;
+    await withEnv(
+      {
+        PAYOUT_PROVIDER_MODE: 'bachs',
+        BACHS_SECRET_KEY: SECRET_KEY,
+        BACHS_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      },
+      async () => {
+        parsed = await new BachsPayoutWebhookProvider().verifyAndParse(
+          rawBody,
+          {
+            'x-bachs-signature-v2': signatureHeader(
+              WEBHOOK_SECRET,
+              now,
+              serialized,
+            ),
+          },
+        );
+      },
+    );
+    expect(parsed.amountMinor).toBe(850n);
+    expect(parsed.currency).toBe('GHS');
+    expect(parsed.idempotencyKey).toBe(
+      'payout:0b7f8c1e-2a4d-4c6e-8f10-9a2b3c4d5e6f',
+    );
+  });
+
+  it('quotes a cross-currency corridor from a probe and a priced quote', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((
+      _url: string | URL,
+      init?: { headers?: unknown; body?: unknown },
+    ) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      const payload =
+        body['amount'] === '1.00'
+          ? {
+              quote_id: 'pqt_probe',
+              to_amount: '13.49',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            }
+          : {
+              quote_id: 'pqt_real',
+              to_amount: '8.50',
+              exchange_rate: '13.4875',
+              expires_at: '2026-12-11T18:40:00.000Z',
+            };
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+          PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+        },
+        async () => {
+          const quote = await new BachsFxQuoteProvider().quote({
+            creatorId: 'creator-1',
+            coinAmount: 100,
+            targetCurrency: 'GHS',
+          });
+          expect(quote.providerQuoteRef).toBe('pqt_real');
+          expect(quote.targetAmountMinor).toBe(850n);
+          expect(quote.rateNumerator).toBe(134875n);
+          expect(quote.rateDenominator).toBe(10000n);
+          expect(bachsBalanceCurrency()).toBe('USD');
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(bodies[0]['amount']).toBe('1.00');
+    expect(bodies[1]['amount']).toBe('0.63');
   });
 });

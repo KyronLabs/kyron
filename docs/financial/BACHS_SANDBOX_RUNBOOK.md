@@ -97,26 +97,38 @@ bypass:
 1. **Record a destination.** Capture a sandbox bank account through the
    staff-verified destination flow. Kyron calls
    `POST /v1/payouts/destinations` and stores only the `pd_...` reference and
-   the last four digits. Expect Bachs to answer `status: pending_review`,
-   `is_usable: false` until its review clears; submission stays blocked for
-   destinations Bachs has not cleared.
+   the last four digits. Bank destinations send `account_number` and
+   `bank_code`; mobile money destinations send the wallet number lifted to
+   dial-code form (`233240000000`) and the network name Bachs documents for
+   Ghana (`MTN`, `VODAFONE`, `AIRTEL`). Expect Bachs to answer
+   `status: pending_review`, `is_usable: false` until its review clears;
+   submission stays blocked for destinations Bachs has not cleared.
 2. **Earnings.** Ensure the test creator holds withdrawable, unreserved
    earnings from qualifying gifts in the internal ledger.
-3. **Quote.** The creator requests a withdrawal; the coins-to-fiat rate comes
-   from `PAYOUT_BACHS_MINOR_PER_COIN` and is snapshotted as immutable FX
-   evidence.
+3. **Quote.** The creator requests a withdrawal; the coins-to-fiat policy
+   rate and the corridor gate are Kyron's, and because the GHS route is
+   funded from the USD balance, the adapter also prices a Bachs payout quote
+   (USD→GHS) at this moment. The quote's `quote_id`, exchange rate, `to_amount`
+   and expiry are stored on the immutable FX quote row. Submission must happen
+   before the quote expires; an expired quote fails the readiness check and
+   the creator re-requests.
 4. **Dual-control approval.** Two different administrators approve the
    withdrawal (requester ≠ approver).
 5. **Submission.** Submit the payout. Kyron creates a `PayoutAttempt` with an
-   idempotency key and calls `POST /v1/payouts` with `Idempotency-Key` set,
-   debiting the sandbox balance. The payout answer starts at `pending`; this
+   idempotency key and calls `POST /v1/payouts` with that key as the
+   `Idempotency-Key` header and its Bachs-safe translation (`payout-<uuid>`)
+   as the `reference`, passing the stored `quote_id` instead of an amount for
+   the cross-currency corridor. The payout answer starts at `pending`; this
    is **not** treated as success.
 6. **Settlement.** Wait for the `payout.paid` webhook (or observe `payout.
    failed`). The API verifies the signature, stores the event by its `evt_...`
    id, reconciles the attempt and reservation, and only then settles the
-   withdrawal. An accepted submission without a terminal webhook or a
-   completed `GET /v1/payouts/{id}` stays `SUBMITTED`/`UNKNOWN` and lands in
-   the reconciliation report — that is by design.
+   withdrawal. On a cross-currency payout the webhook's `amount` is
+   denominated in the funding balance's currency, so reconciliation compares
+   the `to_amount` actually delivered against the withdrawal's snapshot. An
+   accepted submission without a terminal webhook or a completed
+   `GET /v1/payouts/{id}` stays `SUBMITTED`/`UNKNOWN` and lands in the
+   reconciliation report — that is by design.
 7. **Idempotency check.** Re-submitting the same attempt must return the
    cached sandbox response, never a second payout (`409 IDEMPOTENCY_CONFLICT`
    on a conflicting body).
