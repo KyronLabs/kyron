@@ -302,19 +302,32 @@ none of them is silently assumed:
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
    execution is approved.
-8. **Date-of-birth entry in the app.** The backend collects a date of birth
-   through `PATCH /profile` (`dateOfBirth`, `YYYY-MM-DD`, set once, never
-   editable, never public) and the withdrawal gate requires it, but the
-   Flutter edit-profile screen does not send the field yet, so app users
-   cannot complete the flow end to end. Until the screen adds it, the gate
-   is testable only through the API.
 
 ## Production activation gates
 
 Production creator payouts stay disabled (`CREATOR_WITHDRAWALS_ENABLED` and
-`CREATOR_PAYOUT_SUBMISSIONS_ENABLED` both `false`) until every gate in
-`docs/financial/README.md` is satisfied, including: explicit Bachs
-confirmation of the creator-payout arrangement, verified Connect onboarding,
-funded treasury, sandbox payout evidence, webhook endpoint configuration with
-the signing secret, and explicit owner approval for live money movement. The
-Bachs dashboard showing "Payouts: Active" is none of these by itself.
+`CREATOR_PAYOUT_SUBMISSIONS_ENABLED` both `false`) until every gate below is
+satisfied. The Bachs dashboard showing "Payouts: Active" is none of these by
+itself. Each gate names its current evidence, so the activation review is a
+reading of this table, not a memory exercise.
+
+| Gate                                                   | Status                                | Evidence and what remains                                                                                                                                                                       |
+| ------------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General Bachs business approval                        | **Satisfied**                         | Bachs review completion email, 11 December 2026.                                                                                                                                                |
+| Active Payouts capability                              | **Satisfied**                         | Dashboard shows Payouts: Active. Not, by itself, a confirmation of any proposed payout arrangement.                                                                                             |
+| Explicit creator-monetisation eligibility confirmation | **Blocked — Bachs**                   | Asked directly; unanswered. Item 3 above.                                                                                                                                                       |
+| Bachs Connect confirmation and onboarding              | **Blocked — Bachs, then engineering** | Connect eligibility asked; unanswered. Connected-account onboarding (item 1) is unbuilt until the answer arrives.                                                                               |
+| Externally funded treasury arrangement                 | **Blocked — Bachs**                   | Funding mechanism for the Bachs balance from Google Play settlement revenue asked; unanswered. Item 2 above.                                                                                    |
+| Verified beneficiary onboarding                        | **Blocked — follows Connect**         | Destination capture exists for the platform balance; per-creator verification needs the connected-account flow.                                                                                 |
+| Confirmed payout methods and countries                 | **Partial**                           | One verified corridor (GHS bank transfer) is enforced by configuration. Mobile money is active on the account but not integrated; the corridor must stay closed until Bachs confirms it.        |
+| Secure live credentials                                | **Blocked — owner**                   | `sk_live_` key and webhook signing secret to be placed in Render only, never in the repository. Isolation by key prefix is implemented and tested.                                              |
+| Verified webhook configuration                         | **Blocked — credentials**             | Endpoint, signature verification (replay, freshness, rotation, tampering), durable ingestion and reprocessing are implemented and tested; the dashboard endpoint and secret are not yet set up. |
+| Complete ledger integration                            | **Satisfied**                         | Reservations, attempts, provider references, audit events and reversals post through the existing ledger; DB-enforced invariants (see `LEDGER_AND_MIGRATION.md`).                               |
+| Successful database migrations                         | **Satisfied**                         | CI applies every migration against Postgres 16 and runs the financial DB suites; the reservation protection trigger is covered by `payout-reversal.db.spec.ts`.                                 |
+| Sandbox payout testing                                 | **Blocked — credentials**             | Runbook ready (`BACHS_SANDBOX_RUNBOOK.md`); no sandbox credentials in a test environment yet. Item 4 above.                                                                                     |
+| Tested failure and reversal handling                   | **Satisfied in code**                 | Provider-confirmed failure, unknown outcomes, stale attempts, manual review and operator reversals are implemented with unit and DB tests; live confirmation is part of sandbox execution.      |
+| Verified reconciliation                                | **Satisfied in code**                 | Independent status polling, operator discrepancy report and the treasury overview are implemented and tested; live verification pending sandbox.                                                |
+| Adequate treasury funding                              | **Blocked — Bachs, then owner**       | The treasury overview reports liabilities and reservations; actual funding cannot be arranged until the mechanism is confirmed.                                                                 |
+| Financial compliance review                            | **Blocked — owner**                   | Age gate (default 18, never below 13) and country gate enforced; sanctions, AML and tax obligations ride on the provider's beneficiary verification and remain unconfirmed until Bachs answers. |
+| Monitoring and operational procedures                  | **Satisfied (minimum)**               | Scheduled reconciliation poller with structured warnings, operator report, treasury overview, audited operations; alerting is log-based until a paging channel is chosen.                       |
+| Explicit owner approval for live money movement        | **Blocked — owner**                   | The final gate. Nothing above it substitutes for it.                                                                                                                                            |
