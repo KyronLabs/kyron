@@ -322,10 +322,15 @@ void main() {
     final payouts = _Payouts(
       destinationList: [_destination()],
       withdrawalList: [],
-      quoteFor: (destinationId, coinAmount) =>
-          coinAmount == 100
-              ? const WithdrawalQuote(currency: 'USD', fiatAmountMinor: '850')
-              : null,
+      quoteFor: (destinationId, coinAmount) {
+        if (coinAmount == 100) {
+          return const WithdrawalQuote(
+            currency: 'USD',
+            fiatAmountMinor: '850',
+          );
+        }
+        return null;
+      },
     );
     await _pump(tester, wallet: _wallet(available: 200), payouts: payouts);
 
