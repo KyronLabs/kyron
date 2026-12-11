@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.1.69",
+    "items": [
+      {
+        "title": "The sidebar retries when your profile is offline, and Settings uses the blue-grey Dim palette.",
+        "detail": ""
+      },
+      {
+        "title": "Get verified opens a separate eligibility checklist and application.",
+        "detail": ""
+      },
+      {
+        "title": "Opened view-once photos and videos collapse into a small italic receipt.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.68",
     "items": [
       {
@@ -59,31 +76,6 @@
       },
       {
         "title": "Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.64",
-    "items": [
-      {
-        "title": "Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.",
-        "detail": ""
-      },
-      {
-        "title": "Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.",
-        "detail": ""
-      },
-      {
-        "title": "Notification tabs are pills now, like the messages screen's, with a filter menu beside them.",
-        "detail": ""
-      },
-      {
-        "title": "A notification's Delete stays hidden until you long-press the row, and it wears the like's red.",
-        "detail": ""
-      },
-      {
-        "title": "Tapping above the \"Add an interest\" sheet now closes it.",
         "detail": ""
       }
     ]
