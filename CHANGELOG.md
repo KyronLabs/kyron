@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.69] - 2026-12-11
+- The sidebar retries when your profile is offline, and Settings uses the blue-grey Dim palette.
+- Get verified opens a separate eligibility checklist and application.
+- Opened view-once photos and videos collapse into a small italic receipt.
+
 ## [0.1.68] - 2026-12-10
 - An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it -- the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.
 - The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.
@@ -2559,7 +2564,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.68...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.69...HEAD
+[0.1.69]: https://github.com/KyronLabs/kyron/compare/v0.1.68...v0.1.69
 [0.1.68]: https://github.com/KyronLabs/kyron/compare/v0.1.67...v0.1.68
 [0.1.67]: https://github.com/KyronLabs/kyron/compare/v0.1.66...v0.1.67
 [0.1.66]: https://github.com/KyronLabs/kyron/compare/v0.1.65...v0.1.66
