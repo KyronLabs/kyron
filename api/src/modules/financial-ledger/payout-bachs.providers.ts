@@ -94,6 +94,69 @@ export function bachsPayoutCurrency(): string {
   return /^[A-Z]{3}$/.test(currency) ? currency : 'GHS';
 }
 
+/**
+ * The currency of the treasury balance that funds payouts. Bachs funds
+ * Nigerian bank payouts from an NGN balance, but every international bank and
+ * mobile money route is funded from the USD balance, so a GHS corridor payout
+ * is always a cross-currency payout that needs a provider quote.
+ */
+export function bachsBalanceCurrency(): string {
+  const currency = process.env.PAYOUT_BACHS_BALANCE_CURRENCY?.trim() ?? '';
+  return /^[A-Z]{3}$/.test(currency) ? currency : 'USD';
+}
+
+/**
+ * Bachs payout references accept only letters, digits, `.` `-` and `_`, while
+ * a payout attempt's idempotency key is `payout:<withdrawal uuid>`. The
+ * translation is deterministic and reversible for the attempt key format, so
+ * the reference Bachs echoes back on webhooks maps to the exact attempt key
+ * the reconciliation service compares against.
+ */
+export function idempotencyKeyToReference(idempotencyKey: string): string {
+  return idempotencyKey.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 128);
+}
+
+export function referenceToIdempotencyKey(reference: string): string {
+  const match =
+    /^payout-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(
+      reference,
+    );
+  return match ? `payout:${match[1]}` : reference;
+}
+
+/** Ghana mobile money carriers we record, mapped to Bachs provider names. */
+const BACHS_MOBILE_PROVIDERS: Record<string, string> = {
+  MTN: 'MTN',
+  VOD: 'VODAFONE',
+  ATL: 'AIRTEL',
+};
+
+const PHONE_COUNTRY_DIAL_CODES: Record<string, string> = {
+  GH: '233',
+  KE: '254',
+  TZ: '255',
+  NG: '234',
+};
+
+/**
+ * Bachs mobile money destinations take the wallet phone number with its
+ * country code (`233240000000` for Ghana). Local Ghanaian numbers recorded
+ * with a leading zero are lifted to the dial-code form; numbers already
+ * carrying a country code pass through untouched.
+ */
+export function normalizeMobilePhoneNumber(
+  accountNumber: string,
+  countryCode: string,
+): string {
+  const digits = accountNumber.replace(/\D/g, '');
+  const dialCode = PHONE_COUNTRY_DIAL_CODES[countryCode.toUpperCase()];
+  if (!dialCode) return digits;
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith(dialCode)) return digits;
+  if (digits.startsWith('0')) return dialCode + digits.slice(1);
+  return dialCode + digits;
+}
+
 /** A decimal like "8.5" becomes the exact ratio 85/10. */
 function minorPerCoin(): { numerator: bigint; denominator: bigint } | null {
   const raw = process.env.PAYOUT_BACHS_MINOR_PER_COIN?.trim() ?? '';
@@ -182,36 +245,151 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
     );
   }
 
-  quote(input: {
+  /**
+   * Snapshots what the creator receives and what the treasury debits into one
+   * immutable quote. The corridor gate and the coins-to-fiat policy rate are
+   * Kyron's; when the destination currency differs from the balance currency
+   * — which is every international route, funded from USD — the actual
+   * conversion comes from a Bachs payout quote, whose id, rate and expiry are
+   * stored on the FX quote row the withdrawal pipeline already validates at
+   * submission time.
+   */
+  async quote(input: {
     creatorId: string;
     coinAmount: number;
     targetCurrency: string;
   }): Promise<FxQuoteResult> {
     const ratio = minorPerCoin();
-    if (!bachsPayoutMode() || !bachsSecretKey() || !ratio) {
-      return Promise.reject(
-        new Error('The Bachs FX provider is not configured.'),
-      );
+    const key = bachsSecretKey();
+    if (!bachsPayoutMode() || !key || !ratio) {
+      throw new Error('The Bachs FX provider is not configured.');
     }
     const currency = bachsPayoutCurrency();
     if (input.targetCurrency !== currency) {
-      return Promise.reject(
-        new BadRequestException(
-          'Payouts in this currency are not offered yet.',
-        ),
+      throw new BadRequestException(
+        'Payouts in this currency are not offered yet.',
       );
     }
-    return Promise.resolve({
-      providerCode: BACHS_PROVIDER_CODE,
-      providerQuoteRef: `bachs_quote_${input.coinAmount}`,
-      currency,
-      targetAmountMinor:
-        (BigInt(input.coinAmount) * ratio.numerator) / ratio.denominator,
-      rateNumerator: ratio.numerator,
-      rateDenominator: ratio.denominator,
-      expiresAt: new Date(Date.now() + 10 * 60_000),
+    const targetMinor =
+      (BigInt(input.coinAmount) * ratio.numerator) / ratio.denominator;
+    const balanceCurrency = bachsBalanceCurrency();
+    if (input.targetCurrency === balanceCurrency) {
+      return {
+        providerCode: BACHS_PROVIDER_CODE,
+        providerQuoteRef: `bachs_quote_${input.coinAmount}`,
+        currency,
+        targetAmountMinor: targetMinor,
+        rateNumerator: ratio.numerator,
+        rateDenominator: ratio.denominator,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      };
+    }
+    const probe = await this.createQuote(key, {
+      from_currency: balanceCurrency,
+      to_currency: currency,
+      amount: '1.00',
     });
+    const fromMinor = roundedQuoteSource(
+      targetMinor,
+      probe.rateNumerator,
+      probe.rateDenominator,
+    );
+    const quote = await this.createQuote(key, {
+      from_currency: balanceCurrency,
+      to_currency: currency,
+      amount: minorUnitsToDecimalString(fromMinor),
+    });
+    return {
+      providerCode: BACHS_PROVIDER_CODE,
+      providerQuoteRef: quote.quoteId,
+      currency,
+      targetAmountMinor: quote.toAmountMinor,
+      rateNumerator: quote.rateNumerator,
+      rateDenominator: quote.rateDenominator,
+      expiresAt: quote.expiresAt,
+    };
   }
+
+  private async createQuote(
+    key: string,
+    body: {
+      from_currency: string;
+      to_currency: string;
+      amount: string;
+    },
+  ): Promise<{
+    quoteId: string;
+    toAmountMinor: bigint;
+    rateNumerator: bigint;
+    rateDenominator: bigint;
+    expiresAt: Date;
+  }> {
+    const { status, payload } = await bachsRequest({
+      method: 'POST',
+      path: '/v1/payouts/quotes',
+      key,
+      body,
+    });
+    if (status < 200 || status >= 300) {
+      if (status >= 400 && status < 500) {
+        throw new BadRequestException(
+          'The payout provider refused this conversion.',
+        );
+      }
+      throw new Error(`Bachs quote outcome is unknown (HTTP ${status}).`);
+    }
+    const quoteId =
+      typeof payload?.['quote_id'] === 'string' ? payload['quote_id'] : null;
+    const toAmount =
+      typeof payload?.['to_amount'] === 'string'
+        ? decimalStringToMinorUnits(payload['to_amount'])
+        : null;
+    const rate =
+      typeof payload?.['exchange_rate'] === 'string'
+        ? decimalStringToRatio(payload['exchange_rate'])
+        : null;
+    const expiresRaw = payload?.['expires_at'];
+    const expiresAt =
+      typeof expiresRaw === 'string' && expiresRaw
+        ? new Date(expiresRaw)
+        : null;
+    if (!quoteId || toAmount === null || !rate || !expiresAt) {
+      throw new Error('Bachs returned an incomplete payout quote.');
+    }
+    return {
+      quoteId,
+      toAmountMinor: toAmount,
+      rateNumerator: rate.numerator,
+      rateDenominator: rate.denominator,
+      expiresAt,
+    };
+  }
+}
+
+/** An exact ratio from a decimal exchange rate like "1500.00". */
+export function decimalStringToRatio(value: string): {
+  numerator: bigint;
+  denominator: bigint;
+} | null {
+  const match = /^(\d+)(?:\.(\d{1,8}))?$/.exec(value.trim());
+  if (!match) return null;
+  const fraction = match[2] ?? '';
+  const denominator = 10n ** BigInt(fraction.length);
+  const numerator = BigInt(match[1] + fraction);
+  return numerator > 0n ? { numerator, denominator } : null;
+}
+
+/**
+ * The cent-rounded source amount whose conversion lands on the snapshot
+ * target: half-up rounding of target divided by the provider rate.
+ */
+export function roundedQuoteSource(
+  targetMinor: bigint,
+  rateNumerator: bigint,
+  rateDenominator: bigint,
+): bigint {
+  const doubled = targetMinor * rateDenominator * 2n + rateNumerator;
+  return doubled / (rateNumerator * 2n);
 }
 
 @Injectable()
@@ -247,17 +425,41 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
     if (!type) {
       throw new Error('This recipient kind is not supported here.');
     }
+    // Mobile money destinations take the wallet phone number and the network
+    // name, not bank fields; the recorded carrier code (MTN, VOD, ATL) maps
+    // to the provider name Bachs documents for the corridor.
+    const body =
+      type === 'mobile_money'
+        ? (() => {
+            const provider = BACHS_MOBILE_PROVIDERS[input.bankCode];
+            if (!provider) {
+              throw new BadRequestException(
+                'This mobile money carrier is not supported by the payout provider.',
+              );
+            }
+            return {
+              name: input.accountName,
+              type,
+              currency: input.currency,
+              phone_number: normalizeMobilePhoneNumber(
+                input.accountNumber,
+                input.countryCode,
+              ),
+              mobile_provider: provider,
+            };
+          })()
+        : {
+            name: input.accountName,
+            type,
+            currency: input.currency,
+            account_number: input.accountNumber,
+            bank_code: input.bankCode,
+          };
     const { status, payload } = await bachsRequest({
       method: 'POST',
       path: '/v1/payouts/destinations',
       key,
-      body: {
-        name: input.accountName,
-        type,
-        currency: input.currency,
-        account_number: input.accountNumber,
-        bank_code: input.bankCode,
-      },
+      body,
     });
     if (status >= 200 && status < 300) {
       const id = typeof payload?.['id'] === 'string' ? payload['id'] : null;
@@ -267,7 +469,9 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
       const recorded =
         typeof payload?.['account_number'] === 'string'
           ? payload['account_number']
-          : input.accountNumber;
+          : typeof payload?.['phone_number'] === 'string'
+            ? payload['phone_number']
+            : input.accountNumber;
       const last4 = recorded.replace(/\D/g, '').slice(-4);
       return {
         providerRecipientRef: id,
@@ -303,6 +507,7 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
     currency: string;
     amountMinor: bigint;
     idempotencyKey: string;
+    providerQuoteRef?: string;
   }): Promise<{
     accepted: boolean;
     providerTransferRef?: string;
@@ -312,16 +517,30 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
     if (!bachsPayoutMode() || !key) {
       throw new Error('The Bachs bank payout provider is not configured.');
     }
-    const amount = minorUnitsToDecimalString(input.amountMinor);
+    const reference = idempotencyKeyToReference(input.idempotencyKey);
+    // Exactly one of amount and quote_id, never both: a payout whose
+    // destination currency differs from the funding balance is cross-currency
+    // and is fixed by its provider quote, not by an amount.
+    const crossCurrency = input.currency !== bachsBalanceCurrency();
+    const body: Record<string, string> = {
+      destination: input.providerRecipientRef,
+      reference,
+    };
+    if (crossCurrency) {
+      if (!input.providerQuoteRef) {
+        throw new Error(
+          'A cross-currency payout requires its provider quote reference.',
+        );
+      }
+      body['quote_id'] = input.providerQuoteRef;
+    } else {
+      body['amount'] = minorUnitsToDecimalString(input.amountMinor);
+    }
     const { status, payload } = await bachsRequest({
       method: 'POST',
       path: '/v1/payouts',
       key,
-      body: {
-        destination: input.providerRecipientRef,
-        amount,
-        reference: input.idempotencyKey,
-      },
+      body,
       idempotencyKey: input.idempotencyKey,
     });
     if (status >= 200 && status < 300) {
@@ -444,7 +663,18 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
     }
     const reference =
       typeof data['reference'] === 'string' ? data['reference'] : '';
-    const amountRaw = data['amount'];
+    // On a cross-currency payout the webhook's `amount` is denominated in the
+    // funding balance's currency, while `to_amount` is what the destination
+    // actually received. The withdrawal snapshot records the destination
+    // side, so reconciliation must compare against `to_amount` when the
+    // delivery carries one.
+    const toCurrencyRaw = data['to_currency'];
+    const toAmountRaw = data['to_amount'];
+    const usesConversion =
+      typeof toCurrencyRaw === 'string' &&
+      typeof toAmountRaw === 'string' &&
+      toAmountRaw !== '';
+    const amountRaw = usesConversion ? toAmountRaw : data['amount'];
     const amountMinor =
       typeof amountRaw === 'string'
         ? decimalStringToMinorUnits(amountRaw)
@@ -454,7 +684,7 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
         new UnauthorizedException('Payout webhook event rejected.'),
       );
     }
-    const currencyRaw = data['currency'];
+    const currencyRaw = usesConversion ? toCurrencyRaw : data['currency'];
     const currency =
       typeof currencyRaw === 'string' ? currencyRaw.toUpperCase() : '';
     const occurredAtRaw = body.created_at;
@@ -469,7 +699,9 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
         BACHS_TERMINAL_OUTCOMES[eventType] ??
         PayoutProviderEventOutcome.PENDING,
       ...(withdrawalId ? { providerTransferRef: withdrawalId } : {}),
-      ...(reference ? { idempotencyKey: reference } : {}),
+      ...(reference
+        ? { idempotencyKey: referenceToIdempotencyKey(reference) }
+        : {}),
       amountMinor,
       currency,
       occurredAt,
