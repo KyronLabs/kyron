@@ -24,6 +24,15 @@ export { BACHS_PROVIDER_CODE };
 const BACHS_SIGNATURE_TOLERANCE_SECONDS = 300;
 
 /**
+ * How far the quoted source cost may exceed the conversion the probe rate
+ * implies before the corridor is refused. The difference is the withdrawal
+ * fee; Bachs publishes no rate, so this treasury-protection bound only
+ * rejects a corridor whose fee would double the source cost, which no
+ * legitimate payout fee approaches. Kyron policy, not a documented limit.
+ */
+const MAX_SOURCE_OVERPAYMENT_RATIO = 2n;
+
+/**
  * Bachs payout providers. Bachs is the sole external payout provider: creator
  * disbursements leave Kyron's treasury through Bachs payouts, while the
  * internal ledger stays the authoritative record of every obligation. These
@@ -315,6 +324,11 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
       probe.rateNumerator,
       probe.rateDenominator,
     );
+    // The probe-implied source covers the conversion exactly; the fee on top
+    // is the only reason to re-quote upward. A corridor whose fee could
+    // double the source cost is not one the treasury signed up for, so the
+    // sizing loop stops there instead of chasing an unbounded shortfall.
+    const maxSourceMinor = sourceMinor * MAX_SOURCE_OVERPAYMENT_RATIO;
     let quote = await this.createQuote(key, {
       from_currency: balanceCurrency,
       to_currency: currency,
@@ -332,6 +346,11 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
           quote.rateNumerator,
           quote.rateDenominator,
         ) + 1n;
+      if (sourceMinor > maxSourceMinor) {
+        throw new Error(
+          'The payout provider could not quote a conversion that delivers the payout amount within the treasury cost limit.',
+        );
+      }
       quote = await this.createQuote(key, {
         from_currency: balanceCurrency,
         to_currency: currency,
@@ -363,6 +382,7 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
     },
   ): Promise<{
     quoteId: string;
+    fromAmountMinor: bigint;
     toAmountMinor: bigint;
     rateNumerator: bigint;
     rateDenominator: bigint;
@@ -384,6 +404,21 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
     }
     const quoteId =
       typeof payload?.['quote_id'] === 'string' ? payload['quote_id'] : null;
+    // The documented quote echoes the pair it prices and the amount it
+    // debits; anything other than the exact requested pair would bind a
+    // wrong-conversion quote to a withdrawal.
+    const fromCurrency =
+      typeof payload?.['from_currency'] === 'string'
+        ? payload['from_currency']
+        : null;
+    const toCurrency =
+      typeof payload?.['to_currency'] === 'string'
+        ? payload['to_currency']
+        : null;
+    const fromAmount =
+      typeof payload?.['from_amount'] === 'string'
+        ? decimalStringToMinorUnits(payload['from_amount'])
+        : null;
     const toAmount =
       typeof payload?.['to_amount'] === 'string'
         ? decimalStringToMinorUnits(payload['to_amount'])
@@ -397,11 +432,33 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
       typeof expiresRaw === 'string' && expiresRaw
         ? new Date(expiresRaw)
         : null;
-    if (!quoteId || toAmount === null || !rate || !expiresAt) {
+    if (
+      !quoteId ||
+      fromCurrency !== body.from_currency ||
+      toCurrency !== body.to_currency ||
+      fromAmount === null ||
+      fromAmount <= 0n ||
+      toAmount === null ||
+      !rate ||
+      !expiresAt
+    ) {
       throw new Error('Bachs returned an incomplete payout quote.');
+    }
+    // Documented fee semantics: the withdrawal fee is deducted from
+    // from_amount before the exchange rate is applied, so to_amount can
+    // never exceed the gross conversion of from_amount. A quote that
+    // over-delivers against its own rate violates the contract the
+    // reconciliation figures rely on.
+    const grossCeiling =
+      (fromAmount * rate.numerator + rate.denominator - 1n) / rate.denominator;
+    if (toAmount > grossCeiling) {
+      throw new Error(
+        'Bachs returned a payout quote that over-delivers against its own exchange rate.',
+      );
     }
     return {
       quoteId,
+      fromAmountMinor: fromAmount,
       toAmountMinor: toAmount,
       rateNumerator: rate.numerator,
       rateDenominator: rate.denominator,

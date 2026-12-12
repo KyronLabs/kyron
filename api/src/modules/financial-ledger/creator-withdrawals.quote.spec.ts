@@ -184,4 +184,15 @@ describe('creator withdrawal quote', () => {
 
     await expect(ask(service)).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('refuses a quote claiming a lifetime no provider quotes have', async () => {
+    const { service, earnings } = serviceWith(
+      { dateOfBirth: new Date('2000-01-01') },
+      { id: '22222222-2222-4222-8222-222222222222', currency: 'GHS' },
+      usableQuote({ expiresAt: new Date(Date.now() + 30 * 24 * 3_600_000) }),
+    );
+
+    await expect(ask(service)).rejects.toBeInstanceOf(BadRequestException);
+    expect(earnings.reserve).not.toHaveBeenCalled();
+  });
 });
