@@ -378,6 +378,20 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
         balanceCurrency,
       ),
     });
+    // The quoted rate converts whole units, so sizing between currencies of
+    // different minor-unit precisions carries the powers of ten explicitly:
+    // source minor units are the target's scaled by 10^(dS - dT) over the
+    // rate. For the two-decimal corridors in use the scale is one.
+    const targetDigits = currencyDecimalDigits(currency);
+    if (targetDigits === null) {
+      throw new Error(
+        `The payout currency ${currency} is not a known payout currency.`,
+      );
+    }
+    const sourceScaleNumerator =
+      10n ** BigInt(Math.max(0, balanceDigits - targetDigits));
+    const sourceScaleDenominator =
+      10n ** BigInt(Math.max(0, targetDigits - balanceDigits));
     // Bachs deducts the withdrawal fee from the quoted source amount before
     // applying the exchange rate, so the fee is invisible until a real quote
     // comes back. Size the source from the probe rate, then keep re-quoting
@@ -388,6 +402,8 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
       targetMinor,
       probe.rateNumerator,
       probe.rateDenominator,
+      sourceScaleNumerator,
+      sourceScaleDenominator,
     );
     // The probe-implied source covers the conversion exactly; the fee on top
     // is the only reason to re-quote upward. A corridor whose fee could
@@ -410,6 +426,8 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
           shortfallMinor,
           quote.rateNumerator,
           quote.rateDenominator,
+          sourceScaleNumerator,
+          sourceScaleDenominator,
         ) + 1n;
       if (sourceMinor > maxSourceMinor) {
         throw new Error(
@@ -513,9 +531,21 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
     // from_amount before the exchange rate is applied, so to_amount can
     // never exceed the gross conversion of from_amount. A quote that
     // over-delivers against its own rate violates the contract the
-    // reconciliation figures rely on.
+    // reconciliation figures rely on. The rate converts whole units, so the
+    // conversion into the destination's minor units scales by both
+    // currencies' precisions.
+    const fromDigits = currencyDecimalDigits(body.from_currency);
+    const toDigits = currencyDecimalDigits(body.to_currency);
+    if (fromDigits === null || toDigits === null) {
+      throw new Error('Bachs returned an incomplete payout quote.');
+    }
+    const toScaleNumerator = 10n ** BigInt(Math.max(0, toDigits - fromDigits));
+    const toScaleDenominator =
+      10n ** BigInt(Math.max(0, fromDigits - toDigits));
+    const grossNumerator = fromAmount * rate.numerator * toScaleNumerator;
+    const grossDenominator = rate.denominator * toScaleDenominator;
     const grossCeiling =
-      (fromAmount * rate.numerator + rate.denominator - 1n) / rate.denominator;
+      (grossNumerator + grossDenominator - 1n) / grossDenominator;
     if (toAmount > grossCeiling) {
       throw new Error(
         'Bachs returned a payout quote that over-delivers against its own exchange rate.',
@@ -597,17 +627,26 @@ export function decimalStringToRatio(
 }
 
 /**
- * The smallest cent-rounded source amount whose conversion does not fall
- * below the snapshot target: ceiling of target divided by the provider rate.
- * The quote's own to_amount is validated separately, because the withdrawal
- * fee comes out of the source before the rate is applied.
+ * The smallest source amount, in the source currency's minor units, whose
+ * conversion does not fall below the target: ceiling of the target scaled
+ * across the two currencies' minor-unit precisions and divided by the
+ * provider rate. The quoted rate converts whole units of source currency
+ * into whole units of target currency, so a zero-decimal corridor needs the
+ * powers of ten explicitly; with equal precisions the scale is one and this
+ * is the plain ceiling division it always was. The quote's own to_amount is
+ * validated separately, because the withdrawal fee comes out of the source
+ * before the rate is applied.
  */
 export function roundedQuoteSource(
   targetMinor: bigint,
   rateNumerator: bigint,
   rateDenominator: bigint,
+  sourceScaleNumerator = 1n,
+  sourceScaleDenominator = 1n,
 ): bigint {
-  return (targetMinor * rateDenominator + rateNumerator - 1n) / rateNumerator;
+  const numerator = targetMinor * sourceScaleNumerator * rateDenominator;
+  const denominator = sourceScaleDenominator * rateNumerator;
+  return (numerator + denominator - 1n) / denominator;
 }
 
 @Injectable()
