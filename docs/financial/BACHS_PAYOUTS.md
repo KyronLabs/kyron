@@ -222,16 +222,32 @@ create-once behavior and are covered by layers 1 and 3.
 ### Connect (sub accounts)
 
 - Connect gives each creator their own Bachs account with its own balance;
-  `X-Account-Id` on any API-key call acts as that account.
+  `X-Account-Id` on any API-key call acts as that account — and a misspelled
+  header is **not an error**: the call runs as the platform, which for a
+  payout would silently debit Kyron's own balance. Any account-scoped
+  integration must validate the response's identity fields before
+  persisting anything.
 - Kyron's model is the documented **Marketplace** setup: the platform takes
   the payment (Google Play, outside Bachs) and pays its sellers. A user who
   only receives money from the platform gives only what a bank asks for.
 - `POST /v1/accounts` (scope `connected_accounts:write`) opens a connected
   account; account links hand creators a hosted `payout_destination` onboarding
-  flow; capabilities gate what an account can do, including `payouts` and
+  flow (they expire within minutes; `refresh_url` mints a fresh one; the
+  verdict arrives as `payout_destination.approved`, never via the return
+  URL); capabilities gate what an account can do, including `payouts` and
   international payouts.
+- Verified 12 December 2026 (docs.bachs.io/connect/become-a-platform): any
+  **registered business** can create connected accounts with nothing to
+  apply for; sandbox allows every account; live mode refuses an individual
+  account with `403 CONNECT_NEEDS_A_BUSINESS`, and the upgrade happens in
+  the dashboard (immediate, one-way). `GET /v1/accounts/me` listing
+  `connect` in `enabled_capabilities` is the check an integration makes.
 - The old Connect API stops on 17 December 2026; the new API above is the only
   supported one.
+- The full integration design — data model, payout-flow changes, Connect
+  security rules, feature flags and the explicit list of what is **not**
+  claimed — is in `BACHS_CONNECT_ARCHITECTURE.md` (architecture preparation
+  only; nothing is implemented or enabled).
 
 ## What is implemented
 
@@ -446,9 +462,13 @@ none of them is silently assumed:
    registers destinations against Kyron's platform balance. Creating per-creator
    connected accounts (`POST /v1/accounts`), requesting their `payouts`
    capability, and issuing `payout_destination` account links is the next
-   phase. Until then, payouts run against the platform's own balance and
-   destinations must belong to KyronLabs — which is correct for treasury
-   testing, not for creator disbursements at scale.
+   phase — the design is written (`BACHS_CONNECT_ARCHITECTURE.md`), the
+   documentation confirms any registered business can use Connect without a
+   separate application, and the build itself starts only after the business
+   upgrade and a verified `GET /v1/accounts/me` `connect` capability. Until
+   then, payouts run against the platform's own balance and destinations
+   must belong to KyronLabs — which is correct for treasury testing, not for
+   creator disbursements at scale.
 2. **Treasury funding.** Bachs payouts debit a Bachs balance. The mechanism
    for funding that balance from Google Play settlement revenue (top-up,
    transfer, or external funding) has been asked of Bachs and is unanswered.
@@ -506,7 +526,7 @@ reading of this table, not a memory exercise.
 | General Bachs business approval                        | **Satisfied**                         | Bachs review completion email, 11 December 2026.                                                                                                                                                                                                                                                                                    |
 | Active Payouts capability                              | **Satisfied**                         | Dashboard shows Payouts: Active. Not, by itself, a confirmation of any proposed payout arrangement.                                                                                                                                                                                                                                 |
 | Explicit creator-monetisation eligibility confirmation | **Blocked — owner, then Bachs**       | Bachs runs a creator eligibility system, and it requires KyronLabs to upgrade to a registered business first — an owner action. The eligibility review and the still-unanswered corridor, funding and pricing questions follow from it (item 3 above).                                                                              |
-| Bachs Connect confirmation and onboarding              | **Blocked — Bachs, then engineering** | Connect eligibility asked; unanswered. Connected-account onboarding (item 1) is unbuilt until the answer arrives.                                                                                                                                                                                                                   |
+| Bachs Connect confirmation and onboarding              | **Blocked — owner, then engineering** | Documentation (verified 12 Dec 2026) confirms any registered business can use Connect with nothing to apply for; the block is the business upgrade itself. Architecture prepared (`BACHS_CONNECT_ARCHITECTURE.md`); the build is gated on the upgrade and a verified `connect` capability in `GET /v1/accounts/me`. |
 | Externally funded treasury arrangement                 | **Blocked — Bachs**                   | Funding mechanism for the Bachs balance from Google Play settlement revenue asked; unanswered. Item 2 above.                                                                                                                                                                                                                        |
 | Verified beneficiary onboarding                        | **Blocked — follows Connect**         | Destination capture exists for the platform balance; per-creator verification needs the connected-account flow.                                                                                                                                                                                                                     |
 | Confirmed payout methods and countries                 | **Partial**                           | One verified corridor (GHS bank transfer) is enforced by configuration. The mobile-money adapter is implemented and tested (carrier mapping, phone normalisation; see `payout-bachs.spec.ts` and the runbook's destination step) — the corridor stays closed pending Bachs' confirmation and sandbox execution, not implementation. |
