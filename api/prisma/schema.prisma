@@ -2615,6 +2615,9 @@ model PayoutDestination {
   currency              String                   @db.Char(3)
   bankCode              String?                  @db.VarChar(40)
   accountLast4          String?                  @db.Char(4)
+  providerStatus        String?                  @db.VarChar(40)
+  providerUsable        Boolean?
+  providerVerifiedAt    DateTime?                @db.Timestamptz()
   status                PayoutDestinationStatus @default(ACTIVE)
   createdAt             DateTime                 @default(now()) @db.Timestamptz()
   updatedAt             DateTime                 @updatedAt @db.Timestamptz()

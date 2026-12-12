@@ -160,6 +160,14 @@ on 11 December 2026. Nothing is invented.
     idempotency conflict (409 — the same key was seen with a different
     body, so an earlier payout may already exist) are UNKNOWN, never
     evidence that no payout exists.
+  - Destination verification: `createRecipient` carries the provider's
+    review verdict (`status`, `is_usable`) back from creation, `recordDestination`
+    persists it on the destination, and payout submission refuses any Bachs
+    destination whose latest verdict is not `is_usable: true` — a destination
+    Bachs has not cleared (or one recorded before verification existed) can
+    never be submitted to. The operator readiness preflight reports the same
+    blocker (`PAYOUT_DESTINATION_NOT_PROVIDER_CLEARED`) before any attempt
+    is made.
   - `BachsPayoutWebhookProvider` — raw-byte HMAC verification (constant-time,
     300-second window, rotation-aware), event normalisation into the existing
     `PayoutProviderEvent` store, terminal mapping for `payout.paid` /
@@ -306,15 +314,23 @@ none of them is silently assumed:
    sandbox credentials have been placed in a test environment. The unit suite
    verifies the documented contract; it is not evidence that real Bachs
    payouts work.
-5. **Provider-side reversal evidence.** Bachs documents no reversal event and
+5. **Destination review events.** `payout_destination.approved` and
+   `payout_destination.rejected` are documented webhook events, and the
+   normaliser holds unknown event types as PENDING rather than guessing.
+   Their `data` shape is not yet documented in enough detail to correlate an
+   event with a destination row, so review outcomes are learned by
+   re-recording the destination (the one documented way to hear a verdict
+   again) until the sandbox confirms the event shape. No payout can reach a
+   pending or rejected destination either way.
+6. **Provider-side reversal evidence.** Bachs documents no reversal event and
    no reversed payout status, so reversals are recorded only by Kyron's
    operators from off-provider evidence (see "What is implemented"). If Bachs
    later documents a reversal signal, it should be mapped into the same
    `REVERSED` transition through the existing reconciliation path.
-6. **Cross-currency payouts.** The integration sends same-currency payouts in
+7. **Cross-currency payouts.** The integration sends same-currency payouts in
    the configured corridor only. The `quote_id` path is documented but unused
    until a second corridor is approved.
-7. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
+8. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
    execution is approved.

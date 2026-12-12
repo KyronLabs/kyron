@@ -53,12 +53,18 @@ export interface BankPayoutResult {
  */
 export const MOBILE_MONEY_CARRIER_CODES = ['MTN', 'VOD', 'ATL'] as const;
 
+/** The provider code every Bachs payout destination and attempt carries. */
+export const BACHS_PROVIDER_CODE = 'bachs';
+
 /** The kind of payout account a recipient stands for. */
 export type PayoutRecipientKind = 'bank' | 'mobile_money';
 
 export interface PayoutRecipientResult {
   providerRecipientRef: string;
   accountLast4?: string;
+  /** The provider's own review verdict for this destination, when it gives one. */
+  providerStatus?: string;
+  providerUsable?: boolean;
 }
 
 /**
@@ -1132,6 +1138,8 @@ export class CreatorWithdrawalsService {
           select: {
             creatorId: true,
             status: true,
+            providerCode: true,
+            providerUsable: true,
           },
         },
         fxQuote: {
@@ -1201,6 +1209,12 @@ export class CreatorWithdrawalsService {
       withdrawal.destination.creatorId !== withdrawal.creatorId
     ) {
       blockers.push('PAYOUT_DESTINATION_INVALID');
+    }
+    if (
+      withdrawal.destination.providerCode === BACHS_PROVIDER_CODE &&
+      withdrawal.destination.providerUsable !== true
+    ) {
+      blockers.push('PAYOUT_DESTINATION_NOT_PROVIDER_CLEARED');
     }
     if (
       withdrawal.fxQuote.creatorId !== withdrawal.creatorId ||
@@ -1335,6 +1349,16 @@ export class CreatorWithdrawalsService {
       ) {
         throw new ConflictException(
           'The withdrawal destination or FX quote is invalid, expired or consumed.',
+        );
+      }
+      if (
+        withdrawal.destination.providerCode === BACHS_PROVIDER_CODE &&
+        withdrawal.destination.providerUsable !== true
+      ) {
+        // Bachs reviews every destination and refuses payouts to one it has
+        // not cleared. Recording the destination is not the verdict.
+        throw new ConflictException(
+          'The payout destination has not been cleared by the payout provider yet; submission stays blocked until its review completes.',
         );
       }
       const priorUnresolved = withdrawal.attempts.some(
@@ -1648,6 +1672,8 @@ export class CreatorWithdrawalsService {
     }
     let providerRecipientRef = input.providerRecipientRef?.trim() ?? '';
     let accountLast4 = input.accountLast4;
+    let providerStatus: string | undefined;
+    let providerUsable: boolean | undefined;
     if (input.recipient) {
       const details = input.recipient;
       if (
@@ -1677,6 +1703,8 @@ export class CreatorWithdrawalsService {
       });
       providerRecipientRef = created.providerRecipientRef;
       accountLast4 = created.accountLast4 ?? accountLast4;
+      providerStatus = created.providerStatus;
+      providerUsable = created.providerUsable;
     }
     if (
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(input.providerCode) ||
@@ -1705,6 +1733,19 @@ export class CreatorWithdrawalsService {
           'The payout recipient reference belongs to another account.',
         );
       }
+      if (providerStatus !== undefined || providerUsable !== undefined) {
+        // A fresh provider answer outranks whatever was last recorded, and
+        // re-recording is the one documented way to learn a destination's
+        // current review state.
+        return this.prisma.payoutDestination.update({
+          where: { id: existing.id },
+          data: {
+            providerStatus: providerStatus ?? existing.providerStatus,
+            providerUsable: providerUsable ?? existing.providerUsable,
+            providerVerifiedAt: new Date(),
+          },
+        });
+      }
       return existing;
     }
 
@@ -1718,6 +1759,12 @@ export class CreatorWithdrawalsService {
           currency: input.currency,
           bankCode: input.bankCode,
           accountLast4,
+          providerStatus: providerStatus ?? null,
+          providerUsable: providerUsable ?? null,
+          providerVerifiedAt:
+            providerStatus !== undefined || providerUsable !== undefined
+              ? new Date()
+              : null,
         },
       });
       await tx.financialAuditEvent.create({
@@ -1733,6 +1780,8 @@ export class CreatorWithdrawalsService {
             countryCode: input.countryCode,
             currency: input.currency,
             accountLast4: accountLast4 ?? null,
+            providerStatus: providerStatus ?? null,
+            providerUsable: providerUsable ?? null,
           },
         },
       });

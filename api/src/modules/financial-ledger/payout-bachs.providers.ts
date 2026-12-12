@@ -6,6 +6,7 @@ import {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PayoutProviderEventOutcome } from '@prisma/client';
 import {
+  BACHS_PROVIDER_CODE,
   BankPayoutProvider,
   FxQuoteProvider,
   type FxQuoteResult,
@@ -17,7 +18,7 @@ import {
   PayoutWebhookProvider,
 } from './payout-reconciliation.service';
 
-export const BACHS_PROVIDER_CODE = 'bachs';
+export { BACHS_PROVIDER_CODE };
 
 /** Webhook signature freshness, in seconds, per the Bachs verification guide. */
 const BACHS_SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -634,9 +635,24 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
             ? payload['phone_number']
             : input.accountNumber;
       const last4 = recorded.replace(/\D/g, '').slice(-4);
+      // Bachs reviews every destination before it accepts payouts to it:
+      // `pending_review` with `is_usable: false` until cleared. Both facts
+      // travel with the reference so a destination Bachs has not cleared
+      // can never be submitted to.
+      const providerStatus =
+        typeof payload?.['status'] === 'string' &&
+        payload['status'].length <= 40
+          ? payload['status']
+          : undefined;
+      const providerUsable =
+        typeof payload?.['is_usable'] === 'boolean'
+          ? payload['is_usable']
+          : undefined;
       return {
         providerRecipientRef: id,
         ...(last4.length === 4 ? { accountLast4: last4 } : {}),
+        ...(providerStatus !== undefined ? { providerStatus } : {}),
+        ...(providerUsable !== undefined ? { providerUsable } : {}),
       };
     }
     if (status >= 400 && status < 500) {

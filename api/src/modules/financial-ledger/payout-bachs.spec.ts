@@ -724,6 +724,8 @@ describe('bachs payout submission error mapping', () => {
         });
         expect(recipient.providerRecipientRef).toBe('pd_7Kq2mNv4XbR9dLc0');
         expect(recipient.accountLast4).toBe('6789');
+        expect(recipient.providerStatus).toBe('pending_review');
+        expect(recipient.providerUsable).toBe(false);
       });
     } finally {
       globalThis.fetch = original;
