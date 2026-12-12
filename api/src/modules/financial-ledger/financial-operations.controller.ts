@@ -15,6 +15,7 @@ import { FinancialOperationsGuard } from './financial-operations.guard';
 import {
   CreatorWithdrawalApprovalDto,
   CreatorWithdrawalQueueQueryDto,
+  FailNeverSubmittedPayoutDto,
   PayoutOperationsReportQueryDto,
   RecordPayoutReversalDto,
   ReprocessPayoutProviderEventDto,
@@ -99,6 +100,24 @@ export class FinancialOperationsController {
   ) {
     return this.operations.reprocessUnmatchedProviderEvent({
       providerEventId,
+      actorId: request.user.id,
+      requestId: dto.requestId,
+    });
+  }
+
+  /**
+   * Fails a created attempt the operator has confirmed the provider never
+   * received, releasing its earnings reservation. An attempt with a
+   * provider transfer reference is refused: it must be reconciled instead.
+   */
+  @Post('payout-attempts/:id/never-submitted')
+  failNeverSubmittedPayoutAttempt(
+    @Req() request: AuthRequest,
+    @Param('id', ParseUUIDPipe) payoutAttemptId: string,
+    @Body() dto: FailNeverSubmittedPayoutDto,
+  ) {
+    return this.operations.failNeverSubmittedPayoutAttempt({
+      payoutAttemptId,
       actorId: request.user.id,
       requestId: dto.requestId,
     });

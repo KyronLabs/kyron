@@ -1512,14 +1512,38 @@ export class CreatorWithdrawalsService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.payoutAttempt.update({
-          where: { id: prepared.attempt.id },
+        // Only a still-CREATED attempt may be moved to SUBMITTED. The
+        // reconciliation poller watches CREATED attempts too: if it settled
+        // this one while the submission response was in flight, writing
+        // SUBMITTED here would drag a settled payout backwards.
+        const persisted = await tx.payoutAttempt.updateMany({
+          where: {
+            id: prepared.attempt.id,
+            status: PayoutAttemptStatus.CREATED,
+          },
           data: {
             status: PayoutAttemptStatus.SUBMITTED,
             submittedAt: new Date(),
             providerTransferRef: result.providerTransferRef,
           },
         });
+        if (persisted.count !== 1) {
+          const current = await tx.payoutAttempt.findUnique({
+            where: { id: prepared.attempt.id },
+            select: { status: true, providerTransferRef: true },
+          });
+          if (
+            current?.status === PayoutAttemptStatus.SUCCEEDED &&
+            current.providerTransferRef === result.providerTransferRef
+          ) {
+            // Reconciliation already recorded this exact payout as settled;
+            // nothing left to write and nothing to undo.
+            return;
+          }
+          throw new ConflictException(
+            'The payout attempt changed before the submission could be recorded; manual reconciliation is required.',
+          );
+        }
         await tx.financialAuditEvent.create({
           data: {
             eventType: 'CREATOR_PAYOUT_SUBMITTED',
@@ -1533,8 +1557,23 @@ export class CreatorWithdrawalsService {
         });
       });
     } catch (error) {
-      await this.prisma.payoutAttempt.update({
-        where: { id: prepared.attempt.id },
+      let currentStatus: PayoutAttemptStatus | null = null;
+      try {
+        const current = await this.prisma.payoutAttempt.findUnique({
+          where: { id: prepared.attempt.id },
+          select: { status: true },
+        });
+        currentStatus = current?.status ?? null;
+      } catch {
+        currentStatus = null;
+      }
+      if (currentStatus && currentStatus !== PayoutAttemptStatus.CREATED) {
+        // Another writer finalized the attempt; downgrading it to UNKNOWN
+        // would erase a terminal decision this process did not make.
+        throw error;
+      }
+      await this.prisma.payoutAttempt.updateMany({
+        where: { id: prepared.attempt.id, status: PayoutAttemptStatus.CREATED },
         data: {
           status: PayoutAttemptStatus.UNKNOWN,
           providerErrorCode: 'PROVIDER_OUTCOME_PERSISTENCE_UNKNOWN',

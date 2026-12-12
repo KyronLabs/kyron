@@ -175,19 +175,37 @@ on 11 December 2026. Nothing is invented.
 - `api/src/modules/financial-ledger/scheduled-payout-reconciliation.service.ts`:
   the poller behind the webhooks. Every ten minutes (disabled in tests and
   with `PAYOUT_RECONCILIATION_POLLING=off`) it asks the active payout
-  provider about every submitted or unknown payout attempt whose withdrawal
-  is still processing — by payout id when the submission outcome was
-  learned, otherwise by the exact reference the submission carried
-  (`GET /v1/payouts?reference=...`, which Bachs matches uniquely). A
-  terminal answer becomes a `PayoutProviderEvent` with a deterministic id
+  provider about every created, submitted or unknown payout attempt whose
+  withdrawal is still processing — by payout id when the submission outcome
+  was learned, otherwise by the exact reference the submission carried
+  (`GET /v1/payouts?reference=...`, which Bachs matches uniquely). Created
+  attempts are included deliberately: a crash between the attempt
+  transaction and the provider response leaves one behind, and a lookup
+  that finds the payout lets the same evidence path recover it. A terminal
+  answer becomes a `PayoutProviderEvent` with a deterministic id
   (`poll:<payout id>:<terminal status>`) and is reconciled through the exact
   webhook path: the same row locking, amount and currency validation against
   the withdrawal snapshot, reservation settlement, audit events and creator
-  notification. The poller never submits, retries or releases anything:
-  in-flight payouts, lookups that say nothing (network failures, malformed
-  responses) and payouts the provider has never heard of are logged and left
-  exactly as they were, and recorded evidence that contradicts the provider
-  answer stops the run for manual reconciliation.
+  notification. Reconciliation itself also correlates a webhook whose
+  transfer reference was never stored: when a reference-matched attempt does
+  not exist, the event's idempotency key matches the attempt and the missing
+  reference is claimed atomically inside the transaction, refusing any
+  conflict with an already-recorded reference. The poller never submits,
+  retries or releases anything: in-flight payouts, lookups that say nothing
+  (network failures, malformed responses) and payouts the provider has
+  never heard of are logged and left exactly as they were, and recorded
+  evidence that contradicts the provider answer stops the run for manual
+  reconciliation.
+- Recovering a never-submitted attempt in
+  `api/src/modules/financial-ledger/payout-operations.service.ts`:
+  `POST /financial-operations/payout-attempts/:id/never-submitted` fails a
+  **created** attempt an operator has confirmed the provider never received
+  (a poller NOT_FOUND answer is evidence, never an automated release), and
+  releases its earnings reservation with audit events, returning the coins
+  to the creator's available balance. The endpoint is ADMIN + AAL2 only and
+  idempotent on its request ID. An attempt that already carries a provider
+  transfer reference is refused — the provider may hold that payout, so it
+  must be reconciled, never abandoned.
 - Payout reversals in `api/src/modules/financial-ledger/payout-operations.service.ts`:
   `POST /financial-operations/creator-withdrawals/:id/reversal` records an
   operator-confirmed reversal of a **paid** payout. Bachs documents no

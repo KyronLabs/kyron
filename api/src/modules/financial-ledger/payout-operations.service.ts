@@ -977,6 +977,154 @@ export class PayoutOperationsService {
     return outcome;
   }
 
+  /**
+   * Fails a CREATED payout attempt an operator has confirmed the provider
+   * never received. The poller records a NOT_FOUND answer as evidence but
+   * deliberately acts on nothing; without this step such an attempt could
+   * never leave its deadlock, because submission and cancellation both wait
+   * on it and reconciliation has no provider evidence to apply. A recorded
+   * transfer reference means the provider may hold the payout, so the
+   * attempt must be reconciled instead — this action refuses it.
+   */
+  async failNeverSubmittedPayoutAttempt(input: {
+    payoutAttemptId: string;
+    actorId: string;
+    requestId: string;
+  }) {
+    this.validateAuditInput(input.actorId, input.requestId);
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PayoutAttempt" WHERE id = ${input.payoutAttemptId}::uuid FOR UPDATE`;
+      const attempt = await tx.payoutAttempt.findUnique({
+        where: { id: input.payoutAttemptId },
+        include: { withdrawal: true },
+      });
+      if (!attempt) {
+        throw new NotFoundException('Payout attempt not found.');
+      }
+
+      const priorAbandonment = await tx.financialAuditEvent.findFirst({
+        where: {
+          eventType: 'CREATOR_PAYOUT_FAILED_NEVER_SUBMITTED',
+          subjectType: 'PAYOUT_ATTEMPT',
+          subjectId: attempt.id,
+          requestId: input.requestId,
+        },
+        select: { actorId: true },
+      });
+      if (priorAbandonment) {
+        if (priorAbandonment.actorId !== input.actorId) {
+          throw new ConflictException(
+            'The payout attempt was already abandoned with a different actor.',
+          );
+        }
+        return {
+          status: 'DUPLICATE' as const,
+          payoutAttemptId: attempt.id,
+          withdrawalId: attempt.withdrawalId,
+        };
+      }
+
+      if (attempt.providerTransferRef) {
+        throw new ConflictException(
+          'The payout attempt has a provider transfer reference; it must be reconciled, not abandoned.',
+        );
+      }
+      if (attempt.status !== PayoutAttemptStatus.CREATED) {
+        throw new ConflictException(
+          'Only a created payout attempt that no provider response reached can be failed as never submitted.',
+        );
+      }
+      const withdrawal = attempt.withdrawal;
+      if (withdrawal.status !== CreatorWithdrawalStatus.PROCESSING) {
+        throw new ConflictException(
+          'The withdrawal is not awaiting payout reconciliation.',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
+      const reservation = await tx.creatorEarningReservation.findUnique({
+        where: { id: withdrawal.reservationId },
+      });
+      if (
+        !reservation ||
+        reservation.status !== CreatorEarningReservationStatus.ACTIVE
+      ) {
+        throw new ConflictException(
+          'The creator earnings reservation is not active; manual reconciliation is required.',
+        );
+      }
+
+      const now = new Date();
+      await tx.payoutAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          status: PayoutAttemptStatus.FAILED,
+          completedAt: now,
+          providerErrorCode: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+        },
+      });
+      await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: CreatorWithdrawalStatus.FAILED,
+          completedAt: now,
+          failureCode: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+        },
+      });
+      await tx.creatorEarningReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+          finalizedAt: now,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_FAILED_NEVER_SUBMITTED',
+          subjectType: 'PAYOUT_ATTEMPT',
+          subjectId: attempt.id,
+          requestId: input.requestId,
+          metadata: {
+            withdrawalId: withdrawal.id,
+            providerCode: attempt.providerCode,
+            idempotencyKey: attempt.idempotencyKey,
+            reservationId: reservation.id,
+            amountMinor: withdrawal.fiatAmountMinor.toString(),
+            currency: withdrawal.currency,
+          },
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: reservation.id,
+          metadata: {
+            amount: reservation.amount,
+            payoutAttemptId: attempt.id,
+            reason: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+          },
+        },
+      });
+      return {
+        status: 'FAILED' as const,
+        payoutAttemptId: attempt.id,
+        withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
+      };
+    });
+
+    if (outcome.status === 'FAILED' && this.delivery) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
+  }
+
   private validateAuditInput(actorId: string, requestId: string): void {
     if (!actorId.trim() || actorId.length > 80) {
       throw new BadRequestException('A valid audit actor is required.');

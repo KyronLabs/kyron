@@ -91,6 +91,7 @@ describe('creator payout submission safety boundary', () => {
           .fn()
           .mockResolvedValue({ status: PayoutAttemptStatus.CREATED }),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       fxQuote: {
         update: jest.fn(),
@@ -109,6 +110,8 @@ describe('creator payout submission safety boundary', () => {
       ),
       payoutAttempt: {
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(null),
       },
     };
     const payoutProvider = {
@@ -377,5 +380,112 @@ describe('creator payout submission safety boundary', () => {
         providerErrorCode: 'PROVIDER_OUTCOME_UNKNOWN',
       },
     });
+  });
+  it('keeps an attempt the poller settled during the submission call settled', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, prisma, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_settled_1',
+    });
+    tx.payoutAttempt.updateMany.mockResolvedValue({ count: 0 });
+    tx.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.SUCCEEDED,
+      providerTransferRef: 'tr_settled_1',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'SUBMITTED',
+    });
+
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+      }),
+    );
+    expect(tx.financialAuditEvent.create).not.toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          eventType: 'CREATOR_PAYOUT_SUBMITTED',
+        }),
+      }),
+    );
+    expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('records the submission only on a still-created attempt', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_new_1',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'SUBMITTED',
+    });
+
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+        data: partial({
+          status: PayoutAttemptStatus.SUBMITTED,
+          providerTransferRef: 'tr_new_1',
+        }),
+      }),
+    );
+    expect(tx.financialAuditEvent.create).toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          eventType: 'CREATOR_PAYOUT_SUBMITTED',
+        }),
+      }),
+    );
+  });
+
+  it('marks persistence that fails on a still-created attempt as UNKNOWN', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, prisma, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_lost_1',
+    });
+    tx.payoutAttempt.updateMany.mockRejectedValue(new Error('db write failed'));
+    prisma.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.CREATED,
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'db write failed',
+    );
+
+    expect(prisma.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+        data: partial({
+          status: PayoutAttemptStatus.UNKNOWN,
+          providerErrorCode: 'PROVIDER_OUTCOME_PERSISTENCE_UNKNOWN',
+        }),
+      }),
+    );
+  });
+
+  it('does not downgrade a finalized attempt when persistence fails', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, prisma, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_raced_1',
+    });
+    tx.payoutAttempt.updateMany.mockRejectedValue(new Error('db write failed'));
+    prisma.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.FAILED,
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'db write failed',
+    );
+
+    expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
   });
 });

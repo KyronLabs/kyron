@@ -32,8 +32,10 @@ interface PolledPayoutAttempt {
 
 /**
  * The poller behind the webhooks. Webhooks can arrive late, out of order or
- * not at all, and a submission can time out with its outcome unknown, so
- * every submitted or unknown payout attempt is asked about independently:
+ * not at all, and a submission can time out with its outcome unknown — or a
+ * crash can land between creating an attempt and learning the provider's
+ * answer — so every created, submitted or unknown payout attempt is asked
+ * about independently:
  * the provider is queried for the payout by id, or by the exact reference
  * the submission carried, and a terminal answer is written as a payout
  * provider event and reconciled through the exact path a webhook takes —
@@ -111,7 +113,11 @@ export class ScheduledPayoutReconciliationService
           where: {
             providerCode: this.bankProvider.providerCode,
             status: {
-              in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+              in: [
+                PayoutAttemptStatus.CREATED,
+                PayoutAttemptStatus.SUBMITTED,
+                PayoutAttemptStatus.UNKNOWN,
+              ],
             },
             withdrawal: { status: CreatorWithdrawalStatus.PROCESSING },
             ...(cursor ? { id: { gt: cursor } } : {}),
@@ -219,7 +225,11 @@ export class ScheduledPayoutReconciliationService
           id: attempt.id,
           providerTransferRef: null,
           status: {
-            in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+            in: [
+              PayoutAttemptStatus.CREATED,
+              PayoutAttemptStatus.SUBMITTED,
+              PayoutAttemptStatus.UNKNOWN,
+            ],
           },
         },
         data: { providerTransferRef: lookup.providerTransferRef },
