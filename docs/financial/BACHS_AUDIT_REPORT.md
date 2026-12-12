@@ -100,8 +100,14 @@ records or applied migrations.
   unavailable (network failure, non-2xx, malformed answer), the fallback is
   a fresh creation — duplicate ledger destinations remain impossible, but
   an orphaned or duplicated *provider-side* destination can still result in
-  that narrow window. The provider reference unique constraint and
-  reconciliation remain the backstops.
+  that narrow window. The provider reference unique constraint prevents a
+  second ledger attachment; it cannot identify two provider destinations
+  with different provider references. Existing reconciliation covers payout
+  transfers, not destination inventory: neither
+  `ScheduledPayoutReconciliationService` nor `PayoutReconciliationService`
+  lists provider destinations. Detecting the orphan therefore requires a
+  manual provider-inventory comparison (or a future reconciliation
+  extension); it is not an existing automated safeguard.
 - Submission re-validates provider, currency and country against current
   policy inside the locked transaction; an approval is never a licence to
   skip a gate.
