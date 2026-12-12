@@ -284,7 +284,11 @@ none of them is silently assumed:
 3. **Outstanding Bachs answers.** The separate inquiries about creator
    monetisation eligibility for a Ghana-based business, international
    individual payouts, externally funded payout balances, pricing and
-   transaction limits remain unanswered. General dashboard approval is not
+   transaction limits remain unanswered. Bachs does operate a creator
+   eligibility system, and eligibility begins with KyronLabs upgrading to a
+   registered business — an owner action, not an engineering one. Until the
+   upgrade and the eligibility review complete, none of the open questions
+   is answered and general dashboard approval is not
    treated as confirmation of any of them.
 4. **Sandbox execution.** No sandbox payout has been executed yet because no
    sandbox credentials have been placed in a test environment. The unit suite
@@ -315,7 +319,7 @@ reading of this table, not a memory exercise.
 | ------------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | General Bachs business approval                        | **Satisfied**                         | Bachs review completion email, 11 December 2026.                                                                                                                                                                                                                                                                                    |
 | Active Payouts capability                              | **Satisfied**                         | Dashboard shows Payouts: Active. Not, by itself, a confirmation of any proposed payout arrangement.                                                                                                                                                                                                                                 |
-| Explicit creator-monetisation eligibility confirmation | **Blocked — Bachs**                   | Asked directly; unanswered. Item 3 above.                                                                                                                                                                                                                                                                                           |
+| Explicit creator-monetisation eligibility confirmation | **Blocked — owner, then Bachs**       | Bachs runs a creator eligibility system, and it requires KyronLabs to upgrade to a registered business first — an owner action. The eligibility review and the still-unanswered corridor, funding and pricing questions follow from it (item 3 above).                                                                              |
 | Bachs Connect confirmation and onboarding              | **Blocked — Bachs, then engineering** | Connect eligibility asked; unanswered. Connected-account onboarding (item 1) is unbuilt until the answer arrives.                                                                                                                                                                                                                   |
 | Externally funded treasury arrangement                 | **Blocked — Bachs**                   | Funding mechanism for the Bachs balance from Google Play settlement revenue asked; unanswered. Item 2 above.                                                                                                                                                                                                                        |
 | Verified beneficiary onboarding                        | **Blocked — follows Connect**         | Destination capture exists for the platform balance; per-creator verification needs the connected-account flow.                                                                                                                                                                                                                     |
