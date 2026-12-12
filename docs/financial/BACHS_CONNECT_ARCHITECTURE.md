@@ -138,10 +138,20 @@ business upgrade and a `GET /v1/accounts/me` response showing `connect` in
    act-as-account payout. A confirmed transfer that is not yet a payout is a
    new intermediate state mapped into the existing withdrawal state machine,
    not a success. Both legs are independently reconciled.
-3. Recovery: the documented take-back transfer maps to Kyron's existing
-   operator reversal path, with the documented limitation stated to
-   operators — money already paid out to a creator's bank cannot be pulled
-   back by the platform.
+3. Recovery: the documented take-back transfer is **not** the existing
+   operator payout-reversal path. `recordPayoutReversal` requires a `PAID`
+   withdrawal, a settled reservation and a succeeded attempt, and it
+   releases the creator's earnings back to them — the opposite of what a
+   take-back means. A take-back happens while the withdrawal is still in
+   the transfer-leg state (never `PAID`), and it recovers the creator's
+   share for a refund, dispute or fraud hold. It therefore needs its own
+   transition — provisionally a `TRANSFER_COMPENSATED` withdrawal state
+   with its own audit event type — whose ledger treatment (what happens to
+   the still-`ACTIVE` reservation, and which liability the recovered cash
+   offsets) is decided by the reason code and designed against the ledger
+   when the Connect flow is built. Operators must be told the documented
+   limitation either way: money already paid out to a creator's bank cannot
+   be pulled back by the platform.
 
 ### Security rules specific to Connect (planned)
 
