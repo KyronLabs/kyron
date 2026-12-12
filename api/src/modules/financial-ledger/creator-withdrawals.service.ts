@@ -13,6 +13,7 @@ import {
   FxQuoteStatus,
   PayoutAttemptStatus,
   PayoutDestinationStatus,
+  Prisma,
 } from '@prisma/client';
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
@@ -582,17 +583,27 @@ export class CreatorWithdrawalsService {
         : quote.expiresAt;
 
     const autoApproval = readCreatorWithdrawalAutoApprovalPolicy();
-    const riskCodes = autoApproval.enabled
-      ? await this.evaluateWithdrawalRisk({
-          creatorId: input.creatorId,
-          coinAmount: input.coinAmount,
-          destinationCreatedAt: destination.createdAt,
-          now,
-        })
-      : [];
-    const autoApproved = autoApproval.enabled && riskCodes.length === 0;
 
     return this.prisma.$transaction(async (tx) => {
+      // The velocity gate counts withdrawals that concurrent requests are
+      // about to create, so the risk decision runs inside this transaction
+      // behind a per-creator advisory lock: two simultaneous requests
+      // serialize, and the second one counts the first one's withdrawal.
+      // Without the lock both count the same past and both slip past the
+      // review gate.
+      if (autoApproval.enabled) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`creator-withdrawal-auto-approval:${input.creatorId}`}, 0))`;
+      }
+      const riskCodes = autoApproval.enabled
+        ? await this.evaluateWithdrawalRisk({
+            tx,
+            creatorId: input.creatorId,
+            coinAmount: input.coinAmount,
+            destinationCreatedAt: destination.createdAt,
+            now,
+          })
+        : [];
+      const autoApproved = autoApproval.enabled && riskCodes.length === 0;
       const fxQuote = await tx.fxQuote.create({
         data: {
           creatorId: input.creatorId,
@@ -710,6 +721,7 @@ export class CreatorWithdrawalsService {
    * configured; unset thresholds disable their signal entirely.
    */
   private async evaluateWithdrawalRisk(input: {
+    tx: Prisma.TransactionClient;
     creatorId: string;
     coinAmount: number;
     destinationCreatedAt: Date;
@@ -734,7 +746,7 @@ export class CreatorWithdrawalsService {
       autoApproval.reviewMaxPerWindow !== null &&
       autoApproval.reviewWindowHours !== null
     ) {
-      const prior = await this.prisma.creatorWithdrawal.count({
+      const prior = await input.tx.creatorWithdrawal.count({
         where: {
           creatorId: input.creatorId,
           requestedAt: {
@@ -749,7 +761,7 @@ export class CreatorWithdrawalsService {
       }
     }
     if (autoApproval.reviewMinAccountAgeDays !== null) {
-      const creator = await this.prisma.user.findUnique({
+      const creator = await input.tx.user.findUnique({
         where: { id: input.creatorId },
         select: { createdAt: true },
       });
