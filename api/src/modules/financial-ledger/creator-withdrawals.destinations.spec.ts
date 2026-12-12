@@ -178,6 +178,63 @@ describe('payout destination capture', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
   });
+
+  it('accepts a Ghana mobile money wallet in the configured corridor currency', async () => {
+    const previous = process.env.PAYOUT_BACHS_CURRENCY;
+    process.env.PAYOUT_BACHS_CURRENCY = 'USD';
+    try {
+      const { service, payoutProvider } = buildHarness();
+
+      await service.recordDestination({
+        ...baseInput,
+        currency: 'USD',
+        bankCode: 'VOD',
+        recipient: {
+          kind: 'mobile_money',
+          accountNumber: '0205425476',
+          bankCode: 'VOD',
+          accountName: 'ISRAEL ASANTE YEBOAH',
+        },
+      });
+
+      expect(payoutProvider.createRecipient).toHaveBeenCalledWith(
+        partial({
+          kind: 'mobile_money',
+          currency: 'USD',
+          countryCode: 'GH',
+        }),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.PAYOUT_BACHS_CURRENCY;
+      else process.env.PAYOUT_BACHS_CURRENCY = previous;
+    }
+  });
+
+  it('rejects a Ghana mobile money wallet outside the configured corridor currency', async () => {
+    const previous = process.env.PAYOUT_BACHS_CURRENCY;
+    process.env.PAYOUT_BACHS_CURRENCY = 'USD';
+    try {
+      const { service, payoutProvider } = buildHarness();
+
+      await expect(
+        service.recordDestination({
+          ...baseInput,
+          currency: 'GHS',
+          bankCode: 'VOD',
+          recipient: {
+            kind: 'mobile_money',
+            accountNumber: '0205425476',
+            bankCode: 'VOD',
+            accountName: 'ISRAEL ASANTE YEBOAH',
+          },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.PAYOUT_BACHS_CURRENCY;
+      else process.env.PAYOUT_BACHS_CURRENCY = previous;
+    }
+  });
 });
 
 describe('payout destination idempotency', () => {

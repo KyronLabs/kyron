@@ -19,6 +19,7 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { DeliveryService } from '../push/delivery.service';
 import { CreatorEarningsService } from './creator-earnings.service';
+import { bachsPayoutCurrency } from './payout-bachs.config';
 import { createHash } from 'node:crypto';
 
 export interface FxQuoteResult {
@@ -2104,12 +2105,14 @@ export class CreatorWithdrawalsService {
       );
     }
     // Mobile money is a Ghana corridor, whichever way the carrier was
-    // named; this gate runs before anything is asked of the provider.
+    // named; this gate runs before anything is asked of the provider. The
+    // corridor's currency is configuration, not a constant: the destination
+    // must name the currency the payout provider has actually opened.
     const carrier = input.recipient?.bankCode ?? input.bankCode;
     if (
       carrier !== undefined &&
       (MOBILE_MONEY_CARRIER_CODES as readonly string[]).includes(carrier) &&
-      (input.currency !== 'GHS' || input.countryCode !== 'GH')
+      (input.currency !== bachsPayoutCurrency() || input.countryCode !== 'GH')
     ) {
       throw new BadRequestException(
         'Mobile money destinations are Ghana-only.',
