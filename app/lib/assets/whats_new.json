@@ -3,8 +3,8 @@
     "version": "0.1.70",
     "items": [
       {
-        "title": "Internal build: the creator payout plumbing (ledger, approvals, reconciliation) had a full security-audit pass. Nothing looks different yet.",
-        "detail": ""
+        "title": "Behind-the-scenes internal build: the creator payout system's ledger, withdrawal approvals and payout reconciliation had a full security-audit pass.",
+        "detail": "Nothing moves differently on your screen yet."
       }
     ]
   },
@@ -72,19 +72,6 @@
       },
       {
         "title": "The moments that matter — sending a post, requesting a withdrawal, sharing your profile, picking an interest — each have a feel of their own.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.65",
-    "items": [
-      {
-        "title": "Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.",
-        "detail": ""
-      },
-      {
-        "title": "Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.",
         "detail": ""
       }
     ]
