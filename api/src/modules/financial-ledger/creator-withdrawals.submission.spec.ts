@@ -17,12 +17,14 @@ describe('creator payout submission safety boundary', () => {
     submissions: process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED,
     withdrawals: process.env.CREATOR_WITHDRAWALS_ENABLED,
     minimum: process.env.CREATOR_WITHDRAWAL_MIN_COINS,
+    countries: process.env.PAYOUT_SUPPORTED_COUNTRIES,
   };
 
   beforeEach(() => {
     process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'false';
     process.env.CREATOR_WITHDRAWALS_ENABLED = 'true';
     process.env.CREATOR_WITHDRAWAL_MIN_COINS = '1';
+    process.env.PAYOUT_SUPPORTED_COUNTRIES = 'US';
   });
 
   afterAll(() => {
@@ -37,6 +39,7 @@ describe('creator payout submission safety boundary', () => {
     restore('CREATOR_PAYOUT_SUBMISSIONS_ENABLED', originalEnv.submissions);
     restore('CREATOR_WITHDRAWALS_ENABLED', originalEnv.withdrawals);
     restore('CREATOR_WITHDRAWAL_MIN_COINS', originalEnv.minimum);
+    restore('PAYOUT_SUPPORTED_COUNTRIES', originalEnv.countries);
   });
 
   const createHarness = (overrides: Record<string, unknown> = {}) => {
@@ -59,6 +62,8 @@ describe('creator payout submission safety boundary', () => {
         providerCode: 'PROVIDER',
         providerRecipientRef: 'recipient-token',
         status: PayoutDestinationStatus.ACTIVE,
+        currency: 'USD',
+        countryCode: 'US',
       },
       fxQuote: {
         creatorId: 'creator-1',
@@ -117,6 +122,7 @@ describe('creator payout submission safety boundary', () => {
     const payoutProvider = {
       isConfigured: jest.fn().mockReturnValue(true),
       submit: jest.fn(),
+      providerCode: withdrawal.destination.providerCode,
     };
     const service = new CreatorWithdrawalsService(
       prisma as never,
@@ -271,6 +277,8 @@ describe('creator payout submission safety boundary', () => {
         status: PayoutDestinationStatus.ACTIVE,
         providerStatus: 'pending_review',
         providerUsable: false,
+        currency: 'USD',
+        countryCode: 'US',
       },
     });
 
@@ -292,6 +300,8 @@ describe('creator payout submission safety boundary', () => {
         status: PayoutDestinationStatus.ACTIVE,
         providerStatus: null,
         providerUsable: null,
+        currency: 'USD',
+        countryCode: 'US',
       },
     });
 
@@ -312,6 +322,8 @@ describe('creator payout submission safety boundary', () => {
         status: PayoutDestinationStatus.ACTIVE,
         providerStatus: 'approved',
         providerUsable: true,
+        currency: 'USD',
+        countryCode: 'US',
       },
     });
     payoutProvider.submit.mockResolvedValue({
@@ -487,5 +499,65 @@ describe('creator payout submission safety boundary', () => {
     );
 
     expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('submission-time provider, currency and country gates', () => {
+    it('refuses a withdrawal whose destination names another provider', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      const { service, tx, payoutProvider } = createHarness({
+        destination: {
+          creatorId: 'creator-1',
+          providerCode: 'legacy-provider',
+          providerRecipientRef: 'recipient-token',
+          status: PayoutDestinationStatus.ACTIVE,
+          currency: 'USD',
+          countryCode: 'US',
+        },
+      });
+      payoutProvider.providerCode = 'PROVIDER';
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(
+        /names a payout provider other than the configured one/,
+      );
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
+    });
+
+    it('refuses a withdrawal whose destination currency drifted from it', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      const { service, tx, payoutProvider } = createHarness({
+        destination: {
+          creatorId: 'creator-1',
+          providerCode: 'PROVIDER',
+          providerRecipientRef: 'recipient-token',
+          status: PayoutDestinationStatus.ACTIVE,
+          currency: 'NGN',
+          countryCode: 'US',
+        },
+      });
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(/currency does not match the withdrawal/);
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
+    });
+
+    it('refuses a withdrawal whose destination country is no longer supported', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      process.env.PAYOUT_SUPPORTED_COUNTRIES = 'GB';
+      const { service, tx, payoutProvider } = createHarness();
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(/no longer supported in the destination country/);
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
+    });
   });
 });

@@ -266,6 +266,16 @@ create-once behavior and are covered by layers 1 and 3.
     never be submitted to. The operator readiness preflight reports the same
     blocker (`PAYOUT_DESTINATION_NOT_PROVIDER_CLEARED`) before any attempt
     is made.
+  - Submission-time gates (finding 12): the submission transaction
+    re-evaluates the policy-sensitive gates against the locked row, so an
+    approval is never a licence to skip them — the destination must name the
+    configured payout provider (`PAYOUT_PROVIDER_MISMATCH`), carry the
+    withdrawal's own currency (`PAYOUT_DESTINATION_CURRENCY_MISMATCH`) and
+    sit in a country the current `PAYOUT_SUPPORTED_COUNTRIES` policy still
+    supports (`PAYOUT_COUNTRY_UNSUPPORTED`), alongside the previously
+    enforced status, ownership, dual-control, quote, reservation and
+    reconciliation gates. The readiness preflight reports the same three
+    blockers before an attempt is made.
   - `BachsPayoutWebhookProvider` — raw-byte HMAC verification (constant-time,
     300-second window, rotation-aware), event normalisation into the existing
     `PayoutProviderEvent` store, terminal mapping for `payout.paid` /

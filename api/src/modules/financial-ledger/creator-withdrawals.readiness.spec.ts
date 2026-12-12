@@ -53,6 +53,10 @@ describe('creator payout submission readiness preflight', () => {
     destination: {
       creatorId: 'creator-1',
       status: PayoutDestinationStatus.ACTIVE,
+      providerCode: 'bachs',
+      providerUsable: true,
+      currency: 'GHS',
+      countryCode: 'GH',
     },
     fxQuote: {
       creatorId: 'creator-1',
@@ -83,7 +87,7 @@ describe('creator payout submission readiness preflight', () => {
       financialAuditEvent: { create: auditCreate },
       $transaction: transaction,
     };
-    const provider = { isConfigured, submit };
+    const provider = { isConfigured, submit, providerCode: 'bachs' };
     const service = new CreatorWithdrawalsService(
       prisma as never,
       {} as never,
@@ -149,6 +153,10 @@ describe('creator payout submission readiness preflight', () => {
       destination: {
         creatorId: 'different-creator',
         status: PayoutDestinationStatus.DISABLED,
+        providerCode: 'bachs',
+        providerUsable: true,
+        currency: 'GHS',
+        countryCode: 'GH',
       },
       fxQuote: {
         creatorId: 'creator-1',
@@ -214,6 +222,8 @@ describe('creator payout submission readiness preflight', () => {
         status: PayoutDestinationStatus.ACTIVE,
         providerCode: 'bachs',
         providerUsable: false,
+        currency: 'GHS',
+        countryCode: 'GH',
       },
     });
     const { service } = createHarness(withdrawal);
@@ -253,6 +263,10 @@ describe('creator payout submission readiness preflight', () => {
       destination: {
         creatorId: 'creator-1',
         status: PayoutDestinationStatus.ACTIVE,
+        providerCode: 'bachs',
+        providerUsable: true,
+        currency: 'GHS',
+        countryCode: 'GH',
         providerRecipientRef: 'sensitive-recipient-token',
       },
     };
@@ -279,5 +293,64 @@ describe('creator payout submission readiness preflight', () => {
     expect(auditCreate).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  describe('submission readiness provider, currency and country gates', () => {
+    it('reports a destination recorded for another provider as its own blocker', async () => {
+      const withdrawal = {
+        ...makeWithdrawal(),
+        destination: {
+          ...makeWithdrawal().destination,
+          providerCode: 'legacy-provider',
+        },
+      };
+      const { service } = createHarness(withdrawal);
+
+      const result = await service.getSubmissionReadinessForOperator(
+        withdrawal.id,
+        'admin-1',
+      );
+
+      expect(result.ready).toBe(false);
+      expect(result.blockers).toContain('PAYOUT_PROVIDER_MISMATCH');
+    });
+
+    it('reports a destination currency that drifted from the withdrawal', async () => {
+      const withdrawal = {
+        ...makeWithdrawal(),
+        destination: {
+          ...makeWithdrawal().destination,
+          currency: 'NGN',
+        },
+      };
+      const { service } = createHarness(withdrawal);
+
+      const result = await service.getSubmissionReadinessForOperator(
+        withdrawal.id,
+        'admin-1',
+      );
+
+      expect(result.ready).toBe(false);
+      expect(result.blockers).toContain('PAYOUT_DESTINATION_CURRENCY_MISMATCH');
+    });
+
+    it('reports a destination country the current policy no longer supports', async () => {
+      const withdrawal = {
+        ...makeWithdrawal(),
+        destination: {
+          ...makeWithdrawal().destination,
+          countryCode: 'NG',
+        },
+      };
+      const { service } = createHarness(withdrawal);
+
+      const result = await service.getSubmissionReadinessForOperator(
+        withdrawal.id,
+        'admin-1',
+      );
+
+      expect(result.ready).toBe(false);
+      expect(result.blockers).toContain('PAYOUT_COUNTRY_UNSUPPORTED');
+    });
   });
 });
