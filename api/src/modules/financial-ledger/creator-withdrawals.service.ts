@@ -269,10 +269,13 @@ export function readCreatorWithdrawalPolicy(
 
 /**
  * The youngest age at which somebody may be paid. Kyron is open from 13,
- * but payout eligibility is governed separately: minors are not paid, and
+ * but payout eligibility is governed separately: only adults are paid, and
  * an account whose date of birth is unknown is not paid either — the gate
- * fails closed. Operators may raise the floor, never lower it below the
- * platform's own minimum age.
+ * fails closed. A self-declared date of birth is not KYC evidence, so the
+ * floor cannot be configured below 18: a lower value disables withdrawals
+ * entirely rather than allowing a minor to be paid. Operators may raise
+ * the floor; only a separately approved and compliant minor-beneficiary
+ * model, which does not exist, could lower it.
  */
 export function readPayoutMinimumAge(
   env: NodeJS.ProcessEnv = process.env,
@@ -281,7 +284,7 @@ export function readPayoutMinimumAge(
   if (!raw) return 18;
   if (!/^\d+$/.test(raw)) return null;
   const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed >= 13 && parsed <= 99
+  return Number.isSafeInteger(parsed) && parsed >= 18 && parsed <= 99
     ? parsed
     : null;
 }

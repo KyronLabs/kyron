@@ -154,8 +154,12 @@ on 11 December 2026. Nothing is invented.
     exact configured rate, snapshotted into every accepted quote.
   - `BachsBankPayoutProvider` — `createRecipient` (destination registration)
     and `submit` (payout creation with `Idempotency-Key`), with exact
-    decimal-string conversion, 4xx mapped to provider-confirmed rejection,
-    and network/5xx outcomes left UNKNOWN for reconciliation.
+    decimal-string conversion and network/5xx outcomes left UNKNOWN for
+    reconciliation. Unambiguous 4xx refusals close the attempt as
+    provider-confirmed failure; a timeout (408), a rate limit (429) and an
+    idempotency conflict (409 — the same key was seen with a different
+    body, so an earlier payout may already exist) are UNKNOWN, never
+    evidence that no payout exists.
   - `BachsPayoutWebhookProvider` — raw-byte HMAC verification (constant-time,
     300-second window, rotation-aware), event normalisation into the existing
     `PayoutProviderEvent` store, terminal mapping for `payout.paid` /
@@ -211,7 +215,11 @@ on 11 December 2026. Nothing is invented.
   funding question in "What is NOT yet done".
 - Provider selection in `financial-ledger.module.ts`: Bachs when `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
   environments, otherwise the disabled adapters that fail every readiness
-  check. There is no fallback chain from Bachs to anything else.
+  check. A live key additionally requires the deployment itself to set
+  `PAYOUT_BACHS_ALLOW_LIVE=true`; without it the live key is treated as no
+  key at all, so a misplaced credential cannot enable real money movement
+  in play-test or anywhere else. There is no fallback chain from Bachs to
+  anything else.
 - `api/src/modules/financial-ledger/payout-bachs.spec.ts`: 31 tests covering
   mode gating, environment isolation by key prefix, monetary precision, webhook
   signature verification (replay, freshness, rotation, tampering), event
@@ -230,10 +238,13 @@ Kyron is open from age 13, but payout eligibility is governed separately and
 fails closed:
 
 - **Age.** A withdrawal requires a date of birth on the creator's profile
-  showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18, never
-  below the platform's own minimum of 13). An unknown age is refused, not
-  routed to review: a minor is never paid, and neither is an account whose
-  age nobody knows. The date is collected through `PATCH /profile`
+  showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18; a
+  configured value below 18 disables withdrawals entirely rather than
+  allowing a minor to be paid). An unknown age is refused, not routed to
+  review: a minor is never paid, and neither is an account whose age nobody
+  knows. A self-declared date of birth is not KYC evidence; it gates the
+  flow, and production identity verification rides on the provider's
+  beneficiary review. The date is collected through `PATCH /profile`
   (`dateOfBirth`, `YYYY-MM-DD`), recorded exactly once, validated as a real
   past calendar date, never mirrored publicly, and locked once set — an
   editable birth date is an editable age. The Flutter edit-profile screen
@@ -248,17 +259,18 @@ fails closed:
 
 ## Environment variables
 
-| Variable                        | Purpose                                                                                        | Fail behaviour when missing                                                                                  |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `PAYOUT_PROVIDER_MODE`          | `bachs`, `sandbox`, or unset                                                                   | Disabled adapters; every payout readiness check fails closed                                                 |
-| `BACHS_SECRET_KEY`              | Secret key; prefix selects environment                                                         | Provider reports unconfigured; API startup is unaffected                                                     |
-| `BACHS_WEBHOOK_SECRET`          | Webhook endpoint signing secret (`whsec_...`)                                                  | Webhook deliveries rejected; payout submission still works                                                   |
-| `PAYOUT_BACHS_CURRENCY`         | The one opened fiat corridor (default `GHS`)                                                   | Defaults to `GHS`                                                                                            |
-| `PAYOUT_BACHS_MINOR_PER_COIN`   | Exact coins-to-minor-units rate                                                                | FX provider unconfigured; quotes refused                                                                     |
-| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`)                                      | Defaults to `USD`                                                                                            |
-| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll                                                | Polling runs every ten minutes                                                                               |
-| `PAYOUT_MINIMUM_AGE`            | Youngest age a creator may be paid (default `18`; may not go below the platform minimum of 13) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
-| `PAYOUT_SUPPORTED_COUNTRIES`    | Countries a payout destination may name (default `GH`, the verified corridor)                  | Unparseable value disables destination recording entirely; an unlisted country is refused                    |
+| Variable                        | Purpose                                                                                | Fail behaviour when missing                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `PAYOUT_PROVIDER_MODE`          | `bachs`, `sandbox`, or unset                                                           | Disabled adapters; every payout readiness check fails closed                                                 |
+| `PAYOUT_BACHS_ALLOW_LIVE`       | Exactly `true` in the environment holding a live key; unset anywhere else              | A live key is treated as no key: the provider is unconfigured and every readiness check fails closed         |
+| `BACHS_SECRET_KEY`              | Secret key; prefix selects environment                                                 | Provider reports unconfigured; API startup is unaffected                                                     |
+| `BACHS_WEBHOOK_SECRET`          | Webhook endpoint signing secret (`whsec_...`)                                          | Webhook deliveries rejected; payout submission still works                                                   |
+| `PAYOUT_BACHS_CURRENCY`         | The one opened fiat corridor (default `GHS`)                                           | Defaults to `GHS`                                                                                            |
+| `PAYOUT_BACHS_MINOR_PER_COIN`   | Exact coins-to-minor-units rate                                                        | FX provider unconfigured; quotes refused                                                                     |
+| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`)                              | Defaults to `USD`                                                                                            |
+| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll                                        | Polling runs every ten minutes                                                                               |
+| `PAYOUT_MINIMUM_AGE`            | Youngest age a creator may be paid (default `18`; values below 18 disable withdrawals) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
+| `PAYOUT_SUPPORTED_COUNTRIES`    | Countries a payout destination may name (default `GH`, the verified corridor)          | Unparseable value disables destination recording entirely; an unlisted country is refused                    |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter
