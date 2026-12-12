@@ -165,22 +165,32 @@ Kyron-side, in three layers:
    digits-only account number, carrier/bank code and lowercased name) into
    `PayoutDestination.recipientFingerprint` (unique). Re-submitting
    identical details returns the already-recorded destination — same creator
-   — or a 409 if they belong to another creator. No second provider call.
+   — or a 409 if they belong to another creator. No second recipient
+   creation; the reuse path does consult the destination listing once to
+   refresh a stale review verdict, since re-recording is the only documented
+   way a destination's `is_usable` state changes.
 2. **Intent claim.** Before the external call, a `PayoutRecipientIntent` row
-   is created with a `claimedAt` stamp. A fresh claim (under 5 minutes old,
-   unrecorded) makes a concurrent duplicate request fail with 409 instead of
-   calling the provider twice. A stale claim — its request died after the
-   provider may have accepted — reclaims instead: the provider's
-   `GET /v1/payouts/destinations` listing is searched for an exact type,
-   currency, carrier and account match (allowing the `233` dial-code lift of
-   the local number), and a match is recorded as the destination. No listing
-   (provider down, malformed answer) falls back to a fresh creation, which is
-   safe because the fingerprint layer still deduplicates the ledger side and
-   the provider reference layer catches exact-reference repeats.
+   is created with a `claimedAt` stamp, acquired with a conditional update
+   (`claimedAt` + `recordedAt` must still hold their observed values), so two
+   retries that both saw the same stale claim cannot both win; a fresh claim
+   (under 5 minutes old, unrecorded) makes a concurrent duplicate request
+   fail with 409 instead of calling the provider twice, and losing the
+   intent's own fingerprint race is a 409 too. A stale claim — its request
+   died after the provider may have accepted — reclaims instead: the
+   provider's `GET /v1/payouts/destinations` listing is searched for an
+   exact type, currency, carrier (mobile money) or bank (bank accounts) and
+   account match. Bank accounts must match digit for digit; wallets may
+   cross-compare only the two recognized Ghanaian shapes (local `0244…` and
+   dial-code `233244…`). A listed wallet without its carrier name never
+   matches. No listing (provider down, malformed answer) falls back to a
+   fresh creation, which is safe because the fingerprint layer still
+   deduplicates the ledger side and the provider reference layer catches
+   exact-reference repeats.
 3. **Race-safe finalize.** The destination row and the intent's
    `recordedAt`/`destinationId` are written in one transaction. Losing a
-   concurrent fingerprint insert (P2002) re-reads the winner and returns it
-   rather than failing the request.
+   concurrent fingerprint insert (P2002) aborts that transaction, so the
+   winner is read on a fresh connection outside it and returned instead of
+   failing the request.
 
 Providers without a listing capability (the base class default) keep the old
 create-once behavior and are covered by layers 1 and 3.

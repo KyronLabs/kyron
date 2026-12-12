@@ -55,6 +55,14 @@ export interface BankPayoutResult {
  */
 export const MOBILE_MONEY_CARRIER_CODES = ['MTN', 'VOD', 'ATL'] as const;
 
+/** Bachs provider names for the carriers we record, shared with the Bachs
+ * provider so listings and creations agree on who a wallet belongs to. */
+export const BACHS_MOBILE_PROVIDERS: Record<string, string> = {
+  MTN: 'MTN',
+  VOD: 'VODAFONE',
+  ATL: 'AIRTEL',
+};
+
 /** The provider code every Bachs payout destination and attempt carries. */
 export const BACHS_PROVIDER_CODE = 'bachs';
 
@@ -83,6 +91,7 @@ export interface PayoutDestinationListing {
   accountNumber?: string;
   phoneNumber?: string;
   bankCode?: string;
+  mobileProvider?: string;
 }
 
 /**
@@ -280,16 +289,39 @@ function recipientDetailsFingerprint(
  * account. The shorter digits must be a suffix of the longer with at most a
  * dial code's worth of prefix.
  */
-function sameAccountDigits(a: string, b: string): boolean {
-  const da = a.replace(/\D/g, '');
-  const db = b.replace(/\D/g, '');
+function onlyDigits(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+/**
+ * Bank account numbers must match digit for digit: a suffix or near-suffix
+ * similarity would let one account answer for another at the same bank.
+ */
+function sameBankAccountDigits(a: string, b: string): boolean {
+  const da = onlyDigits(a);
+  const db = onlyDigits(b);
+  return da.length >= 5 && da === db;
+}
+
+/**
+ * Wallet numbers may be recorded locally (0244…) while the provider lists
+ * them in dial-code form (233244…), whose international form drops the
+ * leading trunk zero. Only these two recognized shapes are cross-compared;
+ * anything else must match exactly, so a ported or unrelated number can
+ * never answer for the requested wallet.
+ */
+function sameWalletDigits(a: string, b: string): boolean {
+  const da = onlyDigits(a);
+  const db = onlyDigits(b);
   if (da.length < 5 || db.length < 5) return false;
   if (da === db) return true;
-  const [long, short] = da.length > db.length ? [da, db] : [db, da];
-  if (long.length - short.length > 4) return false;
-  // The longer side may carry a dial code (233…) in front of the local
-  // number, whose leading trunk zero the international form drops.
-  return long.endsWith(short) || long.endsWith(short.replace(/^0/, ''));
+  const toInternational = (digits: string): string | null => {
+    const lifted = digits.startsWith('0') ? `233${digits.slice(1)}` : digits;
+    return lifted.length === 12 && lifted.startsWith('233') ? lifted : null;
+  };
+  const na = toInternational(da);
+  const nb = toInternational(db);
+  return na !== null && na === nb;
 }
 
 /**
@@ -316,18 +348,26 @@ function matchRecipientListing(
     if (details.kind === 'bank') {
       if (!item.accountNumber || !item.bankCode) continue;
       if (item.bankCode.trim().toUpperCase() !== bankCode) continue;
-      if (!sameAccountDigits(item.accountNumber, details.accountNumber)) {
+      if (!sameBankAccountDigits(item.accountNumber, details.accountNumber)) {
         continue;
       }
-    } else if (!item.phoneNumber) {
-      continue;
-    } else if (!sameAccountDigits(item.phoneNumber, details.accountNumber)) {
-      continue;
+    } else {
+      // A listed wallet answers for these details only when it names the
+      // same carrier: a ported number keeps its digits across carriers.
+      const expectedProvider = BACHS_MOBILE_PROVIDERS[bankCode] ?? undefined;
+      if (
+        !item.mobileProvider ||
+        expectedProvider === undefined ||
+        item.mobileProvider.trim().toUpperCase() !== expectedProvider
+      ) {
+        continue;
+      }
+      if (!item.phoneNumber) continue;
+      if (!sameWalletDigits(item.phoneNumber, details.accountNumber)) {
+        continue;
+      }
     }
-    const digits = (item.phoneNumber ?? item.accountNumber ?? '').replace(
-      /\D/g,
-      '',
-    );
+    const digits = onlyDigits(item.phoneNumber ?? item.accountNumber ?? '');
     return {
       providerRecipientRef: item.providerRecipientRef,
       ...(digits.length >= 4 ? { accountLast4: digits.slice(-4) } : {}),
@@ -2086,6 +2126,31 @@ export class CreatorWithdrawalsService {
             'These payout account details are already recorded for another account.',
           );
         }
+        // Re-recording is the documented way to learn a destination's
+        // current review state; reusing the record must not freeze the
+        // verdict it was first stored with. A listing that says nothing
+        // leaves the stored verdict untouched.
+        const listed = await this.payoutProvider.listDestinations();
+        if (listed) {
+          const item = listed.find(
+            (entry) =>
+              entry.providerRecipientRef === recorded.providerRecipientRef,
+          );
+          if (
+            item &&
+            (item.providerStatus !== undefined ||
+              item.providerUsable !== undefined)
+          ) {
+            return this.prisma.payoutDestination.update({
+              where: { id: recorded.id },
+              data: {
+                providerStatus: item.providerStatus ?? recorded.providerStatus,
+                providerUsable: item.providerUsable ?? recorded.providerUsable,
+                providerVerifiedAt: new Date(),
+              },
+            });
+          }
+        }
         return recorded;
       }
       const claim = await this.prisma.$transaction(async (tx) => {
@@ -2104,21 +2169,47 @@ export class CreatorWithdrawalsService {
           );
         }
         if (intent) {
-          await tx.payoutRecipientIntent.update({
-            where: { id: intent.id },
+          // The claim is acquired conditionally on the observed state, so
+          // two retries that both saw the same stale claim cannot both win.
+          const acquired = await tx.payoutRecipientIntent.updateMany({
+            where: {
+              id: intent.id,
+              recordedAt: null,
+              claimedAt: intent.claimedAt,
+            },
             data: { claimedAt: now },
           });
+          if (acquired.count !== 1) {
+            throw new ConflictException(
+              'These payout account details are already being recorded.',
+            );
+          }
           return { id: intent.id, stale: intent.claimedAt !== null };
         }
-        const createdIntent = await tx.payoutRecipientIntent.create({
-          data: {
-            creatorId: input.creatorId,
-            providerCode: input.providerCode,
-            fingerprint,
-            claimedAt: now,
-          },
-        });
-        return { id: createdIntent.id, stale: false };
+        try {
+          const createdIntent = await tx.payoutRecipientIntent.create({
+            data: {
+              creatorId: input.creatorId,
+              providerCode: input.providerCode,
+              fingerprint,
+              claimedAt: now,
+            },
+          });
+          return { id: createdIntent.id, stale: false };
+        } catch (error) {
+          // A concurrent claim of the same fresh intent lost the fingerprint
+          // unique constraint here; it is a concurrent recording, not an
+          // error to retry blindly.
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          ) {
+            throw new ConflictException(
+              'These payout account details are already being recorded.',
+            );
+          }
+          throw error;
+        }
       });
       let created: PayoutRecipientResult | null = null;
       if (claim.stale) {
@@ -2193,10 +2284,10 @@ export class CreatorWithdrawalsService {
       return existing;
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      let destination;
-      try {
-        destination = await tx.payoutDestination.create({
+    let destination;
+    try {
+      destination = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.payoutDestination.create({
           data: {
             creatorId: input.creatorId,
             providerCode: input.providerCode,
@@ -2214,51 +2305,60 @@ export class CreatorWithdrawalsService {
             ...(recipientFingerprint ? { recipientFingerprint } : {}),
           },
         });
-      } catch (error) {
-        // A concurrent recording of the same details won the fingerprint
-        // race; its destination is the answer for this attempt too.
-        if (
-          recipientFingerprint &&
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002'
-        ) {
-          const winner = await tx.payoutDestination.findUnique({
-            where: { recipientFingerprint },
+        if (recipientIntentId) {
+          await tx.payoutRecipientIntent.update({
+            where: { id: recipientIntentId },
+            data: { recordedAt: new Date(), destinationId: created.id },
           });
-          if (winner && winner.creatorId === input.creatorId) {
-            destination = winner;
-          } else {
-            throw error;
-          }
-        } else {
-          throw error;
         }
+        await tx.financialAuditEvent.create({
+          data: {
+            actorId: input.actorId,
+            eventType: 'CREATOR_PAYOUT_DESTINATION_RECORDED',
+            subjectType: 'PAYOUT_DESTINATION',
+            subjectId: created.id,
+            requestId: input.requestId,
+            metadata: {
+              creatorId: input.creatorId,
+              providerCode: input.providerCode,
+              countryCode: input.countryCode,
+              currency: input.currency,
+              accountLast4: accountLast4 ?? null,
+              providerStatus: providerStatus ?? null,
+              providerUsable: providerUsable ?? null,
+            },
+          },
+        });
+        return created;
+      });
+    } catch (error) {
+      // A concurrent recording of the same details won the fingerprint race.
+      // PostgreSQL has already aborted the transaction that hit the unique
+      // violation, so the winner is read on a fresh connection instead —
+      // a lookup inside the failed transaction would only see the abort.
+      if (
+        !recipientFingerprint ||
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== 'P2002'
+      ) {
+        throw error;
+      }
+      const winner = await this.prisma.payoutDestination.findUnique({
+        where: { recipientFingerprint },
+      });
+      if (!winner || winner.creatorId !== input.creatorId) {
+        throw error;
       }
       if (recipientIntentId) {
-        await tx.payoutRecipientIntent.update({
-          where: { id: recipientIntentId },
-          data: { recordedAt: new Date(), destinationId: destination.id },
-        });
+        await this.prisma.payoutRecipientIntent
+          .update({
+            where: { id: recipientIntentId },
+            data: { recordedAt: new Date(), destinationId: winner.id },
+          })
+          .catch(() => undefined);
       }
-      await tx.financialAuditEvent.create({
-        data: {
-          actorId: input.actorId,
-          eventType: 'CREATOR_PAYOUT_DESTINATION_RECORDED',
-          subjectType: 'PAYOUT_DESTINATION',
-          subjectId: destination.id,
-          requestId: input.requestId,
-          metadata: {
-            creatorId: input.creatorId,
-            providerCode: input.providerCode,
-            countryCode: input.countryCode,
-            currency: input.currency,
-            accountLast4: accountLast4 ?? null,
-            providerStatus: providerStatus ?? null,
-            providerUsable: providerUsable ?? null,
-          },
-        },
-      });
-      return destination;
-    });
+      destination = winner;
+    }
+    return destination;
   }
 }

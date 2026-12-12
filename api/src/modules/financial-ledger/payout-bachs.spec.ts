@@ -1677,6 +1677,7 @@ describe('bachs payout destination listing', () => {
               providerStatus: 'pending',
               providerUsable: false,
               phoneNumber: '233244000123',
+              mobileProvider: 'MTN',
             },
           ]);
         }),
