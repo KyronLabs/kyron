@@ -6,6 +6,7 @@ import {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PayoutProviderEventOutcome } from '@prisma/client';
 import {
+  BACHS_PROVIDER_CODE,
   BankPayoutProvider,
   FxQuoteProvider,
   type FxQuoteResult,
@@ -17,7 +18,7 @@ import {
   PayoutWebhookProvider,
 } from './payout-reconciliation.service';
 
-export const BACHS_PROVIDER_CODE = 'bachs';
+export { BACHS_PROVIDER_CODE };
 
 /** Webhook signature freshness, in seconds, per the Bachs verification guide. */
 const BACHS_SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -38,24 +39,37 @@ export function bachsPayoutMode(): boolean {
 
 export type BachsEnvironment = 'sandbox' | 'live';
 
-function readBachsSecretKey(): {
+/**
+ * A live key moves real money, so the deployment holding one must say so:
+ * PAYOUT_BACHS_ALLOW_LIVE must be exactly 'true' in that environment. A live
+ * key pasted anywhere else — play-test, a staging app, a colleague's shell —
+ * is treated as no key at all and every readiness check fails closed. The
+ * key prefix alone cannot know where a key was misplaced; this switch can.
+ */
+function bachsLiveAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.PAYOUT_BACHS_ALLOW_LIVE?.trim() === 'true';
+}
+
+function readBachsSecretKey(env: NodeJS.ProcessEnv = process.env): {
   key: string;
   environment: BachsEnvironment;
 } | null {
-  const key = process.env.BACHS_SECRET_KEY?.trim() ?? '';
+  const key = env.BACHS_SECRET_KEY?.trim() ?? '';
   const match = /^(sk_sandbox_|sk_live_)\S+$/.exec(key);
   if (!match || key.length < 32 || key.length > 255) return null;
-  return {
-    key,
-    environment: key.startsWith('sk_sandbox_') ? 'sandbox' : 'live',
-  };
+  const environment: BachsEnvironment = key.startsWith('sk_sandbox_')
+    ? 'sandbox'
+    : 'live';
+  if (environment === 'live' && !bachsLiveAllowed(env)) return null;
+  return { key, environment };
 }
 
 /**
- * The environment follows the key prefix, never a separate switch, so a
- * sandbox key can never call the production API and a live key can never
- * call the sandbox. The two environments share nothing: not balances, not
- * destinations, not webhook endpoints.
+ * The API host follows the key prefix, so a sandbox key can never call the
+ * production API and a live key can never call the sandbox. A live key is
+ * additionally gated by the deployment-level allowance above: without it,
+ * the provider is simply unconfigured. The two environments share nothing:
+ * not balances, not destinations, not webhook endpoints.
  */
 export function bachsApiBaseUrl(): string | null {
   const read = readBachsSecretKey();
@@ -621,12 +635,35 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
             ? payload['phone_number']
             : input.accountNumber;
       const last4 = recorded.replace(/\D/g, '').slice(-4);
+      // Bachs reviews every destination before it accepts payouts to it:
+      // `pending_review` with `is_usable: false` until cleared. Both facts
+      // travel with the reference so a destination Bachs has not cleared
+      // can never be submitted to.
+      const providerStatus =
+        typeof payload?.['status'] === 'string' &&
+        payload['status'].length <= 40
+          ? payload['status']
+          : undefined;
+      const providerUsable =
+        typeof payload?.['is_usable'] === 'boolean'
+          ? payload['is_usable']
+          : undefined;
       return {
         providerRecipientRef: id,
         ...(last4.length === 4 ? { accountLast4: last4 } : {}),
+        ...(providerStatus !== undefined ? { providerStatus } : {}),
+        ...(providerUsable !== undefined ? { providerUsable } : {}),
       };
     }
     if (status >= 400 && status < 500) {
+      // As with payouts, a timeout, rate limit or idempotency conflict is
+      // not a verdict: no destination may be recorded from it, and the
+      // caller must not treat it as evidence the details were rejected.
+      if (status === 408 || status === 409 || status === 429) {
+        throw new Error(
+          `Bachs destination creation outcome is unknown (HTTP ${status}).`,
+        );
+      }
       const code = bachsErrorCode(payload);
       const rawDetail = payload?.['detail'];
       const detail =
@@ -699,6 +736,15 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
       return { accepted: true, providerTransferRef: id };
     }
     if (status >= 400 && status < 500) {
+      // A timeout, a rate limit or an idempotency conflict says nothing
+      // about whether a payout exists. A 409 means Bachs saw this key with
+      // a different body — an earlier request may already be a live
+      // transfer — and 408 and 429 arrive before any verdict. Only an
+      // unambiguous refusal closes the attempt as provider-confirmed
+      // failure; everything else stays UNKNOWN for reconciliation.
+      if (status === 408 || status === 409 || status === 429) {
+        throw new Error(`Bachs payout outcome is unknown (HTTP ${status}).`);
+      }
       // Bachs refused the payout outright: no money moved, so the attempt
       // can close as a provider-confirmed failure.
       return { accepted: false, errorCode: bachsErrorCode(payload) };

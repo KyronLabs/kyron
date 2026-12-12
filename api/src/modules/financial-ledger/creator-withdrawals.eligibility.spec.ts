@@ -20,6 +20,13 @@ describe('payout age policy', () => {
     expect(readPayoutMinimumAge({ PAYOUT_MINIMUM_AGE: '' })).toBe(18);
   });
 
+  it('disables payouts entirely for a configured floor below adulthood', () => {
+    expect(readPayoutMinimumAge({ PAYOUT_MINIMUM_AGE: '13' })).toBeNull();
+    expect(readPayoutMinimumAge({ PAYOUT_MINIMUM_AGE: '16' })).toBeNull();
+    expect(readPayoutMinimumAge({ PAYOUT_MINIMUM_AGE: '17' })).toBeNull();
+    expect(readPayoutMinimumAge({ PAYOUT_MINIMUM_AGE: '18' })).toBe(18);
+  });
+
   it('counts completed years from a date-only birth date', () => {
     const at = (iso: string) => new Date(iso);
     expect(completedYearsAt(at('2008-06-15'), at('2026-06-15'))).toBe(18);

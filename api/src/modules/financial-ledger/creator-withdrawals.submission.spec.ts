@@ -258,6 +258,71 @@ describe('creator payout submission safety boundary', () => {
     );
   });
 
+  it('blocks submission to a Bachs destination the provider has not cleared', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, payoutProvider } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: 'pending_review',
+        providerUsable: false,
+      },
+    });
+
+    await expect(
+      service.submitApproved('33333333-3333-4333-8333-333333333333'),
+    ).rejects.toThrow(/not been cleared/);
+
+    expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
+  });
+
+  it('blocks a Bachs destination that carries no provider verdict at all', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, payoutProvider } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: null,
+        providerUsable: null,
+      },
+    });
+
+    await expect(
+      service.submitApproved('33333333-3333-4333-8333-333333333333'),
+    ).rejects.toThrow(/not been cleared/);
+
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
+  });
+
+  it('submits once a Bachs destination carries a positive provider verdict', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, payoutProvider, withdrawal } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: 'approved',
+        providerUsable: true,
+      },
+    });
+    payoutProvider.submit.mockResolvedValue({
+      accepted: false,
+      errorCode: 'BANK_ACCOUNT_CLOSED',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'FAILED',
+    });
+
+    expect(payoutProvider.submit).toHaveBeenCalledTimes(1);
+  });
+
   it('does not overwrite an attempt already finalized by a competing provider event', async () => {
     process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
     const { service, tx, payoutProvider, withdrawal } = createHarness();

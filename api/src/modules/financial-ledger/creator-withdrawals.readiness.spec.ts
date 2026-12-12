@@ -204,6 +204,31 @@ describe('creator payout submission readiness preflight', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('reports the payout provider verification as its own blocker', async () => {
+    process.env.CREATOR_WITHDRAWALS_ENABLED = 'true';
+    process.env.CREATOR_WITHDRAWAL_MIN_COINS = '50';
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const withdrawal = makeWithdrawal({
+      destination: {
+        creatorId: 'creator-1',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerCode: 'bachs',
+        providerUsable: false,
+      },
+    });
+    const { service } = createHarness(withdrawal);
+
+    const result = await service.getSubmissionReadinessForOperator(
+      withdrawal.id,
+      'admin-1',
+    );
+
+    expect(result.ready).toBe(false);
+    expect(result.blockers).toContain(
+      'PAYOUT_DESTINATION_NOT_PROVIDER_CLEARED',
+    );
+  });
+
   it('reports the withdrawal feature flag and missing minimum separately', async () => {
     delete process.env.CREATOR_WITHDRAWALS_ENABLED;
     delete process.env.CREATOR_WITHDRAWAL_MIN_COINS;

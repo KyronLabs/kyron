@@ -131,17 +131,41 @@ describe('bachs provider selection', () => {
     );
   });
 
-  it('derives the live base url only from a live key', async () => {
+  it('derives the live base url only from a live key the deployment allows', async () => {
     await withEnv(
       {
         PAYOUT_PROVIDER_MODE: 'bachs',
         BACHS_SECRET_KEY: 'sk_live_bachs_spec_key_000000000000000',
+        PAYOUT_BACHS_ALLOW_LIVE: 'true',
       },
       () => {
         expect(bachsApiBaseUrl()).toBe('https://api.bachs.io');
         expect(bachsEnvironment()).toBe('live');
       },
     );
+  });
+
+  it('treats a live key as unconfigured without the deployment-level allowance', async () => {
+    const liveEnv = {
+      PAYOUT_PROVIDER_MODE: 'bachs',
+      BACHS_SECRET_KEY: 'sk_live_bachs_spec_key_000000000000000',
+    };
+    await withEnv(liveEnv, () => {
+      expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+      expect(new BachsFxQuoteProvider().isConfigured()).toBe(false);
+      expect(new BachsPayoutWebhookProvider().isConfigured()).toBe(false);
+      expect(bachsApiBaseUrl()).toBeNull();
+      expect(bachsEnvironment()).toBeNull();
+    });
+    await withEnv({ ...liveEnv, PAYOUT_BACHS_ALLOW_LIVE: 'TRUE' }, () => {
+      expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+    });
+    await withEnv({ ...liveEnv, PAYOUT_BACHS_ALLOW_LIVE: '1' }, () => {
+      expect(new BachsBankPayoutProvider().isConfigured()).toBe(false);
+    });
+    await withEnv({ ...liveEnv, PAYOUT_BACHS_ALLOW_LIVE: 'true ' }, () => {
+      expect(bachsApiBaseUrl()).toBe('https://api.bachs.io');
+    });
   });
 
   it('keeps the withdrawal policy reader untouched', () => {
@@ -580,6 +604,27 @@ describe('bachs payout submission error mapping', () => {
     );
   });
 
+  it('keeps a timeout, a rate limit and an idempotency conflict unknown', async () => {
+    for (const status of [408, 409, 429]) {
+      await withFetch(
+        status,
+        { error_code: status === 409 ? 'IDEMPOTENCY_CONFLICT' : 'RETRY_LATER' },
+        () =>
+          withEnv(env, async () => {
+            await expect(
+              new BachsBankPayoutProvider().submit({
+                providerCode: BACHS_PROVIDER_CODE,
+                providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+                currency: 'GHS',
+                amountMinor: 50000n,
+                idempotencyKey: 'payout:withdrawal-1',
+              }),
+            ).rejects.toThrow('unknown');
+          }),
+      );
+    }
+  });
+
   it('keeps a 5xx outcome unknown instead of failed', async () => {
     await withFetch(502, { error_code: 'UPSTREAM_FAILURE' }, () =>
       withEnv(env, async () => {
@@ -679,9 +724,41 @@ describe('bachs payout submission error mapping', () => {
         });
         expect(recipient.providerRecipientRef).toBe('pd_7Kq2mNv4XbR9dLc0');
         expect(recipient.accountLast4).toBe('6789');
+        expect(recipient.providerStatus).toBe('pending_review');
+        expect(recipient.providerUsable).toBe(false);
       });
     } finally {
       globalThis.fetch = original;
+    }
+  });
+
+  it('keeps a destination creation timeout, rate limit and idempotency conflict unknown', async () => {
+    const original = globalThis.fetch;
+    for (const status of [408, 409, 429]) {
+      globalThis.fetch = (() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error_code: 'RETRY_LATER' }), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )) as typeof fetch;
+      try {
+        await withEnv(env, async () => {
+          await expect(
+            new BachsBankPayoutProvider().createRecipient({
+              providerCode: BACHS_PROVIDER_CODE,
+              kind: 'bank',
+              currency: 'GHS',
+              countryCode: 'GH',
+              accountNumber: '0123456789',
+              bankCode: '058',
+              accountName: 'Kwame Mensah',
+            }),
+          ).rejects.toThrow('unknown');
+        });
+      } finally {
+        globalThis.fetch = original;
+      }
     }
   });
 

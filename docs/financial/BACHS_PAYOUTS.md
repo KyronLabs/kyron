@@ -154,8 +154,20 @@ on 11 December 2026. Nothing is invented.
     exact configured rate, snapshotted into every accepted quote.
   - `BachsBankPayoutProvider` — `createRecipient` (destination registration)
     and `submit` (payout creation with `Idempotency-Key`), with exact
-    decimal-string conversion, 4xx mapped to provider-confirmed rejection,
-    and network/5xx outcomes left UNKNOWN for reconciliation.
+    decimal-string conversion and network/5xx outcomes left UNKNOWN for
+    reconciliation. Unambiguous 4xx refusals close the attempt as
+    provider-confirmed failure; a timeout (408), a rate limit (429) and an
+    idempotency conflict (409 — the same key was seen with a different
+    body, so an earlier payout may already exist) are UNKNOWN, never
+    evidence that no payout exists.
+  - Destination verification: `createRecipient` carries the provider's
+    review verdict (`status`, `is_usable`) back from creation, `recordDestination`
+    persists it on the destination, and payout submission refuses any Bachs
+    destination whose latest verdict is not `is_usable: true` — a destination
+    Bachs has not cleared (or one recorded before verification existed) can
+    never be submitted to. The operator readiness preflight reports the same
+    blocker (`PAYOUT_DESTINATION_NOT_PROVIDER_CLEARED`) before any attempt
+    is made.
   - `BachsPayoutWebhookProvider` — raw-byte HMAC verification (constant-time,
     300-second window, rotation-aware), event normalisation into the existing
     `PayoutProviderEvent` store, terminal mapping for `payout.paid` /
@@ -211,7 +223,11 @@ on 11 December 2026. Nothing is invented.
   funding question in "What is NOT yet done".
 - Provider selection in `financial-ledger.module.ts`: Bachs when `PAYOUT_PROVIDER_MODE=bachs` and a valid key is present, sandbox for test
   environments, otherwise the disabled adapters that fail every readiness
-  check. There is no fallback chain from Bachs to anything else.
+  check. A live key additionally requires the deployment itself to set
+  `PAYOUT_BACHS_ALLOW_LIVE=true`; without it the live key is treated as no
+  key at all, so a misplaced credential cannot enable real money movement
+  in play-test or anywhere else. There is no fallback chain from Bachs to
+  anything else.
 - `api/src/modules/financial-ledger/payout-bachs.spec.ts`: 31 tests covering
   mode gating, environment isolation by key prefix, monetary precision, webhook
   signature verification (replay, freshness, rotation, tampering), event
@@ -230,10 +246,13 @@ Kyron is open from age 13, but payout eligibility is governed separately and
 fails closed:
 
 - **Age.** A withdrawal requires a date of birth on the creator's profile
-  showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18, never
-  below the platform's own minimum of 13). An unknown age is refused, not
-  routed to review: a minor is never paid, and neither is an account whose
-  age nobody knows. The date is collected through `PATCH /profile`
+  showing at least `PAYOUT_MINIMUM_AGE` completed years (default 18; a
+  configured value below 18 disables withdrawals entirely rather than
+  allowing a minor to be paid). An unknown age is refused, not routed to
+  review: a minor is never paid, and neither is an account whose age nobody
+  knows. A self-declared date of birth is not KYC evidence; it gates the
+  flow, and production identity verification rides on the provider's
+  beneficiary review. The date is collected through `PATCH /profile`
   (`dateOfBirth`, `YYYY-MM-DD`), recorded exactly once, validated as a real
   past calendar date, never mirrored publicly, and locked once set — an
   editable birth date is an editable age. The Flutter edit-profile screen
@@ -248,17 +267,18 @@ fails closed:
 
 ## Environment variables
 
-| Variable                        | Purpose                                                                                        | Fail behaviour when missing                                                                                  |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `PAYOUT_PROVIDER_MODE`          | `bachs`, `sandbox`, or unset                                                                   | Disabled adapters; every payout readiness check fails closed                                                 |
-| `BACHS_SECRET_KEY`              | Secret key; prefix selects environment                                                         | Provider reports unconfigured; API startup is unaffected                                                     |
-| `BACHS_WEBHOOK_SECRET`          | Webhook endpoint signing secret (`whsec_...`)                                                  | Webhook deliveries rejected; payout submission still works                                                   |
-| `PAYOUT_BACHS_CURRENCY`         | The one opened fiat corridor (default `GHS`)                                                   | Defaults to `GHS`                                                                                            |
-| `PAYOUT_BACHS_MINOR_PER_COIN`   | Exact coins-to-minor-units rate                                                                | FX provider unconfigured; quotes refused                                                                     |
-| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`)                                      | Defaults to `USD`                                                                                            |
-| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll                                                | Polling runs every ten minutes                                                                               |
-| `PAYOUT_MINIMUM_AGE`            | Youngest age a creator may be paid (default `18`; may not go below the platform minimum of 13) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
-| `PAYOUT_SUPPORTED_COUNTRIES`    | Countries a payout destination may name (default `GH`, the verified corridor)                  | Unparseable value disables destination recording entirely; an unlisted country is refused                    |
+| Variable                        | Purpose                                                                                | Fail behaviour when missing                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `PAYOUT_PROVIDER_MODE`          | `bachs`, `sandbox`, or unset                                                           | Disabled adapters; every payout readiness check fails closed                                                 |
+| `PAYOUT_BACHS_ALLOW_LIVE`       | Exactly `true` in the environment holding a live key; unset anywhere else              | A live key is treated as no key: the provider is unconfigured and every readiness check fails closed         |
+| `BACHS_SECRET_KEY`              | Secret key; prefix selects environment                                                 | Provider reports unconfigured; API startup is unaffected                                                     |
+| `BACHS_WEBHOOK_SECRET`          | Webhook endpoint signing secret (`whsec_...`)                                          | Webhook deliveries rejected; payout submission still works                                                   |
+| `PAYOUT_BACHS_CURRENCY`         | The one opened fiat corridor (default `GHS`)                                           | Defaults to `GHS`                                                                                            |
+| `PAYOUT_BACHS_MINOR_PER_COIN`   | Exact coins-to-minor-units rate                                                        | FX provider unconfigured; quotes refused                                                                     |
+| `PAYOUT_BACHS_BALANCE_CURRENCY` | Treasury balance currency funding payouts (default `USD`)                              | Defaults to `USD`                                                                                            |
+| `PAYOUT_RECONCILIATION_POLLING` | `off` disables the scheduled payout status poll                                        | Polling runs every ten minutes                                                                               |
+| `PAYOUT_MINIMUM_AGE`            | Youngest age a creator may be paid (default `18`; values below 18 disable withdrawals) | Unparseable value disables withdrawals entirely; a missing or too-young date of birth refuses the withdrawal |
+| `PAYOUT_SUPPORTED_COUNTRIES`    | Countries a payout destination may name (default `GH`, the verified corridor)          | Unparseable value disables destination recording entirely; an unlisted country is refused                    |
 
 Credentials live only in Render's environment (or the secret store for local
 work). They are never committed, logged, or sent to any client. The Flutter
@@ -294,15 +314,23 @@ none of them is silently assumed:
    sandbox credentials have been placed in a test environment. The unit suite
    verifies the documented contract; it is not evidence that real Bachs
    payouts work.
-5. **Provider-side reversal evidence.** Bachs documents no reversal event and
+5. **Destination review events.** `payout_destination.approved` and
+   `payout_destination.rejected` are documented webhook events, and the
+   normaliser holds unknown event types as PENDING rather than guessing.
+   Their `data` shape is not yet documented in enough detail to correlate an
+   event with a destination row, so review outcomes are learned by
+   re-recording the destination (the one documented way to hear a verdict
+   again) until the sandbox confirms the event shape. No payout can reach a
+   pending or rejected destination either way.
+6. **Provider-side reversal evidence.** Bachs documents no reversal event and
    no reversed payout status, so reversals are recorded only by Kyron's
    operators from off-provider evidence (see "What is implemented"). If Bachs
    later documents a reversal signal, it should be mapped into the same
    `REVERSED` transition through the existing reconciliation path.
-6. **Cross-currency payouts.** The integration sends same-currency payouts in
+7. **Cross-currency payouts.** The integration sends same-currency payouts in
    the configured corridor only. The `quote_id` path is documented but unused
    until a second corridor is approved.
-7. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
+8. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
    execution is approved.
