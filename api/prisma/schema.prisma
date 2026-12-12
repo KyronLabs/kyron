@@ -2618,13 +2618,38 @@ model PayoutDestination {
   providerStatus        String?                  @db.VarChar(40)
   providerUsable        Boolean?
   providerVerifiedAt    DateTime?                @db.Timestamptz()
+  /// Deterministic hash of the exact account details this destination was
+  /// created from, so re-submitting identical details reuses the same
+  /// provider destination instead of creating another one.
+  recipientFingerprint  String?                  @db.VarChar(64)
   status                PayoutDestinationStatus @default(ACTIVE)
   createdAt             DateTime                 @default(now()) @db.Timestamptz()
   updatedAt             DateTime                 @updatedAt @db.Timestamptz()
   withdrawals           CreatorWithdrawal[]
 
   @@unique([providerCode, providerRecipientRef])
+  @@unique([recipientFingerprint])
   @@index([creatorId, status, createdAt])
+}
+
+/// One provider recipient-creation side effect, persisted before the external
+/// call. Bachs documents no idempotency key for destination creation, so a
+/// crash or retry after the provider accepted the request cannot be answered
+/// by resending it — the intent row makes the retry reclaim the destination
+/// (via the documented destination list) or create it exactly once instead of
+/// orphaning or duplicating provider destinations.
+model PayoutRecipientIntent {
+  id            String    @id @default(uuid()) @db.Uuid
+  creatorId     String    @db.Uuid
+  providerCode  String    @db.VarChar(40)
+  fingerprint   String    @unique @db.VarChar(64)
+  claimedAt     DateTime? @db.Timestamptz()
+  destinationId String?   @db.Uuid
+  recordedAt    DateTime? @db.Timestamptz()
+  createdAt     DateTime  @default(now()) @db.Timestamptz()
+  updatedAt     DateTime  @updatedAt @db.Timestamptz()
+
+  @@index([creatorId, providerCode])
 }
 
 /// Immutable, time-bounded conversion quote. Amounts are integer minor units;

@@ -147,6 +147,43 @@ on 11 December 2026. Nothing is invented.
 - A payout to mobile money or to a bank outside Nigeria requires the account
   holder's name, email and address on file, or Bachs refuses with
   `400 PAYOUT_RECIPIENT_INCOMPLETE`.
+- `GET /v1/payouts/destinations?limit=&offset=` lists registered destinations
+  (`{destinations: [...], total, limit, offset}`), including their `id`,
+  `type`, `currency`, `status`, `is_usable` and account details. Kyron uses
+  it for stale-claim reclaim (below) and for independent destination status
+  verification.
+
+#### Destination-creation idempotency (finding 11)
+
+Bachs documents **no** `Idempotency-Key` header for
+`POST /v1/payouts/destinations`, so a retried or crashed recording could
+orphan or duplicate a provider destination. The dedupe is therefore
+Kyron-side, in three layers:
+
+1. **Fingerprint reuse.** The exact account details hash (SHA-256,
+   `kyron-payout-recipient:v1`, over provider, kind, currency, country,
+   digits-only account number, carrier/bank code and lowercased name) into
+   `PayoutDestination.recipientFingerprint` (unique). Re-submitting
+   identical details returns the already-recorded destination — same creator
+   — or a 409 if they belong to another creator. No second provider call.
+2. **Intent claim.** Before the external call, a `PayoutRecipientIntent` row
+   is created with a `claimedAt` stamp. A fresh claim (under 5 minutes old,
+   unrecorded) makes a concurrent duplicate request fail with 409 instead of
+   calling the provider twice. A stale claim — its request died after the
+   provider may have accepted — reclaims instead: the provider's
+   `GET /v1/payouts/destinations` listing is searched for an exact type,
+   currency, carrier and account match (allowing the `233` dial-code lift of
+   the local number), and a match is recorded as the destination. No listing
+   (provider down, malformed answer) falls back to a fresh creation, which is
+   safe because the fingerprint layer still deduplicates the ledger side and
+   the provider reference layer catches exact-reference repeats.
+3. **Race-safe finalize.** The destination row and the intent's
+   `recordedAt`/`destinationId` are written in one transaction. Losing a
+   concurrent fingerprint insert (P2002) re-reads the winner and returns it
+   rather than failing the request.
+
+Providers without a listing capability (the base class default) keep the old
+create-once behavior and are covered by layers 1 and 3.
 
 ### Webhooks
 

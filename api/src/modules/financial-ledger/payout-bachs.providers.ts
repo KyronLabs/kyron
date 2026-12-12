@@ -10,6 +10,7 @@ import {
   BankPayoutProvider,
   FxQuoteProvider,
   type FxQuoteResult,
+  type PayoutDestinationListing,
   type PayoutRecipientResult,
   type PayoutStatusLookup,
 } from './creator-withdrawals.service';
@@ -563,6 +564,58 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
 }
 
 /**
+ * Maps one item of the documented destination list onto the shared listing
+ * shape, or null when the item is not recognizable enough to compare
+ * against. Only the documented `DestinationResponse` fields are read.
+ */
+export function parseBachsDestinationListing(
+  item: Record<string, unknown> | null,
+): PayoutDestinationListing | null {
+  if (!item) return null;
+  const id = item['id'];
+  const type = item['type'];
+  const currency = item['currency'];
+  if (
+    typeof id !== 'string' ||
+    !/^[\w.-]{1,128}$/.test(id) ||
+    typeof type !== 'string' ||
+    !['bank_account', 'mobile_money', 'crypto_wallet'].includes(type) ||
+    typeof currency !== 'string' ||
+    !/^[A-Z0-9_]{3,10}$/.test(currency)
+  ) {
+    return null;
+  }
+  const accountNumber =
+    typeof item['account_number'] === 'string' && item['account_number']
+      ? item['account_number']
+      : undefined;
+  const phoneNumber =
+    typeof item['phone_number'] === 'string' && item['phone_number']
+      ? item['phone_number']
+      : undefined;
+  const bankCode =
+    typeof item['bank_code'] === 'string' && item['bank_code']
+      ? item['bank_code']
+      : undefined;
+  const providerStatus =
+    typeof item['status'] === 'string' && item['status'].length <= 40
+      ? item['status']
+      : undefined;
+  const providerUsable =
+    typeof item['is_usable'] === 'boolean' ? item['is_usable'] : undefined;
+  return {
+    providerRecipientRef: id,
+    type,
+    currency,
+    ...(providerStatus !== undefined ? { providerStatus } : {}),
+    ...(providerUsable !== undefined ? { providerUsable } : {}),
+    ...(accountNumber !== undefined ? { accountNumber } : {}),
+    ...(phoneNumber !== undefined ? { phoneNumber } : {}),
+    ...(bankCode !== undefined ? { bankCode } : {}),
+  };
+}
+
+/**
  * Maps a documented `PayoutResponse` — the one shape a payout has across
  * create, retrieve and list — onto the shared lookup contract. `amount` is
  * the net amount delivered to the destination, denominated in `currency`
@@ -838,6 +891,47 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
     throw new Error(
       `Bachs destination creation outcome is unknown (HTTP ${status}).`,
     );
+  }
+
+  /**
+   * Pages through the documented destination list. A listing that says
+   * nothing — a network failure, a non-2xx, a malformed envelope — returns
+   * null, never an empty list: the caller must not mistake "the listing
+   * failed" for "the provider has no such destination".
+   */
+  async listDestinations(): Promise<PayoutDestinationListing[] | null> {
+    const key = bachsSecretKey();
+    if (!bachsPayoutMode() || !key) return null;
+    try {
+      const collected: PayoutDestinationListing[] = [];
+      const pageSize = 100;
+      for (let page = 0; page < 10; page += 1) {
+        const { status, payload } = await bachsRequest({
+          method: 'GET',
+          path: `/v1/payouts/destinations?limit=${pageSize}&offset=${page * pageSize}`,
+          key,
+        });
+        if (status < 200 || status >= 300) return null;
+        const items = Array.isArray(payload?.['destinations'])
+          ? payload['destinations']
+          : null;
+        if (!items) return null;
+        for (const item of items) {
+          const parsed = parseBachsDestinationListing(
+            item as Record<string, unknown> | null,
+          );
+          if (parsed) collected.push(parsed);
+        }
+        const total =
+          typeof payload?.['total'] === 'number' ? payload['total'] : null;
+        if (items.length === 0 || total === null || collected.length >= total) {
+          break;
+        }
+      }
+      return collected;
+    } catch {
+      return null;
+    }
   }
 
   /**

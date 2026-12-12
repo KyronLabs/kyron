@@ -19,6 +19,7 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { DeliveryService } from '../push/delivery.service';
 import { CreatorEarningsService } from './creator-earnings.service';
+import { createHash } from 'node:crypto';
 
 export interface FxQuoteResult {
   providerCode: string;
@@ -66,6 +67,22 @@ export interface PayoutRecipientResult {
   /** The provider's own review verdict for this destination, when it gives one. */
   providerStatus?: string;
   providerUsable?: boolean;
+}
+
+/**
+ * One destination as the provider's own listing reports it, used only to
+ * recognize a destination an interrupted recording attempt may already have
+ * created. Every field is optional except the reference.
+ */
+export interface PayoutDestinationListing {
+  providerRecipientRef: string;
+  type: string;
+  currency: string;
+  providerStatus?: string;
+  providerUsable?: boolean;
+  accountNumber?: string;
+  phoneNumber?: string;
+  bankCode?: string;
 }
 
 /**
@@ -121,6 +138,16 @@ export abstract class BankPayoutProvider {
     return Promise.reject(
       new Error('This payout provider does not create recipients.'),
     );
+  }
+
+  /**
+   * Lists the payout destinations registered with the provider, or null when
+   * the provider offers no usable listing. Providers without a listing leave
+   * the default: a reclaim attempt finds nothing and recording proceeds as
+   * before.
+   */
+  listDestinations(): Promise<PayoutDestinationListing[] | null> {
+    return Promise.resolve(null);
   }
 
   /**
@@ -204,6 +231,116 @@ const MAX_POSTGRES_BIGINT = 9_223_372_036_854_775_807n;
  * stored. This is Kyron's own sanity bound, not a documented provider limit.
  */
 const MAX_QUOTE_LIFETIME_MS = 24 * 3_600_000;
+
+/**
+ * How long a recipient-recording intent stays exclusively claimed. The
+ * external call is seconds; a claim older than this means its request died
+ * mid-flight, and the next attempt may reclaim it instead of duplicating the
+ * provider destination.
+ */
+const INTENT_CLAIM_STALE_MS = 5 * 60_000;
+
+const RECIPIENT_FINGERPRINT_VERSION = 'kyron-payout-recipient:v1';
+
+/**
+ * A deterministic hash of the exact account details, so re-submitting
+ * identical details always lands on the same fingerprint — and therefore on
+ * the same already-recorded destination — no matter who retries or when.
+ */
+function recipientDetailsFingerprint(
+  providerCode: string,
+  details: {
+    kind: PayoutRecipientKind;
+    currency: string;
+    countryCode: string;
+    accountNumber: string;
+    bankCode: string;
+    accountName: string;
+  },
+): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        RECIPIENT_FINGERPRINT_VERSION,
+        providerCode,
+        details.kind,
+        details.currency.toUpperCase(),
+        details.countryCode.toUpperCase(),
+        details.accountNumber.replace(/\D/g, ''),
+        details.bankCode.trim().toUpperCase(),
+        details.accountName.trim().toLowerCase(),
+      ]),
+    )
+    .digest('hex');
+}
+
+/**
+ * Whether two account numbers name the same account, tolerating the dial-code
+ * form: a local Ghanaian wallet number and its `233...` lift name the same
+ * account. The shorter digits must be a suffix of the longer with at most a
+ * dial code's worth of prefix.
+ */
+function sameAccountDigits(a: string, b: string): boolean {
+  const da = a.replace(/\D/g, '');
+  const db = b.replace(/\D/g, '');
+  if (da.length < 5 || db.length < 5) return false;
+  if (da === db) return true;
+  const [long, short] = da.length > db.length ? [da, db] : [db, da];
+  if (long.length - short.length > 4) return false;
+  // The longer side may carry a dial code (233…) in front of the local
+  // number, whose leading trunk zero the international form drops.
+  return long.endsWith(short) || long.endsWith(short.replace(/^0/, ''));
+}
+
+/**
+ * Finds the provider's own listing of the destination these details name —
+ * the reclaim path for an attempt that died between creating the destination
+ * and recording it. Only an exact type, currency, carrier/bank and account
+ * match counts; anything else proceeds to a fresh creation.
+ */
+function matchRecipientListing(
+  listings: PayoutDestinationListing[],
+  details: {
+    kind: PayoutRecipientKind;
+    currency: string;
+    accountNumber: string;
+    bankCode: string;
+  },
+): PayoutRecipientResult | null {
+  const expectedType =
+    details.kind === 'bank' ? 'bank_account' : 'mobile_money';
+  const currency = details.currency.toUpperCase();
+  const bankCode = details.bankCode.trim().toUpperCase();
+  for (const item of listings) {
+    if (item.type !== expectedType || item.currency !== currency) continue;
+    if (details.kind === 'bank') {
+      if (!item.accountNumber || !item.bankCode) continue;
+      if (item.bankCode.trim().toUpperCase() !== bankCode) continue;
+      if (!sameAccountDigits(item.accountNumber, details.accountNumber)) {
+        continue;
+      }
+    } else if (!item.phoneNumber) {
+      continue;
+    } else if (!sameAccountDigits(item.phoneNumber, details.accountNumber)) {
+      continue;
+    }
+    const digits = (item.phoneNumber ?? item.accountNumber ?? '').replace(
+      /\D/g,
+      '',
+    );
+    return {
+      providerRecipientRef: item.providerRecipientRef,
+      ...(digits.length >= 4 ? { accountLast4: digits.slice(-4) } : {}),
+      ...(item.providerStatus !== undefined
+        ? { providerStatus: item.providerStatus }
+        : {}),
+      ...(item.providerUsable !== undefined
+        ? { providerUsable: item.providerUsable }
+        : {}),
+    };
+  }
+  return null;
+}
 
 export interface CreatorWithdrawalPolicy {
   enabled: boolean;
@@ -1905,6 +2042,8 @@ export class CreatorWithdrawalsService {
     let accountLast4 = input.accountLast4;
     let providerStatus: string | undefined;
     let providerUsable: boolean | undefined;
+    let recipientFingerprint: string | undefined;
+    let recipientIntentId: string | undefined;
     if (input.recipient) {
       const details = input.recipient;
       if (
@@ -1923,19 +2062,93 @@ export class CreatorWithdrawalsService {
           'The payout account details are invalid.',
         );
       }
-      const created = await this.payoutProvider.createRecipient({
-        providerCode: input.providerCode,
+      // Bachs documents no idempotency key for destination creation, so the
+      // dedupe is Kyron-side, in three layers: identical details always hash
+      // to one fingerprint and reuse the destination already recorded for it;
+      // a fresh claim refuses a concurrent recording of the same details; and
+      // a stale claim — its request died after the provider may have accepted
+      // — tries to reclaim the destination from the provider's own listing
+      // before creating a new one.
+      const fingerprint = recipientDetailsFingerprint(input.providerCode, {
         kind: details.kind,
         currency: input.currency,
         countryCode: input.countryCode,
         accountNumber: details.accountNumber,
         bankCode: details.bankCode,
-        accountName: details.accountName.trim(),
+        accountName: details.accountName,
       });
+      const recorded = await this.prisma.payoutDestination.findUnique({
+        where: { recipientFingerprint: fingerprint },
+      });
+      if (recorded) {
+        if (recorded.creatorId !== input.creatorId) {
+          throw new ConflictException(
+            'These payout account details are already recorded for another account.',
+          );
+        }
+        return recorded;
+      }
+      const claim = await this.prisma.$transaction(async (tx) => {
+        const intent = await tx.payoutRecipientIntent.findUnique({
+          where: { fingerprint },
+        });
+        const now = new Date();
+        if (
+          intent &&
+          intent.claimedAt &&
+          intent.recordedAt === null &&
+          now.getTime() - intent.claimedAt.getTime() < INTENT_CLAIM_STALE_MS
+        ) {
+          throw new ConflictException(
+            'These payout account details are already being recorded.',
+          );
+        }
+        if (intent) {
+          await tx.payoutRecipientIntent.update({
+            where: { id: intent.id },
+            data: { claimedAt: now },
+          });
+          return { id: intent.id, stale: intent.claimedAt !== null };
+        }
+        const createdIntent = await tx.payoutRecipientIntent.create({
+          data: {
+            creatorId: input.creatorId,
+            providerCode: input.providerCode,
+            fingerprint,
+            claimedAt: now,
+          },
+        });
+        return { id: createdIntent.id, stale: false };
+      });
+      let created: PayoutRecipientResult | null = null;
+      if (claim.stale) {
+        const listed = await this.payoutProvider.listDestinations();
+        if (listed) {
+          created = matchRecipientListing(listed, {
+            kind: details.kind,
+            currency: input.currency,
+            accountNumber: details.accountNumber,
+            bankCode: details.bankCode,
+          });
+        }
+      }
+      if (!created) {
+        created = await this.payoutProvider.createRecipient({
+          providerCode: input.providerCode,
+          kind: details.kind,
+          currency: input.currency,
+          countryCode: input.countryCode,
+          accountNumber: details.accountNumber,
+          bankCode: details.bankCode,
+          accountName: details.accountName.trim(),
+        });
+      }
       providerRecipientRef = created.providerRecipientRef;
       accountLast4 = created.accountLast4 ?? accountLast4;
       providerStatus = created.providerStatus;
       providerUsable = created.providerUsable;
+      recipientFingerprint = fingerprint;
+      recipientIntentId = claim.id;
     }
     if (
       !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(input.providerCode) ||
@@ -1981,23 +2194,52 @@ export class CreatorWithdrawalsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const destination = await tx.payoutDestination.create({
-        data: {
-          creatorId: input.creatorId,
-          providerCode: input.providerCode,
-          providerRecipientRef,
-          countryCode: input.countryCode,
-          currency: input.currency,
-          bankCode: input.bankCode,
-          accountLast4,
-          providerStatus: providerStatus ?? null,
-          providerUsable: providerUsable ?? null,
-          providerVerifiedAt:
-            providerStatus !== undefined || providerUsable !== undefined
-              ? new Date()
-              : null,
-        },
-      });
+      let destination;
+      try {
+        destination = await tx.payoutDestination.create({
+          data: {
+            creatorId: input.creatorId,
+            providerCode: input.providerCode,
+            providerRecipientRef,
+            countryCode: input.countryCode,
+            currency: input.currency,
+            bankCode: input.bankCode,
+            accountLast4,
+            providerStatus: providerStatus ?? null,
+            providerUsable: providerUsable ?? null,
+            providerVerifiedAt:
+              providerStatus !== undefined || providerUsable !== undefined
+                ? new Date()
+                : null,
+            ...(recipientFingerprint ? { recipientFingerprint } : {}),
+          },
+        });
+      } catch (error) {
+        // A concurrent recording of the same details won the fingerprint
+        // race; its destination is the answer for this attempt too.
+        if (
+          recipientFingerprint &&
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          const winner = await tx.payoutDestination.findUnique({
+            where: { recipientFingerprint },
+          });
+          if (winner && winner.creatorId === input.creatorId) {
+            destination = winner;
+          } else {
+            throw error;
+          }
+        } else {
+          throw error;
+        }
+      }
+      if (recipientIntentId) {
+        await tx.payoutRecipientIntent.update({
+          where: { id: recipientIntentId },
+          data: { recordedAt: new Date(), destinationId: destination.id },
+        });
+      }
       await tx.financialAuditEvent.create({
         data: {
           actorId: input.actorId,
