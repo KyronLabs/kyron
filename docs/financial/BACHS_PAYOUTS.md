@@ -186,14 +186,25 @@ on 11 December 2026. Nothing is invented.
   reconciliation.
 - Recovering a never-submitted attempt in
   `api/src/modules/financial-ledger/payout-operations.service.ts`:
-  `POST /financial-operations/payout-attempts/:id/never-submitted` fails a
-  **created** attempt an operator has confirmed the provider never received
-  (a poller NOT_FOUND answer is evidence, never an automated release), and
-  releases its earnings reservation with audit events, returning the coins
-  to the creator's available balance. The endpoint is ADMIN + AAL2 only and
-  idempotent on its request ID. An attempt that already carries a provider
-  transfer reference is refused — the provider may hold that payout, so it
-  must be reconciled, never abandoned.
+  recovering a **created** attempt requires two operator steps, in order.
+  1. `POST /financial-operations/creator-withdrawals/:id/submission-fence`
+     (ADMIN + AAL2, idempotent on request ID) fences the withdrawal. A
+     CREATED attempt with no transfer reference does not prove the
+     submission is over — the worker reaches the provider after its
+     transaction commits, so a paused or delayed worker may still send the
+     payout. The fence is the operator's declaration that no submission for
+     the withdrawal may go out: submission refuses a fenced withdrawal and
+     re-checks the fence immediately before the provider call (the
+     milliseconds between that check and the send are the documented
+     residual window; the idempotency key and the reconciliation evidence
+     contain the rest).
+  2. `POST /financial-operations/payout-attempts/:id/never-submitted`
+     (ADMIN + AAL2, idempotent on request ID) then fails the CREATED
+     attempt as never received and releases its earnings reservation with
+     audit events, returning the coins to the creator's available balance.
+     It refuses any withdrawal without the fence, and any attempt that
+     already carries a provider transfer reference — the provider may hold
+     that payout, so it must be reconciled, never abandoned.
 - Payout reversals in `api/src/modules/financial-ledger/payout-operations.service.ts`:
   `POST /financial-operations/creator-withdrawals/:id/reversal` records an
   operator-confirmed reversal of a **paid** payout. Bachs documents no

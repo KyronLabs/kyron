@@ -16,6 +16,7 @@ import {
   CreatorWithdrawalApprovalDto,
   CreatorWithdrawalQueueQueryDto,
   FailNeverSubmittedPayoutDto,
+  FencePayoutSubmissionDto,
   PayoutOperationsReportQueryDto,
   RecordPayoutReversalDto,
   ReprocessPayoutProviderEventDto,
@@ -106,9 +107,29 @@ export class FinancialOperationsController {
   }
 
   /**
+   * Declares that no payout submission for this withdrawal may go out.
+   * Submission refuses a fenced withdrawal and the never-submitted
+   * recovery requires the fence, so a delayed worker cannot pay out after
+   * the reservation is released.
+   */
+  @Post('creator-withdrawals/:id/submission-fence')
+  fenceWithdrawalSubmission(
+    @Req() request: AuthRequest,
+    @Param('id', ParseUUIDPipe) withdrawalId: string,
+    @Body() dto: FencePayoutSubmissionDto,
+  ) {
+    return this.operations.fenceWithdrawalSubmission({
+      withdrawalId,
+      actorId: request.user.id,
+      requestId: dto.requestId,
+    });
+  }
+
+  /**
    * Fails a created attempt the operator has confirmed the provider never
-   * received, releasing its earnings reservation. An attempt with a
-   * provider transfer reference is refused: it must be reconciled instead.
+   * received, releasing its earnings reservation. Requires the withdrawal
+   * to be fenced first; an attempt with a provider transfer reference is
+   * refused: it must be reconciled instead.
    */
   @Post('payout-attempts/:id/never-submitted')
   failNeverSubmittedPayoutAttempt(

@@ -28,6 +28,7 @@ describe('PayoutOperationsService.failNeverSubmittedPayoutAttempt', () => {
       status: CreatorWithdrawalStatus.PROCESSING,
       currency: 'GHS',
       fiatAmountMinor: 12345n,
+      submissionFencedAt: new Date('2026-12-17T09:00:00.000Z'),
       ...(overrides.withdrawal ?? {}),
     },
     ...overrides,
@@ -180,6 +181,28 @@ describe('PayoutOperationsService.failNeverSubmittedPayoutAttempt', () => {
     expect(updates['reservation']).toBeUndefined();
   });
 
+  it('refuses an unfenced withdrawal so a delayed worker cannot pay out after the release', async () => {
+    const { service, updates } = harness({
+      attempt: createdAttempt({
+        withdrawal: {
+          id: 'wd-1',
+          creatorId: 'creator-1',
+          reservationId: 'res-1',
+          status: CreatorWithdrawalStatus.PROCESSING,
+          currency: 'GHS',
+          fiatAmountMinor: 12345n,
+          submissionFencedAt: null,
+        },
+      }),
+    });
+
+    await expect(fail(service)).rejects.toThrow(
+      'Fence the withdrawal against payout submission',
+    );
+
+    expect(updates['reservation']).toBeUndefined();
+  });
+
   it('refuses to release a reservation that is no longer active', async () => {
     const { service, updates } = harness({
       reservation: {
@@ -224,5 +247,139 @@ describe('PayoutOperationsService.failNeverSubmittedPayoutAttempt', () => {
     const { service } = harness({ attempt: null });
 
     await expect(fail(service)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('PayoutOperationsService.fenceWithdrawalSubmission', () => {
+  function fenceHarness(
+    input: {
+      withdrawal?: Record<string, unknown> | null;
+      priorFence?: { actorId: string } | null;
+    } = {},
+  ) {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      creatorWithdrawal: {
+        findUnique: jest.fn().mockResolvedValue(
+          input.withdrawal === undefined
+            ? {
+                id: 'wd-1',
+                status: CreatorWithdrawalStatus.PROCESSING,
+                submissionFencedAt: null,
+              }
+            : input.withdrawal,
+        ),
+        update: jest.fn(),
+      },
+      financialAuditEvent: {
+        findFirst: jest.fn().mockResolvedValue(input.priorFence ?? null),
+        create: jest.fn(),
+      },
+    };
+    const service = new PayoutOperationsService(
+      {
+        $transaction: jest.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      } as never,
+      {} as never,
+    );
+    return { service, tx };
+  }
+
+  const fence = (service: PayoutOperationsService, requestId = 'request-1') =>
+    service.fenceWithdrawalSubmission({
+      withdrawalId: 'wd-1',
+      actorId: 'admin-1',
+      requestId,
+    });
+
+  it('fences a processing withdrawal with an audit event', async () => {
+    const { service, tx } = fenceHarness();
+
+    await expect(fence(service)).resolves.toEqual({
+      status: 'FENCED',
+      withdrawalId: 'wd-1',
+    });
+
+    expect(tx.creatorWithdrawal.update).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'wd-1' },
+        data: partial({ submissionFencedAt: expect.any(Date) }),
+      }),
+    );
+    expect(tx.financialAuditEvent.create).toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          eventType: 'CREATOR_PAYOUT_SUBMISSION_FENCED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: 'wd-1',
+          requestId: 'request-1',
+        }),
+      }),
+    );
+  });
+
+  it('fences an approved withdrawal that has not been submitted yet', async () => {
+    const { service, tx } = fenceHarness({
+      withdrawal: {
+        id: 'wd-1',
+        status: CreatorWithdrawalStatus.APPROVED,
+        submissionFencedAt: null,
+      },
+    });
+
+    await expect(fence(service)).resolves.toMatchObject({ status: 'FENCED' });
+    expect(tx.creatorWithdrawal.update).toHaveBeenCalled();
+  });
+
+  it('returns a duplicate for a repeated request id', async () => {
+    const { service, tx } = fenceHarness({
+      priorFence: { actorId: 'admin-1' },
+    });
+
+    await expect(fence(service)).resolves.toEqual({
+      status: 'DUPLICATE',
+      withdrawalId: 'wd-1',
+    });
+    expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a duplicate request id from a different actor', async () => {
+    const { service } = fenceHarness({
+      priorFence: { actorId: 'admin-2' },
+    });
+
+    await expect(fence(service)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('refuses a withdrawal that is already fenced', async () => {
+    const { service, tx } = fenceHarness({
+      withdrawal: {
+        id: 'wd-1',
+        status: CreatorWithdrawalStatus.PROCESSING,
+        submissionFencedAt: new Date('2026-12-17T08:00:00.000Z'),
+      },
+    });
+
+    await expect(fence(service)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a withdrawal that is neither approved nor processing', async () => {
+    const { service, tx } = fenceHarness({
+      withdrawal: {
+        id: 'wd-1',
+        status: CreatorWithdrawalStatus.REQUESTED,
+        submissionFencedAt: null,
+      },
+    });
+
+    await expect(fence(service)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
+  });
+
+  it('fails when the withdrawal does not exist', async () => {
+    const { service } = fenceHarness({ withdrawal: null });
+
+    await expect(fence(service)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

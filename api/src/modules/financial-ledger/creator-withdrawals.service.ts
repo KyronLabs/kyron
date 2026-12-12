@@ -1345,6 +1345,11 @@ export class CreatorWithdrawalsService {
           'An existing payout attempt must be reconciled before another submission.',
         );
       }
+      if (withdrawal.submissionFencedAt) {
+        throw new ConflictException(
+          'This withdrawal is fenced against payout submission; the fence must be lifted by operations first.',
+        );
+      }
       const attempt = await tx.payoutAttempt.create({
         data: {
           withdrawalId: withdrawal.id,
@@ -1363,6 +1368,24 @@ export class CreatorWithdrawalsService {
       return { withdrawal, attempt };
     });
 
+    // Last check before the side effect: the fence can land between the
+    // attempt transaction and this point. The window between this read and
+    // the provider call is milliseconds and documented as residual; the
+    // idempotency key and the submission-fenced recovery path contain the
+    // rest.
+    const fence = await this.prisma.creatorWithdrawal.findUnique({
+      where: { id: prepared.withdrawal.id },
+      select: { submissionFencedAt: true },
+    });
+    if (fence?.submissionFencedAt) {
+      // The worker aborts without touching the provider. The attempt stays
+      // CREATED; the operator's never-submitted recovery — which requires
+      // this fence — is the one path that may resolve it.
+      throw new ConflictException(
+        'This withdrawal was fenced against payout submission while the attempt was being prepared; the attempt is left for the never-submitted recovery.',
+      );
+    }
+
     let result: BankPayoutResult;
     try {
       result = await this.payoutProvider.submit({
@@ -1376,8 +1399,12 @@ export class CreatorWithdrawalsService {
           prepared.withdrawal.fxQuote.providerQuoteRef ?? undefined,
       });
     } catch (error) {
-      await this.prisma.payoutAttempt.update({
-        where: { id: prepared.attempt.id },
+      // Only a still-CREATED attempt may be marked UNKNOWN. The poller
+      // watches CREATED attempts too: if it settled this one while the
+      // submission call was still pending, an unconditional write here
+      // would erase a terminal decision over a finalized withdrawal.
+      await this.prisma.payoutAttempt.updateMany({
+        where: { id: prepared.attempt.id, status: PayoutAttemptStatus.CREATED },
         data: {
           status: PayoutAttemptStatus.UNKNOWN,
           providerErrorCode: 'PROVIDER_OUTCOME_UNKNOWN',
@@ -1471,8 +1498,10 @@ export class CreatorWithdrawalsService {
     }
 
     if (!result.providerTransferRef?.trim()) {
-      await this.prisma.payoutAttempt.update({
-        where: { id: prepared.attempt.id },
+      // Same CREATED-only guard as above: a settled attempt must not be
+      // relabelled UNKNOWN over a finalized withdrawal.
+      await this.prisma.payoutAttempt.updateMany({
+        where: { id: prepared.attempt.id, status: PayoutAttemptStatus.CREATED },
         data: {
           status: PayoutAttemptStatus.UNKNOWN,
           providerErrorCode: 'PROVIDER_ACCEPTED_WITHOUT_TRANSFER_REFERENCE',

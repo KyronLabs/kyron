@@ -293,12 +293,19 @@ describe('lost submission response correlation', () => {
               : null,
           )
           .mockResolvedValueOnce(attempt),
-        findUnique: jest.fn().mockResolvedValue(attempt),
+        findUnique: jest.fn().mockImplementation(
+          () =>
+            // Mirrors the database: once the claim commits, the re-read
+            // sees the claimed reference even though the originally found
+            // object does not.
+            ({
+              ...attempt,
+              providerTransferRef:
+                attempt.providerTransferRef ?? eventTransferRef,
+            }) as Record<string, unknown>,
+        ),
         update: jest.fn(),
-        updateMany: jest.fn().mockImplementation(() => {
-          attempt.providerTransferRef = eventTransferRef;
-          return { count: 1 };
-        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       creatorWithdrawal: {
         update: jest.fn(),

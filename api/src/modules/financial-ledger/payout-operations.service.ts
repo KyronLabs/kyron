@@ -1041,6 +1041,16 @@ export class PayoutOperationsService {
           'The withdrawal is not awaiting payout reconciliation.',
         );
       }
+      // A CREATED attempt alone does not prove the submission is over: its
+      // worker reaches the provider after the attempt transaction commits.
+      // The fence is the operator's declaration that no submission may go
+      // out; without it the release could hand the creator spendable
+      // earnings while a delayed worker pays them too.
+      if (!withdrawal.submissionFencedAt) {
+        throw new ConflictException(
+          'Fence the withdrawal against payout submission before failing its attempt as never submitted.',
+        );
+      }
       await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
       const reservation = await tx.creatorEarningReservation.findUnique({
         where: { id: withdrawal.reservationId },
@@ -1123,6 +1133,90 @@ export class PayoutOperationsService {
       });
     }
     return outcome;
+  }
+
+  /**
+   * Fences a withdrawal against payout submission. A CREATED attempt with
+   * no transfer reference does not prove a submission cannot still happen:
+   * the worker that created the attempt reaches the provider after its
+   * transaction commits, so a paused or delayed worker may send the payout
+   * long after the attempt was recorded. The fence is the operator's
+   * declaration that no submission for this withdrawal may go out —
+   * submission refuses a fenced withdrawal and re-checks immediately
+   * before the provider call, and the never-submitted recovery requires
+   * the fence before it releases the reservation.
+   */
+  async fenceWithdrawalSubmission(input: {
+    withdrawalId: string;
+    actorId: string;
+    requestId: string;
+  }) {
+    this.validateAuditInput(input.actorId, input.requestId);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${input.withdrawalId}::uuid FOR UPDATE`;
+      const withdrawal = await tx.creatorWithdrawal.findUnique({
+        where: { id: input.withdrawalId },
+      });
+      if (!withdrawal) {
+        throw new NotFoundException('Creator withdrawal not found.');
+      }
+
+      const priorFence = await tx.financialAuditEvent.findFirst({
+        where: {
+          eventType: 'CREATOR_PAYOUT_SUBMISSION_FENCED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+        },
+        select: { actorId: true },
+      });
+      if (priorFence) {
+        if (priorFence.actorId !== input.actorId) {
+          throw new ConflictException(
+            'The withdrawal was already fenced with a different actor.',
+          );
+        }
+        return {
+          status: 'DUPLICATE' as const,
+          withdrawalId: withdrawal.id,
+        };
+      }
+      if (withdrawal.submissionFencedAt) {
+        throw new ConflictException(
+          'The withdrawal is already fenced against payout submission.',
+        );
+      }
+      if (
+        withdrawal.status !== CreatorWithdrawalStatus.PROCESSING &&
+        withdrawal.status !== CreatorWithdrawalStatus.APPROVED
+      ) {
+        throw new ConflictException(
+          'Only an approved or processing withdrawal can be fenced.',
+        );
+      }
+
+      await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: { submissionFencedAt: new Date() },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_SUBMISSION_FENCED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+          metadata: {
+            withdrawalStatus: withdrawal.status,
+          },
+        },
+      });
+      return {
+        status: 'FENCED' as const,
+        withdrawalId: withdrawal.id,
+      };
+    });
   }
 
   private validateAuditInput(actorId: string, requestId: string): void {

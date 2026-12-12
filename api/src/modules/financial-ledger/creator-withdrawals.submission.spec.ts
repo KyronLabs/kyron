@@ -108,6 +108,9 @@ describe('creator payout submission safety boundary', () => {
       $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
         callback(tx),
       ),
+      creatorWithdrawal: {
+        findUnique: jest.fn().mockResolvedValue({ submissionFencedAt: null }),
+      },
       payoutAttempt: {
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -308,8 +311,8 @@ describe('creator payout submission safety boundary', () => {
       'provider timeout',
     );
 
-    expect(prisma.payoutAttempt.update).toHaveBeenCalledWith({
-      where: { id: 'attempt-1' },
+    expect(prisma.payoutAttempt.updateMany).toHaveBeenCalledWith({
+      where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
       data: {
         status: PayoutAttemptStatus.UNKNOWN,
         providerErrorCode: 'PROVIDER_OUTCOME_UNKNOWN',
@@ -421,6 +424,34 @@ describe('creator payout submission safety boundary', () => {
       'db write failed',
     );
 
+    expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+  it('refuses a fenced withdrawal before creating an attempt', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, payoutProvider, withdrawal } = createHarness({
+      submissionFencedAt: new Date('2026-12-17T09:00:00.000Z'),
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'fenced against payout submission',
+    );
+
+    expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
+  });
+
+  it('aborts before the provider call when the withdrawal was fenced while preparing', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, prisma, payoutProvider, withdrawal } = createHarness();
+    prisma.creatorWithdrawal.findUnique.mockResolvedValue({
+      submissionFencedAt: new Date('2026-12-17T09:00:00.000Z'),
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'fenced against payout submission while the attempt was being prepared',
+    );
+
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
     expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
   });
 });

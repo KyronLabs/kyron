@@ -193,23 +193,24 @@ export class PayoutReconciliationService {
           );
         }
       }
-      if (
-        (event.providerTransferRef &&
-          attempt.providerTransferRef !== event.providerTransferRef) ||
-        (event.providerIdempotencyKey &&
-          attempt.idempotencyKey !== event.providerIdempotencyKey)
-      ) {
-        throw new ConflictException(
-          'Payout webhook references do not identify the same attempt.',
-        );
-      }
-
       await tx.$queryRaw`SELECT id FROM "PayoutAttempt" WHERE id = ${attempt.id}::uuid FOR UPDATE`;
       const lockedAttempt = await tx.payoutAttempt.findUnique({
         where: { id: attempt.id },
         include: { withdrawal: true },
       });
       if (!lockedAttempt) return { status: 'UNMATCHED' as const };
+      // Validated against the re-read row: the claim above changed the
+      // database, not the object found before it.
+      if (
+        (event.providerTransferRef &&
+          lockedAttempt.providerTransferRef !== event.providerTransferRef) ||
+        (event.providerIdempotencyKey &&
+          lockedAttempt.idempotencyKey !== event.providerIdempotencyKey)
+      ) {
+        throw new ConflictException(
+          'Payout webhook references do not identify the same attempt.',
+        );
+      }
       const withdrawal = lockedAttempt.withdrawal;
       if (
         event.amountMinor === null ||

@@ -2667,6 +2667,7 @@ model CreatorWithdrawal {
   riskCodes              String?                @db.VarChar(200)
   completedAt            DateTime?              @db.Timestamptz()
   failureCode            String?                @db.VarChar(80)
+  submissionFencedAt     DateTime?              @db.Timestamptz()
   reservation       CreatorEarningReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   destination       PayoutDestination      @relation(fields: [destinationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   fxQuote           FxQuote                @relation(fields: [fxQuoteId], references: [id], onDelete: Restrict, onUpdate: Cascade)

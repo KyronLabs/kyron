@@ -72,6 +72,14 @@ export class FailNeverSubmittedPayoutDto {
   requestId!: string;
 }
 
+/** Idempotent operator fence against payout submission for one withdrawal. */
+export class FencePayoutSubmissionDto {
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
+  requestId!: string;
+}
+
 /** Idempotent request to replay stored terminal provider evidence. */
 export class ReprocessPayoutProviderEventDto {
   @IsString()
