@@ -64,6 +64,14 @@ export class ResolvePayoutManualReviewDto {
   resolutionCode!: PayoutManualReviewResolutionCode;
 }
 
+/** Idempotent operator confirmation that a created attempt was never submitted. */
+export class FailNeverSubmittedPayoutDto {
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
+  requestId!: string;
+}
+
 /** Idempotent request to replay stored terminal provider evidence. */
 export class ReprocessPayoutProviderEventDto {
   @IsString()

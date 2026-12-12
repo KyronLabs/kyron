@@ -157,16 +157,42 @@ export class PayoutReconciliationService {
         return { status: 'NON_TERMINAL' as const };
       }
 
-      const attempt = await tx.payoutAttempt.findFirst({
-        where: {
-          providerCode: event.providerCode,
-          ...(event.providerTransferRef
-            ? { providerTransferRef: event.providerTransferRef }
-            : { idempotencyKey: event.providerIdempotencyKey ?? '' }),
-        },
-        include: { withdrawal: true },
-      });
+      // A submission whose HTTP response was lost stores no transfer
+      // reference, yet a webhook for it arrives carrying one. Match on the
+      // reference first; when that finds nothing, the event's idempotency
+      // key — which the submission carried and the provider echoes back —
+      // correlates the attempt, and the missing reference is claimed
+      // atomically below so every later event matches directly.
+      let attempt = event.providerTransferRef
+        ? await tx.payoutAttempt.findFirst({
+            where: {
+              providerCode: event.providerCode,
+              providerTransferRef: event.providerTransferRef,
+            },
+            include: { withdrawal: true },
+          })
+        : null;
+      if (!attempt && event.providerIdempotencyKey) {
+        attempt = await tx.payoutAttempt.findFirst({
+          where: {
+            providerCode: event.providerCode,
+            idempotencyKey: event.providerIdempotencyKey,
+          },
+          include: { withdrawal: true },
+        });
+      }
       if (!attempt) return { status: 'UNMATCHED' as const };
+      if (event.providerTransferRef && attempt.providerTransferRef === null) {
+        const claimed = await tx.payoutAttempt.updateMany({
+          where: { id: attempt.id, providerTransferRef: null },
+          data: { providerTransferRef: event.providerTransferRef },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException(
+            'Payout webhook references do not identify the same attempt.',
+          );
+        }
+      }
       if (
         (event.providerTransferRef &&
           attempt.providerTransferRef !== event.providerTransferRef) ||
@@ -232,12 +258,18 @@ export class PayoutReconciliationService {
           withdrawalId: withdrawal.id,
         };
       }
+      // CREATED is recoverable here on purpose: a crash between the
+      // attempt transaction and the provider response leaves an attempt
+      // that may or may not exist on the provider. Only authenticated
+      // terminal evidence the withdrawal snapshot validates can move it,
+      // and the evidence carries the submission's own reference.
       if (
+        lockedAttempt.status !== PayoutAttemptStatus.CREATED &&
         lockedAttempt.status !== PayoutAttemptStatus.SUBMITTED &&
         lockedAttempt.status !== PayoutAttemptStatus.UNKNOWN
       ) {
         throw new ConflictException(
-          'Only submitted or unknown payout attempts can be reconciled.',
+          'Only an unresolved payout attempt can be reconciled.',
         );
       }
       if (withdrawal.status !== CreatorWithdrawalStatus.PROCESSING) {

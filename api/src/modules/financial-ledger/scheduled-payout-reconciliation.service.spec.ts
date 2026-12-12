@@ -10,6 +10,9 @@ import {
 } from './creator-withdrawals.service';
 import { ScheduledPayoutReconciliationService } from './scheduled-payout-reconciliation.service';
 
+const partial = (value: Record<string, unknown>): Record<string, unknown> =>
+  expect.objectContaining(value) as unknown as Record<string, unknown>;
+
 const SUBMITTED_ATTEMPT = {
   id: 'attempt-1',
   providerCode: 'bachs',
@@ -106,7 +109,7 @@ const createHarness = ({
 };
 
 describe('scheduled payout reconciliation', () => {
-  it('polls submitted attempts of the active provider only', async () => {
+  it('polls unresolved attempts of the active provider only', async () => {
     const h = createHarness();
     h.bankProvider.statuses.push(Promise.resolve({ kind: 'UNAVAILABLE' }));
     const counts = await h.service.runDue();
@@ -115,7 +118,11 @@ describe('scheduled payout reconciliation', () => {
         where: {
           providerCode: 'bachs',
           status: {
-            in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+            in: [
+              PayoutAttemptStatus.CREATED,
+              PayoutAttemptStatus.SUBMITTED,
+              PayoutAttemptStatus.UNKNOWN,
+            ],
           },
           withdrawal: { status: CreatorWithdrawalStatus.PROCESSING },
         },
@@ -275,12 +282,53 @@ describe('scheduled payout reconciliation', () => {
         id: 'attempt-1',
         providerTransferRef: null,
         status: {
-          in: [PayoutAttemptStatus.SUBMITTED, PayoutAttemptStatus.UNKNOWN],
+          in: [
+            PayoutAttemptStatus.CREATED,
+            PayoutAttemptStatus.SUBMITTED,
+            PayoutAttemptStatus.UNKNOWN,
+          ],
         },
       },
       data: { providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B' },
     });
     expect(h.reconciliation.reconcile).toHaveBeenCalledWith('event-1');
+  });
+
+  it('polls a CREATED attempt orphaned by a crash and settles it on provider evidence', async () => {
+    const h = createHarness({
+      attempts: [{ ...SUBMITTED_ATTEMPT, providerTransferRef: null }],
+    });
+    h.prisma.payoutAttempt.findMany.mockImplementation(
+      ({ take }: { take?: number }) =>
+        Promise.resolve(
+          [{ ...SUBMITTED_ATTEMPT, providerTransferRef: null }].slice(
+            0,
+            take ?? 1,
+          ),
+        ),
+    );
+    h.bankProvider.statuses.push(Promise.resolve(found()));
+    const counts = await h.service.runDue();
+    expect(counts.settled).toBe(1);
+    expect(h.prisma.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: partial({ id: 'attempt-1' }),
+        data: { providerTransferRef: 'pay_4Xr9dLc0mNv7Kq2B' },
+      }),
+    );
+    expect(h.reconciliation.reconcile).toHaveBeenCalledWith('event-1');
+  });
+
+  it('leaves a never-submitted CREATED attempt untouched when the provider has no payout', async () => {
+    const h = createHarness({
+      attempts: [{ ...SUBMITTED_ATTEMPT, providerTransferRef: null }],
+    });
+    h.bankProvider.statuses.push(Promise.resolve({ kind: 'NOT_FOUND' }));
+    const counts = await h.service.runDue();
+    expect(counts.notFound).toBe(1);
+    expect(h.prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+    expect(h.createdEvents).toHaveLength(0);
+    expect(h.reconciliation.reconcile).not.toHaveBeenCalled();
   });
 
   it('does not correlate when the recovered reference cannot be recorded', async () => {

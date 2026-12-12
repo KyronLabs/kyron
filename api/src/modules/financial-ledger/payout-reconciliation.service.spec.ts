@@ -107,6 +107,7 @@ describe('payout terminal reconciliation locking', () => {
         findFirst: jest.fn().mockResolvedValue(attempt),
         findUnique: jest.fn().mockResolvedValue(attempt),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       creatorWithdrawal: {
         update: jest.fn(),
@@ -236,5 +237,185 @@ describe('payout terminal reconciliation locking', () => {
     expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
     expect(tx.creatorEarningReservation.update).not.toHaveBeenCalled();
     expect(tx.payoutProviderEvent.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('lost submission response correlation', () => {
+  const createHarness = ({
+    attemptStatus = PayoutAttemptStatus.UNKNOWN,
+    recordedTransferRef = null,
+    eventTransferRef = 'transfer-1',
+    eventOutcome = PayoutProviderEventOutcome.SUCCEEDED,
+  }: {
+    attemptStatus?: PayoutAttemptStatus;
+    recordedTransferRef?: string | null;
+    eventTransferRef?: string | null;
+    eventOutcome?: PayoutProviderEventOutcome;
+  } = {}) => {
+    const event = {
+      id: 'event-1',
+      processedAt: null,
+      outcome: eventOutcome,
+      providerCode: 'test-provider',
+      providerTransferRef: eventTransferRef,
+      providerIdempotencyKey: 'payout:withdrawal-1',
+      amountMinor: 1000n,
+      currency: 'USD',
+    };
+    const withdrawal = {
+      id: 'withdrawal-1',
+      creatorId: 'creator-1',
+      reservationId: 'reservation-1',
+      fiatAmountMinor: 1000n,
+      currency: 'USD',
+      status: CreatorWithdrawalStatus.PROCESSING,
+    };
+    const attempt = {
+      id: 'attempt-1',
+      status: attemptStatus,
+      providerCode: 'test-provider',
+      providerTransferRef: recordedTransferRef,
+      idempotencyKey: 'payout:withdrawal-1',
+      withdrawal,
+    };
+    const tx = {
+      $queryRaw: jest.fn(),
+      payoutProviderEvent: {
+        findUnique: jest.fn().mockResolvedValue(event),
+        update: jest.fn(),
+      },
+      payoutAttempt: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce(
+            eventTransferRef && recordedTransferRef === eventTransferRef
+              ? attempt
+              : null,
+          )
+          .mockResolvedValueOnce(attempt),
+        findUnique: jest.fn().mockResolvedValue(attempt),
+        update: jest.fn(),
+        updateMany: jest.fn().mockImplementation(() => {
+          attempt.providerTransferRef = eventTransferRef;
+          return { count: 1 };
+        }),
+      },
+      creatorWithdrawal: {
+        update: jest.fn(),
+      },
+      creatorEarningReservation: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'reservation-1',
+          status: CreatorEarningReservationStatus.ACTIVE,
+          amount: 100,
+        }),
+        update: jest.fn(),
+      },
+      financialAuditEvent: {
+        create: jest.fn(),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const service = new PayoutReconciliationService(
+      prisma as never,
+      new DisabledPayoutWebhookProvider(),
+    );
+
+    return { service, tx, event, attempt };
+  };
+
+  it('correlates a lost submission response by its idempotency key and claims the missing transfer reference', async () => {
+    const { service, tx } = createHarness({
+      attemptStatus: PayoutAttemptStatus.UNKNOWN,
+      recordedTransferRef: null,
+    });
+
+    await expect(service.reconcile('event-1')).resolves.toMatchObject({
+      status: 'PAID',
+      withdrawalId: 'withdrawal-1',
+    });
+
+    expect(tx.payoutAttempt.findFirst).toHaveBeenCalledTimes(2);
+    expect(tx.payoutAttempt.findFirst).toHaveBeenNthCalledWith(
+      1,
+      partial({
+        where: partial({ providerTransferRef: 'transfer-1' }),
+      }),
+    );
+    expect(tx.payoutAttempt.findFirst).toHaveBeenNthCalledWith(
+      2,
+      partial({
+        where: partial({ idempotencyKey: 'payout:withdrawal-1' }),
+      }),
+    );
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', providerTransferRef: null },
+        data: { providerTransferRef: 'transfer-1' },
+      }),
+    );
+    expect(tx.payoutAttempt.update).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1' },
+        data: partial({ status: PayoutAttemptStatus.SUCCEEDED }),
+      }),
+    );
+  });
+
+  it('recovers a CREATED attempt orphaned by a crash using the same evidence', async () => {
+    const { service, tx } = createHarness({
+      attemptStatus: PayoutAttemptStatus.CREATED,
+      recordedTransferRef: null,
+    });
+
+    await expect(service.reconcile('event-1')).resolves.toMatchObject({
+      status: 'PAID',
+    });
+
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', providerTransferRef: null },
+      }),
+    );
+    expect(tx.creatorWithdrawal.update).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'withdrawal-1' },
+        data: partial({ status: CreatorWithdrawalStatus.PAID }),
+      }),
+    );
+  });
+
+  it('refuses to correlate when the recorded reference conflicts with the event', async () => {
+    const { service, tx } = createHarness({
+      attemptStatus: PayoutAttemptStatus.UNKNOWN,
+      recordedTransferRef: 'transfer-other',
+    });
+
+    await expect(service.reconcile('event-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    expect(tx.payoutAttempt.update).not.toHaveBeenCalled();
+    expect(tx.creatorWithdrawal.update).not.toHaveBeenCalled();
+    expect(tx.payoutProviderEvent.update).not.toHaveBeenCalled();
+  });
+
+  it('leaves a CREATED attempt untouched when the provider evidence is not terminal', async () => {
+    const { service, tx } = createHarness({
+      attemptStatus: PayoutAttemptStatus.CREATED,
+      recordedTransferRef: null,
+      eventOutcome: PayoutProviderEventOutcome.PENDING,
+    });
+
+    await expect(service.reconcile('event-1')).resolves.toMatchObject({
+      status: 'NON_TERMINAL',
+    });
+
+    expect(tx.payoutAttempt.updateMany).not.toHaveBeenCalled();
+    expect(tx.payoutAttempt.update).not.toHaveBeenCalled();
   });
 });
