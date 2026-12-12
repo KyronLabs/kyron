@@ -17,7 +17,7 @@ Direct pushes to `kyron-play-test` were never used.
 | --- | --- | --- |
 | [#423](https://github.com/KyronLabs/kyron/pull/423) | 1, 6, 10 | Deployment-level live-key gate (`PAYOUT_BACHS_ALLOW_LIVE`); adult payout age floor (values below 18 disable withdrawals); timeouts/rate limits/idempotency conflicts no longer classified as proof no payout exists |
 | [#424](https://github.com/KyronLabs/kyron/pull/424) | 2 | Provider destination verdict (`status`, `is_usable`) persisted; submission refuses any Bachs destination not `is_usable: true`; migration `20261217090000_payout_destination_provider_verification` |
-| [#425](https://github.com/KyronLabs/kyron/pull/425) | 3, 4 | Unknown-submission reconciliation by idempotency reference; atomic transfer-reference backfill with conflict rejection; crash recovery for stale `CREATED` attempts; never-submitted release fence; migration `20261217100000_payout_submission_fence` |
+| [#425](https://github.com/KyronLabs/kyron/pull/425) | 3, 4 | Unknown-submission reconciliation by idempotency reference; atomic transfer-reference backfill with conflict rejection; reconciliation poller watches stale `CREATED` attempts (only a still-`CREATED` attempt may transition, so an in-flight submission response cannot collide); operator-confirmed never-submitted release path (admin + AAL2, refuses attempts carrying a transfer reference or a non-`CREATED` status, audited with duplicate detection). Application-level only — no migration |
 | [#426](https://github.com/KyronLabs/kyron/pull/426) | 5 | Per-creator `pg_advisory_xact_lock` serializes the auto-approval risk gate with withdrawal creation; auto-approval itself stays off by default |
 | [#427](https://github.com/KyronLabs/kyron/pull/427) | 7, 13 | Dashboard-observed limits (max USD 5,000 per payout, USD 5,000 per day) recorded as facts, not API behavior; cross-currency `quote_id` documentation contradiction fixed |
 | [#428](https://github.com/KyronLabs/kyron/pull/428) | 8 | Cross-currency quote validation (pair echo, fee-before-rate ceiling, source-cost sizing, one-day quote lifetime) and safe expired-quote re-quotation; approval resets to `UNDER_REVIEW` when the fiat amount changes |
@@ -32,7 +32,7 @@ All under `api/` unless noted:
 
 - `src/modules/financial-ledger/creator-withdrawals.service.ts` — live-key
   deployment gate, adult age floor, ambiguous-4xx handling, destination
-  verdict persistence and submission gate, submission fence, advisory
+  verdict persistence and submission gate, advisory
   lock around auto-approval, recipient fingerprint + intent claim +
   listing reclaim, submission-time provider/currency/country gates.
 - `src/modules/financial-ledger/payout-bachs.providers.ts` — destination
@@ -40,11 +40,11 @@ All under `api/` unless noted:
   `mobile_provider` preservation, quote validation hardening, currency
   precision helpers.
 - `src/modules/financial-ledger/payout-operations.service.ts` and
-  `scheduled-payout-reconciliation.service.ts` — never-submitted release
-  fence and reconciliation adjustments.
+  `scheduled-payout-reconciliation.service.ts` — the operator-confirmed
+  never-submitted release path and reconciliation adjustments.
 - `src/modules/financial-ledger/financial-operations.controller.ts` /
   `financial-operations.dto.ts` — never-submitted release endpoint.
-- `prisma/schema.prisma` + the three migrations named above (all additive).
+- `prisma/schema.prisma` + the two migrations named above (both additive).
 - `docs/financial/BACHS_PAYOUTS.md` — the living runbook: every fix
   documented, dashboard limits recorded, Connect section updated with
   verified facts.
@@ -76,9 +76,10 @@ records or applied migrations.
 
 ## Deployment implications
 
-- Three additive migrations ship with the normal deploy migration step.
-  Each is backward compatible (new nullable column, new table with
-  `ON DELETE SET NULL`, new default-false gate); no applied migration was
+- Two additive migrations ship with the normal deploy migration step.
+  Each is backward compatible (new nullable columns; a nullable column
+  with a unique index — multiple NULLs are permitted; a new table whose
+  only foreign key is `ON DELETE SET NULL`); no applied migration was
   rewritten and no historical record was relabeled.
 - One new environment variable matters operationally:
   `PAYOUT_BACHS_ALLOW_LIVE` (exactly `true`, only in the environment that
