@@ -351,25 +351,42 @@ describe('bachs cross-currency FX quote validation', () => {
 
 describe('bachs monetary precision', () => {
   it('converts minor units to an exact two-decimal amount string', () => {
-    expect(minorUnitsToDecimalString(1n)).toBe('0.01');
-    expect(minorUnitsToDecimalString(850n)).toBe('8.50');
-    expect(minorUnitsToDecimalString(123456789n)).toBe('1234567.89');
+    expect(minorUnitsToDecimalString(1n, 'GHS')).toBe('0.01');
+    expect(minorUnitsToDecimalString(850n, 'GHS')).toBe('8.50');
+    expect(minorUnitsToDecimalString(123456789n, 'USD')).toBe('1234567.89');
+  });
+
+  it('renders zero-decimal currencies without any fraction', () => {
+    expect(minorUnitsToDecimalString(850n, 'UGX')).toBe('850');
+    expect(minorUnitsToDecimalString(1234567n, 'XOF')).toBe('1234567');
+    expect(decimalStringToMinorUnits('850', 'UGX')).toBe(850n);
+    expect(decimalStringToMinorUnits('850.00', 'UGX')).toBeNull();
+    expect(decimalStringToMinorUnits('850.5', 'RWF')).toBeNull();
+  });
+
+  it('refuses a currency whose minor unit is not documented', () => {
+    expect(() => minorUnitsToDecimalString(850n, 'JPY')).toThrow(
+      'not a known payout currency',
+    );
+    expect(decimalStringToMinorUnits('8.50', 'JPY')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'ghs')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'XXX')).toBeNull();
   });
 
   it('refuses zero and negative amounts', () => {
-    expect(() => minorUnitsToDecimalString(0n)).toThrow();
-    expect(() => minorUnitsToDecimalString(-5n)).toThrow();
+    expect(() => minorUnitsToDecimalString(0n, 'GHS')).toThrow();
+    expect(() => minorUnitsToDecimalString(-5n, 'GHS')).toThrow();
   });
 
   it('parses decimal strings exactly and rejects anything else', () => {
-    expect(decimalStringToMinorUnits('8.50')).toBe(850n);
-    expect(decimalStringToMinorUnits('8.5')).toBe(850n);
-    expect(decimalStringToMinorUnits('8')).toBe(800n);
-    expect(decimalStringToMinorUnits('0.01')).toBe(1n);
-    expect(decimalStringToMinorUnits('8.505')).toBeNull();
-    expect(decimalStringToMinorUnits('-8.50')).toBeNull();
-    expect(decimalStringToMinorUnits('')).toBeNull();
-    expect(decimalStringToMinorUnits('abc')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'GHS')).toBe(850n);
+    expect(decimalStringToMinorUnits('8.5', 'GHS')).toBe(850n);
+    expect(decimalStringToMinorUnits('8', 'GHS')).toBe(800n);
+    expect(decimalStringToMinorUnits('0.01', 'GHS')).toBe(1n);
+    expect(decimalStringToMinorUnits('8.505', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('-8.50', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('abc', 'GHS')).toBeNull();
   });
 });
 

@@ -78,7 +78,13 @@ on 11 December 2026. Nothing is invented.
   not webhook endpoints.
 - Money is always a decimal string at the currency's precision (for example
   `"29.00"`), never minor units. Kyron stores integer minor units and converts
-  exactly at the adapter boundary; no floating point is involved.
+  exactly at the adapter boundary; no floating point is involved. The
+  precision comes from an explicit ISO 4217 minor-unit table covering every
+  fiat payout currency Bachs documents (`NGN, GHS, KES, TZS, UGX, GBP, USD,
+  CAD, EUR, RWF, MWK, ZMW, XAF, XOF`) — several of which (UGX, RWF, XAF, XOF)
+  have no minor unit at all — and an unknown currency is refused rather than
+  assumed two-decimal. Kyron has opened only the GHS corridor; the table
+  exists so a future corridor cannot silently misprice.
 
 ### Payouts
 

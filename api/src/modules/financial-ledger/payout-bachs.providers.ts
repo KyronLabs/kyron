@@ -193,24 +193,80 @@ function minorPerCoin(): { numerator: bigint; denominator: bigint } | null {
 }
 
 /**
+ * ISO 4217 minor-unit digits for every fiat currency Bachs documents as a
+ * payout destination (`GET /v1/currencies/payout-supported`, plus the mobile
+ * money currencies the payouts guides name). Notably, UGX, RWF, XAF and XOF
+ * carry no minor unit at all, so a blanket two-decimal assumption would
+ * misprice those corridors by a factor of a hundred. A currency missing from
+ * this table is refused rather than assumed.
+ */
+export const CURRENCY_DECIMAL_DIGITS: Record<string, number> = {
+  NGN: 2,
+  GHS: 2,
+  KES: 2,
+  TZS: 2,
+  UGX: 0,
+  GBP: 2,
+  USD: 2,
+  CAD: 2,
+  EUR: 2,
+  RWF: 0,
+  MWK: 2,
+  ZMW: 2,
+  XAF: 0,
+  XOF: 0,
+};
+
+export function currencyDecimalDigits(currency: string): number | null {
+  if (!/^[A-Z]{3}$/.test(currency)) return null;
+  const digits = CURRENCY_DECIMAL_DIGITS[currency];
+  return typeof digits === 'number' ? digits : null;
+}
+
+/**
  * Bachs amounts are decimal strings at the currency's precision, never minor
- * units. Every fiat corridor Kyron pays out uses two decimal places, so the
+ * units. The precision comes from the currency's ISO 4217 minor unit, so the
  * conversion is exact and no floating-point arithmetic is involved.
  */
-export function minorUnitsToDecimalString(amountMinor: bigint): string {
+export function minorUnitsToDecimalString(
+  amountMinor: bigint,
+  currency: string,
+): string {
+  const digits = currencyDecimalDigits(currency);
+  if (digits === null) {
+    throw new Error(
+      `The payout currency ${currency} is not a known payout currency.`,
+    );
+  }
   if (amountMinor <= 0n) {
     throw new Error('The payout amount must be a positive minor-unit value.');
   }
-  const whole = amountMinor / 100n;
-  const remainder = amountMinor % 100n;
-  return `${whole}.${remainder.toString().padStart(2, '0')}`;
+  if (digits === 0) {
+    return amountMinor.toString();
+  }
+  const scale = 10n ** BigInt(digits);
+  const whole = amountMinor / scale;
+  const remainder = amountMinor % scale;
+  return `${whole}.${remainder.toString().padStart(digits, '0')}`;
 }
 
-/** The exact inverse, rejecting anything that is not a two-decimal amount. */
-export function decimalStringToMinorUnits(amount: string): bigint | null {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amount.trim());
+/**
+ * The exact inverse at the currency's precision, rejecting anything that is
+ * not an amount at that precision — including a currency whose minor unit is
+ * unknown, which must never be parsed by guesswork.
+ */
+export function decimalStringToMinorUnits(
+  amount: string,
+  currency: string,
+): bigint | null {
+  const digits = currencyDecimalDigits(currency);
+  if (digits === null) return null;
+  const pattern =
+    digits === 0 ? /^(\d+)$/ : new RegExp(`^(\\d+)(?:\\.(\\d{1,${digits}}))?$`);
+  const match = pattern.exec(amount.trim());
   if (!match) return null;
-  const fraction = (match[2] ?? '').padEnd(2, '0');
+  if (digits === 0) return BigInt(match[1]);
+  const fraction = (match[2] ?? '').padEnd(digits, '0');
   return BigInt(match[1] + fraction);
 }
 
@@ -308,10 +364,19 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
         expiresAt: new Date(Date.now() + 10 * 60_000),
       };
     }
+    const balanceDigits = currencyDecimalDigits(balanceCurrency);
+    if (balanceDigits === null) {
+      throw new Error(
+        `The balance currency ${balanceCurrency} is not a known payout currency.`,
+      );
+    }
     const probe = await this.createQuote(key, {
       from_currency: balanceCurrency,
       to_currency: currency,
-      amount: '1.00',
+      amount: minorUnitsToDecimalString(
+        10n ** BigInt(balanceDigits),
+        balanceCurrency,
+      ),
     });
     // Bachs deducts the withdrawal fee from the quoted source amount before
     // applying the exchange rate, so the fee is invisible until a real quote
@@ -332,7 +397,7 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
     let quote = await this.createQuote(key, {
       from_currency: balanceCurrency,
       to_currency: currency,
-      amount: minorUnitsToDecimalString(sourceMinor),
+      amount: minorUnitsToDecimalString(sourceMinor, balanceCurrency),
     });
     for (
       let attempt = 0;
@@ -354,7 +419,7 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
       quote = await this.createQuote(key, {
         from_currency: balanceCurrency,
         to_currency: currency,
-        amount: minorUnitsToDecimalString(sourceMinor),
+        amount: minorUnitsToDecimalString(sourceMinor, balanceCurrency),
       });
     }
     if (quote.toAmountMinor < targetMinor) {
@@ -417,11 +482,11 @@ export class BachsFxQuoteProvider extends FxQuoteProvider {
         : null;
     const fromAmount =
       typeof payload?.['from_amount'] === 'string'
-        ? decimalStringToMinorUnits(payload['from_amount'])
+        ? decimalStringToMinorUnits(payload['from_amount'], body.from_currency)
         : null;
     const toAmount =
       typeof payload?.['to_amount'] === 'string'
-        ? decimalStringToMinorUnits(payload['to_amount'])
+        ? decimalStringToMinorUnits(payload['to_amount'], body.to_currency)
         : null;
     const rate =
       typeof payload?.['exchange_rate'] === 'string'
@@ -493,7 +558,7 @@ export function normalizeBachsPayoutResponse(
   }
   const amountMinor =
     typeof payload['amount'] === 'string'
-      ? decimalStringToMinorUnits(payload['amount'])
+      ? decimalStringToMinorUnits(payload['amount'], currency)
       : null;
   if (amountMinor === null || amountMinor <= 0n) {
     return { kind: 'UNAVAILABLE' };
@@ -776,7 +841,10 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
       }
       body['quote_id'] = input.providerQuoteRef;
     } else {
-      body['amount'] = minorUnitsToDecimalString(input.amountMinor);
+      body['amount'] = minorUnitsToDecimalString(
+        input.amountMinor,
+        input.currency,
+      );
     }
     const { status, payload } = await bachsRequest({
       method: 'POST',
@@ -926,18 +994,20 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
       typeof toAmountRaw === 'string' &&
       toAmountRaw !== '';
     const amountRaw = usesConversion ? toAmountRaw : data['amount'];
+    const currencyRaw = usesConversion ? toCurrencyRaw : data['currency'];
+    const currency =
+      typeof currencyRaw === 'string' ? currencyRaw.toUpperCase() : '';
+    // The amount parses only at the delivered currency's own precision; an
+    // unknown currency never parses by guesswork.
     const amountMinor =
       typeof amountRaw === 'string'
-        ? decimalStringToMinorUnits(amountRaw)
+        ? decimalStringToMinorUnits(amountRaw, currency)
         : null;
     if (amountMinor === null) {
       return Promise.reject(
         new UnauthorizedException('Payout webhook event rejected.'),
       );
     }
-    const currencyRaw = usesConversion ? toCurrencyRaw : data['currency'];
-    const currency =
-      typeof currencyRaw === 'string' ? currencyRaw.toUpperCase() : '';
     const occurredAtRaw = body.created_at;
     const occurredAt =
       typeof occurredAtRaw === 'string' && occurredAtRaw
