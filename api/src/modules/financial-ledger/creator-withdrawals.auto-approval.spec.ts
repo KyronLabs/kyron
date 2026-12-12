@@ -13,16 +13,23 @@ const anyDate = (): unknown => expect.any(Date) as unknown;
 const buildHarness = () => {
   const tx = {
     $queryRaw: jest.fn(),
+    $executeRaw: jest.fn().mockResolvedValue([]),
     fxQuote: {
       create: jest.fn().mockResolvedValue({ id: 'quote-1' }),
       update: jest.fn(),
     },
     creatorWithdrawal: {
       findUnique: jest.fn().mockResolvedValue(null),
+      count: jest.fn().mockResolvedValue(0),
       create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve({ id: withdrawalId, ...data }),
       ),
       update: jest.fn(),
+    },
+    user: {
+      findUnique: jest.fn().mockResolvedValue({
+        createdAt: new Date('2025-01-01T00:00:00Z'),
+      }),
     },
     payoutAttempt: {
       create: jest.fn().mockResolvedValue({ id: 'attempt-1' }),
@@ -219,8 +226,8 @@ describe('CreatorWithdrawalsService auto-approval', () => {
     withAutoApprovalEnv({
       CREATOR_WITHDRAWAL_REVIEW_MIN_ACCOUNT_AGE_DAYS: '30',
     });
-    const { service, tx, prisma } = buildHarness();
-    prisma.user.findUnique.mockResolvedValue({
+    const { service, tx } = buildHarness();
+    tx.user.findUnique.mockResolvedValue({
       createdAt: new Date(Date.now() - 5 * 86_400_000),
     });
 
@@ -230,13 +237,50 @@ describe('CreatorWithdrawalsService auto-approval', () => {
     expect(created.riskCodes).toBe('YOUNG_CREATOR_ACCOUNT');
   });
 
-  it('flags a withdrawal when the velocity limit is exceeded', async () => {
+  it('serializes the risk decision behind a per-creator advisory lock', async () => {
+    withAutoApprovalEnv({
+      CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS: '24',
+      CREATOR_WITHDRAWAL_REVIEW_MAX_PER_WINDOW: '2',
+    });
+    const { service, tx } = buildHarness();
+
+    await service.request(requestInput);
+
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [query, lockKey] = tx.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      string,
+    ];
+    expect(String(query)).toContain('pg_advisory_xact_lock');
+    expect(lockKey).toBe('creator-withdrawal-auto-approval:creator-1');
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.creatorWithdrawal.count.mock.invocationCallOrder[0],
+    );
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.creatorWithdrawal.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('counts the velocity signal inside the creation transaction', async () => {
     withAutoApprovalEnv({
       CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS: '24',
       CREATOR_WITHDRAWAL_REVIEW_MAX_PER_WINDOW: '2',
     });
     const { service, tx, prisma } = buildHarness();
-    prisma.creatorWithdrawal.count.mockResolvedValue(2);
+
+    await service.request(requestInput);
+
+    expect(tx.creatorWithdrawal.count).toHaveBeenCalledTimes(1);
+    expect(prisma.creatorWithdrawal.count).not.toHaveBeenCalled();
+  });
+
+  it('flags a withdrawal when the velocity limit is exceeded', async () => {
+    withAutoApprovalEnv({
+      CREATOR_WITHDRAWAL_REVIEW_WINDOW_HOURS: '24',
+      CREATOR_WITHDRAWAL_REVIEW_MAX_PER_WINDOW: '2',
+    });
+    const { service, tx } = buildHarness();
+    tx.creatorWithdrawal.count.mockResolvedValue(2);
 
     await service.request(requestInput);
 

@@ -258,6 +258,16 @@ payout attempts, UNKNOWN reconciliation, manual review) is unchanged: the
 Bachs adapters fill the same abstract interfaces the sandbox and the disabled
 adapters fill.
 
+Automated withdrawal approval stays off by default
+(`CREATOR_WITHDRAWAL_AUTO_APPROVAL_*`). When an operator enables it, the
+rule-based review gate — amount cap, destination freshness, withdrawal
+velocity, creator account age — runs inside the withdrawal-creation
+transaction behind a per-creator `pg_advisory_xact_lock`, so concurrent
+requests from the same creator serialize and the velocity count sees the
+withdrawals those requests are about to create. Without that serialization,
+two simultaneous requests both counted the same past and both slipped past
+the review gate.
+
 ### Payout eligibility
 
 Kyron is open from age 13, but payout eligibility is governed separately and
