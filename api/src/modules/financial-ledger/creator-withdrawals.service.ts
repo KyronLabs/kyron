@@ -136,6 +136,24 @@ export abstract class BankPayoutProvider {
     void _input;
     return Promise.resolve({ kind: 'UNAVAILABLE' });
   }
+
+  /**
+   * Reads a destination's current review verdict back from the provider by
+   * its reference. Providers without a documented retrieval path leave the
+   * default, which reports nothing and keeps whatever verdict was last
+   * recorded. A provider answer is the only thing that may lift or lower a
+   * recorded clearance after the destination exists.
+   */
+  fetchDestinationStatus(_input: {
+    providerCode: string;
+    providerRecipientRef: string;
+  }): Promise<{
+    providerStatus: string | null;
+    providerUsable: boolean | null;
+  } | null> {
+    void _input;
+    return Promise.resolve(null);
+  }
 }
 
 @Injectable()
@@ -1742,6 +1760,26 @@ export class CreatorWithdrawalsService {
           data: {
             providerStatus: providerStatus ?? existing.providerStatus,
             providerUsable: providerUsable ?? existing.providerUsable,
+            providerVerifiedAt: new Date(),
+          },
+        });
+      }
+      // Re-recording by reference alone fetches the verdict Bachs holds for
+      // the destination now, so an approval or rejection that arrived after
+      // recording actually reaches the submission gate. A lookup that says
+      // nothing leaves the recorded verdict untouched — fail-closed either
+      // way, because submission requires the verdict to be usable.
+      const refreshed =
+        (await this.payoutProvider.fetchDestinationStatus?.({
+          providerCode: input.providerCode,
+          providerRecipientRef,
+        })) ?? null;
+      if (refreshed) {
+        return this.prisma.payoutDestination.update({
+          where: { id: existing.id },
+          data: {
+            providerStatus: refreshed.providerStatus ?? existing.providerStatus,
+            providerUsable: refreshed.providerUsable ?? existing.providerUsable,
             providerVerifiedAt: new Date(),
           },
         });

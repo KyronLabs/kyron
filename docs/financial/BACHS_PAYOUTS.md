@@ -102,6 +102,16 @@ on 11 December 2026. Nothing is invented.
   form. Returns `id` (`pd_...`), `status` (initially `pending_review`),
   `is_usable: false` until Bachs clears it, plus the verified account holder
   details.
+- `GET /v1/payouts/destinations/{id}` (scope `payouts:read`) retrieves a
+  destination's current `status`, `status_reason`, `is_usable` and
+  `reviewed_at` — the documented way to learn a review verdict after
+  creation. Re-recording a destination by its reference (without account
+  details) fetches this verdict and refreshes the recorded
+  `providerStatus` / `providerUsable` / `providerVerifiedAt`, so an approval
+  or rejection that arrived after recording reaches the submission gate; a
+  404 (the provider no longer has the destination) is recorded as not
+  usable, and a lookup that says nothing leaves the recorded verdict
+  untouched.
 - Kyron never stores raw account numbers or phone numbers: only the provider
   reference and the last four digits, exactly as the existing
   `PayoutDestination` model requires.

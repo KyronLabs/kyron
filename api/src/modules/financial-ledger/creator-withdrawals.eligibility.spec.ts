@@ -162,6 +162,7 @@ const buildHarness = ({
     isConfigured: () => true,
     providerCode: 'sandbox',
     createRecipient: jest.fn(),
+    fetchDestinationStatus: jest.fn().mockResolvedValue(null),
     fetchPayoutStatus: jest.fn(),
     submit: jest.fn().mockResolvedValue({
       accepted: true,

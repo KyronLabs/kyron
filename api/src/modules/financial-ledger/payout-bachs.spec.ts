@@ -1131,6 +1131,75 @@ describe('bachs payout submission error mapping', () => {
         }),
     );
   });
+
+  it('reads a destination verdict back from the documented retrieve endpoint', async () => {
+    const original = globalThis.fetch;
+    let capturedUrl = '';
+    globalThis.fetch = ((url: string | URL) => {
+      capturedUrl = String(url);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'pd_7Kq2mNv4XbR9dLc0',
+            type: 'bank_account',
+            currency: 'GHS',
+            status: 'approved',
+            status_reason: null,
+            is_usable: true,
+            reviewed_at: '2026-12-17T10:00:00.000Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      await withEnv(env, async () => {
+        const verdict =
+          await new BachsBankPayoutProvider().fetchDestinationStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+          });
+        expect(verdict).toEqual({
+          providerStatus: 'approved',
+          providerUsable: true,
+        });
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(capturedUrl).toBe(
+      'https://sandbox-api.bachs.io/v1/payouts/destinations/pd_7Kq2mNv4XbR9dLc0',
+    );
+  });
+
+  it('reports a destination the provider no longer has as not usable', async () => {
+    await withFetch(404, { error_code: 'NOT_FOUND' }, () =>
+      withEnv(env, async () => {
+        const verdict =
+          await new BachsBankPayoutProvider().fetchDestinationStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+          });
+        expect(verdict).toEqual({
+          providerStatus: null,
+          providerUsable: false,
+        });
+      }),
+    );
+  });
+
+  it('reports nothing when the destination lookup says nothing', async () => {
+    await withFetch(502, { error_code: 'UPSTREAM_FAILURE' }, () =>
+      withEnv(env, async () => {
+        const verdict =
+          await new BachsBankPayoutProvider().fetchDestinationStatus({
+            providerCode: BACHS_PROVIDER_CODE,
+            providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+          });
+        expect(verdict).toBeNull();
+      }),
+    );
+  });
 });
 
 describe('bachs reference translation and cross-currency helpers', () => {

@@ -680,6 +680,58 @@ export class BachsBankPayoutProvider extends BankPayoutProvider {
   }
 
   /**
+   * Reads a destination's current review verdict back from Bachs with the
+   * documented `GET /v1/payouts/destinations/{id}` (scope `payouts:read`),
+   * whose response carries `status`, `is_usable` and `reviewed_at`. A
+   * destination that no longer exists on the provider is reported as not
+   * usable; a lookup that says nothing (network failure, 5xx, a malformed
+   * answer) reports nothing at all, so the last recorded verdict stands.
+   */
+  async fetchDestinationStatus(input: {
+    providerCode: string;
+    providerRecipientRef: string;
+  }): Promise<{
+    providerStatus: string | null;
+    providerUsable: boolean | null;
+  } | null> {
+    const key = bachsSecretKey();
+    if (
+      !bachsPayoutMode() ||
+      !key ||
+      input.providerCode !== BACHS_PROVIDER_CODE ||
+      !/^[\w.-]{1,128}$/.test(input.providerRecipientRef)
+    ) {
+      return null;
+    }
+    try {
+      const { status, payload } = await bachsRequest({
+        method: 'GET',
+        path: `/v1/payouts/destinations/${encodeURIComponent(
+          input.providerRecipientRef,
+        )}`,
+        key,
+      });
+      if (status === 404) {
+        return { providerStatus: null, providerUsable: false };
+      }
+      if (status < 200 || status >= 300) return null;
+      const providerStatus =
+        typeof payload?.['status'] === 'string' &&
+        payload['status'].length <= 40
+          ? payload['status']
+          : null;
+      const providerUsable =
+        typeof payload?.['is_usable'] === 'boolean'
+          ? payload['is_usable']
+          : null;
+      if (providerStatus === null && providerUsable === null) return null;
+      return { providerStatus, providerUsable };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Submits one payout against the treasury balance. The idempotency key is
    * the payout attempt's own key, so a retry of the same attempt can never
    * pay out twice, and Bachs answers a conflicting retry with 409 instead of

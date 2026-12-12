@@ -100,6 +100,7 @@ const buildHarness = () => {
     isConfigured: () => true,
     providerCode: 'bachs',
     createRecipient: jest.fn(),
+    fetchDestinationStatus: jest.fn().mockResolvedValue(null),
     fetchPayoutStatus: jest.fn(),
     submit: jest.fn().mockResolvedValue({
       accepted: true,

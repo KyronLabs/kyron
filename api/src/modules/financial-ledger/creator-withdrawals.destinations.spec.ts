@@ -21,6 +21,9 @@ const buildHarness = () => {
     ),
     payoutDestination: {
       findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: 'destination-1', ...data }),
+      ),
     },
   };
   const payoutProvider = {
@@ -30,6 +33,7 @@ const buildHarness = () => {
       accountLast4: '0123',
     }),
     providerCode: 'bachs',
+    fetchDestinationStatus: jest.fn().mockResolvedValue(null),
     fetchPayoutStatus: jest.fn(),
     submit: jest.fn(),
   };
@@ -39,7 +43,7 @@ const buildHarness = () => {
     { isConfigured: () => true } as never,
     payoutProvider,
   );
-  return { service, tx, payoutProvider };
+  return { service, tx, prisma, payoutProvider };
 };
 
 const baseInput = {
@@ -158,5 +162,101 @@ describe('payout destination capture', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+  });
+  it('refreshes a recorded destination verdict when re-recorded by reference', async () => {
+    const { service, prisma, payoutProvider } = buildHarness();
+    prisma.payoutDestination.findUnique.mockResolvedValue({
+      id: 'destination-1',
+      creatorId: 'creator-1',
+      providerCode: 'bachs',
+      providerRecipientRef: 'RCP_existing_1',
+      providerStatus: 'pending_review',
+      providerUsable: false,
+    });
+    payoutProvider.fetchDestinationStatus.mockResolvedValue({
+      providerStatus: 'approved',
+      providerUsable: true,
+    });
+
+    const destination = await service.recordDestination({
+      ...baseInput,
+      providerRecipientRef: 'RCP_existing_1',
+      bankCode: '058',
+      accountLast4: '6789',
+    });
+
+    expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+    expect(payoutProvider.fetchDestinationStatus).toHaveBeenCalledWith({
+      providerCode: 'bachs',
+      providerRecipientRef: 'RCP_existing_1',
+    });
+    expect(prisma.payoutDestination.update).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'destination-1' },
+        data: partial({
+          providerStatus: 'approved',
+          providerUsable: true,
+          providerVerifiedAt: expect.any(Date),
+        }),
+      }),
+    );
+    expect(destination).toMatchObject({ providerUsable: true });
+  });
+
+  it('lowers a recorded verdict when the provider withdraws usability', async () => {
+    const { service, prisma, payoutProvider } = buildHarness();
+    prisma.payoutDestination.findUnique.mockResolvedValue({
+      id: 'destination-1',
+      creatorId: 'creator-1',
+      providerCode: 'bachs',
+      providerRecipientRef: 'RCP_existing_1',
+      providerStatus: 'approved',
+      providerUsable: true,
+    });
+    payoutProvider.fetchDestinationStatus.mockResolvedValue({
+      providerStatus: null,
+      providerUsable: false,
+    });
+
+    await service.recordDestination({
+      ...baseInput,
+      providerRecipientRef: 'RCP_existing_1',
+      bankCode: '058',
+      accountLast4: '6789',
+    });
+
+    expect(prisma.payoutDestination.update).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'destination-1' },
+        data: partial({
+          providerStatus: 'approved',
+          providerUsable: false,
+        }),
+      }),
+    );
+  });
+
+  it('keeps the recorded verdict when the provider lookup says nothing', async () => {
+    const { service, prisma, payoutProvider } = buildHarness();
+    const existing = {
+      id: 'destination-1',
+      creatorId: 'creator-1',
+      providerCode: 'bachs',
+      providerRecipientRef: 'RCP_existing_1',
+      providerStatus: 'pending_review',
+      providerUsable: false,
+    };
+    prisma.payoutDestination.findUnique.mockResolvedValue(existing);
+    payoutProvider.fetchDestinationStatus.mockResolvedValue(null);
+
+    const destination = await service.recordDestination({
+      ...baseInput,
+      providerRecipientRef: 'RCP_existing_1',
+      bankCode: '058',
+      accountLast4: '6789',
+    });
+
+    expect(prisma.payoutDestination.update).not.toHaveBeenCalled();
+    expect(destination).toMatchObject({ id: 'destination-1' });
   });
 });
