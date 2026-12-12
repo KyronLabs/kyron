@@ -249,6 +249,7 @@ describe('bachs cross-currency FX quote validation', () => {
 
   const quoteWithResponses = async (
     responses: Array<Record<string, unknown>>,
+    envOverrides: Record<string, string> = {},
   ) => {
     const original = globalThis.fetch;
     const bodies: Array<Record<string, unknown>> = [];
@@ -268,6 +269,7 @@ describe('bachs cross-currency FX quote validation', () => {
       );
     }) as typeof fetch;
     let result: Awaited<ReturnType<BachsFxQuoteProvider['quote']>> | undefined;
+    const targetCurrency = envOverrides.PAYOUT_BACHS_CURRENCY ?? 'GHS';
     try {
       await withEnv(
         {
@@ -275,12 +277,13 @@ describe('bachs cross-currency FX quote validation', () => {
           BACHS_SECRET_KEY: SECRET_KEY,
           PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
           PAYOUT_BACHS_CURRENCY: 'GHS',
+          ...envOverrides,
         },
         async () => {
           result = await new BachsFxQuoteProvider().quote({
             creatorId: 'creator-1',
             coinAmount: 100,
-            targetCurrency: 'GHS',
+            targetCurrency,
           });
         },
       );
@@ -302,6 +305,39 @@ describe('bachs cross-currency FX quote validation', () => {
     });
     expect(result?.providerQuoteRef).toBe('pqt_real');
     expect(result?.targetAmountMinor).toBe(863n);
+  });
+
+  it('sizes a mixed-precision corridor across both minor units', async () => {
+    const { bodies, result } = await quoteWithResponses(
+      [
+        quotePayload({
+          quote_id: 'pqt_probe',
+          from_currency: 'USD',
+          to_currency: 'UGX',
+          from_amount: '1.00',
+          to_amount: '3700',
+          exchange_rate: '3700',
+        }),
+        quotePayload({
+          quote_id: 'pqt_real',
+          from_currency: 'USD',
+          to_currency: 'UGX',
+          from_amount: '1.00',
+          to_amount: '3700',
+          exchange_rate: '3700',
+        }),
+      ],
+      {
+        PAYOUT_BACHS_CURRENCY: 'UGX',
+        PAYOUT_BACHS_MINOR_PER_COIN: '37',
+      },
+    );
+    // 100 coins price at 3700 UGX (zero-decimal). At 3700 UGX per USD the
+    // source is exactly 1.00 USD, not 0.01: the rate converts whole units,
+    // so the sizing carries the precisions of both currencies.
+    expect(bodies[1]['amount']).toBe('1.00');
+    expect(result?.providerQuoteRef).toBe('pqt_real');
+    expect(result?.targetAmountMinor).toBe(3700n);
   });
 
   it('refuses a quote that prices a different currency pair', async () => {
@@ -351,25 +387,42 @@ describe('bachs cross-currency FX quote validation', () => {
 
 describe('bachs monetary precision', () => {
   it('converts minor units to an exact two-decimal amount string', () => {
-    expect(minorUnitsToDecimalString(1n)).toBe('0.01');
-    expect(minorUnitsToDecimalString(850n)).toBe('8.50');
-    expect(minorUnitsToDecimalString(123456789n)).toBe('1234567.89');
+    expect(minorUnitsToDecimalString(1n, 'GHS')).toBe('0.01');
+    expect(minorUnitsToDecimalString(850n, 'GHS')).toBe('8.50');
+    expect(minorUnitsToDecimalString(123456789n, 'USD')).toBe('1234567.89');
+  });
+
+  it('renders zero-decimal currencies without any fraction', () => {
+    expect(minorUnitsToDecimalString(850n, 'UGX')).toBe('850');
+    expect(minorUnitsToDecimalString(1234567n, 'XOF')).toBe('1234567');
+    expect(decimalStringToMinorUnits('850', 'UGX')).toBe(850n);
+    expect(decimalStringToMinorUnits('850.00', 'UGX')).toBeNull();
+    expect(decimalStringToMinorUnits('850.5', 'RWF')).toBeNull();
+  });
+
+  it('refuses a currency whose minor unit is not documented', () => {
+    expect(() => minorUnitsToDecimalString(850n, 'JPY')).toThrow(
+      'not a known payout currency',
+    );
+    expect(decimalStringToMinorUnits('8.50', 'JPY')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'ghs')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'XXX')).toBeNull();
   });
 
   it('refuses zero and negative amounts', () => {
-    expect(() => minorUnitsToDecimalString(0n)).toThrow();
-    expect(() => minorUnitsToDecimalString(-5n)).toThrow();
+    expect(() => minorUnitsToDecimalString(0n, 'GHS')).toThrow();
+    expect(() => minorUnitsToDecimalString(-5n, 'GHS')).toThrow();
   });
 
   it('parses decimal strings exactly and rejects anything else', () => {
-    expect(decimalStringToMinorUnits('8.50')).toBe(850n);
-    expect(decimalStringToMinorUnits('8.5')).toBe(850n);
-    expect(decimalStringToMinorUnits('8')).toBe(800n);
-    expect(decimalStringToMinorUnits('0.01')).toBe(1n);
-    expect(decimalStringToMinorUnits('8.505')).toBeNull();
-    expect(decimalStringToMinorUnits('-8.50')).toBeNull();
-    expect(decimalStringToMinorUnits('')).toBeNull();
-    expect(decimalStringToMinorUnits('abc')).toBeNull();
+    expect(decimalStringToMinorUnits('8.50', 'GHS')).toBe(850n);
+    expect(decimalStringToMinorUnits('8.5', 'GHS')).toBe(850n);
+    expect(decimalStringToMinorUnits('8', 'GHS')).toBe(800n);
+    expect(decimalStringToMinorUnits('0.01', 'GHS')).toBe(1n);
+    expect(decimalStringToMinorUnits('8.505', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('-8.50', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('', 'GHS')).toBeNull();
+    expect(decimalStringToMinorUnits('abc', 'GHS')).toBeNull();
   });
 });
 
