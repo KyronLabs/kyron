@@ -1060,12 +1060,31 @@ export class CreatorWithdrawalsService {
           expiresAt: quote.expiresAt,
         },
       });
+      const termsChanged =
+        quote.targetAmountMinor !== withdrawal.fiatAmountMinor;
+      // A changed fiat figure is new financial terms. An approval of the old
+      // amount must not carry over: the withdrawal goes back to review with
+      // its approval cleared, so fresh dual-control approval is required
+      // before anything can be submitted. Only a re-price that lands on the
+      // exact same figure — a pure refresh of the quote row and its expiry —
+      // keeps the approval.
       const updated = await tx.creatorWithdrawal.update({
         where: { id: withdrawal.id },
         data: {
           reservationId: reservation.id,
           fxQuoteId: fxQuote.id,
           fiatAmountMinor: quote.targetAmountMinor,
+          ...(termsChanged
+            ? {
+                status: CreatorWithdrawalStatus.UNDER_REVIEW,
+                approvedAt: null,
+                approvedById: null,
+                autoApprovedAt: null,
+                approvalRequestId: null,
+                approvalRequestedById: null,
+                approvalRequestedAt: null,
+              }
+            : {}),
         },
       });
       await tx.financialAuditEvent.create({
@@ -1082,6 +1101,7 @@ export class CreatorWithdrawalsService {
             newFiatAmountMinor: quote.targetAmountMinor.toString(),
             currency: withdrawal.currency,
             coinAmount: withdrawal.coinAmount,
+            approvalReset: termsChanged,
           },
         },
       });

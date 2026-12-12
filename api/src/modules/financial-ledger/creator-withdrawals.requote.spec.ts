@@ -181,6 +181,7 @@ describe('CreatorWithdrawalsService expired-quote re-quote', () => {
           priorFxQuoteId: oldQuoteId,
           priorFiatAmountMinor: '12000',
           newFiatAmountMinor: '13000',
+          approvalReset: true,
         }),
       }),
     });
@@ -195,6 +196,30 @@ describe('CreatorWithdrawalsService expired-quote re-quote', () => {
       }),
     });
     expect(updated.fiatAmountMinor).toBe(13_000n);
+    expect(updated.status).toBe(CreatorWithdrawalStatus.UNDER_REVIEW);
+  });
+
+  it('keeps the approval when the re-price lands on the same figure', async () => {
+    const { service, tx } = createHarness(
+      buildWithdrawal({ fiatAmountMinor: 13_000n }),
+    );
+
+    const updated = await requote(service);
+
+    const updateArg = tx.creatorWithdrawal.update.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(updateArg.data.status).toBeUndefined();
+    expect(updateArg.data.approvedAt).toBeUndefined();
+    expect(updateArg.data.approvalRequestId).toBeUndefined();
+    expect(updateArg.data.fiatAmountMinor).toEqual(13_000n);
+    expect(tx.financialAuditEvent.create).toHaveBeenCalledWith({
+      data: partial({
+        eventType: 'CREATOR_WITHDRAWAL_REQUOTED',
+        metadata: partial({ approvalReset: false }),
+      }),
+    });
+    expect(updated.status).toBe(CreatorWithdrawalStatus.APPROVED);
   });
 
   it('refuses a withdrawal whose quote has not expired', async () => {

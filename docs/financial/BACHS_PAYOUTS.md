@@ -313,11 +313,15 @@ inside one transaction — if the creator's earnings no longer cover the amount
 (another withdrawal may have claimed them while the quote sat expired), the
 whole swap rolls back and nothing changes — marks the old quote `EXPIRED`,
 swaps the withdrawal's fiat figure for the new quote's, and records both
-figures plus both quote ids in `CREATOR_WITHDRAWAL_REQUOTED`. The creator
-sees the new amount through the ordinary withdrawal views; no payout is
-submitted and no entitlement changes silently. A withdrawal that should not
-be re-priced can still be cancelled, releasing the reservation the ordinary
-way.
+figures plus both quote ids in `CREATOR_WITHDRAWAL_REQUOTED`. A changed fiat
+figure is new financial terms: the withdrawal returns to `UNDER_REVIEW` with
+its dual-control approval and any auto-approval cleared, so fresh approval of
+the new amount is required before submission — a single administrator can
+never re-price an approved payout and submit it. Only a re-price that lands
+on the exact same figure keeps the approval. The creator sees the new amount
+through the ordinary withdrawal views; no payout is submitted and no
+entitlement changes silently. A withdrawal that should not be re-priced can
+still be cancelled, releasing the reservation the ordinary way.
 
 Automated withdrawal approval stays off by default
 (`CREATOR_WITHDRAWAL_AUTO_APPROVAL_*`). When an operator enables it, the
