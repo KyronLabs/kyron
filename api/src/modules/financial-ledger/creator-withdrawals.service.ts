@@ -1509,6 +1509,8 @@ export class CreatorWithdrawalsService {
             status: true,
             providerCode: true,
             providerUsable: true,
+            currency: true,
+            countryCode: true,
           },
         },
         fxQuote: {
@@ -1578,6 +1580,23 @@ export class CreatorWithdrawalsService {
       withdrawal.destination.creatorId !== withdrawal.creatorId
     ) {
       blockers.push('PAYOUT_DESTINATION_INVALID');
+    }
+    if (
+      withdrawal.destination.providerCode !== this.payoutProvider.providerCode
+    ) {
+      blockers.push('PAYOUT_PROVIDER_MISMATCH');
+    }
+    if (withdrawal.destination.currency !== withdrawal.currency) {
+      blockers.push('PAYOUT_DESTINATION_CURRENCY_MISMATCH');
+    }
+    const supportedCountries = readPayoutSupportedCountries();
+    if (
+      supportedCountries === null ||
+      !supportedCountries.includes(
+        withdrawal.destination.countryCode.toUpperCase(),
+      )
+    ) {
+      blockers.push('PAYOUT_COUNTRY_UNSUPPORTED');
     }
     if (
       withdrawal.destination.providerCode === BACHS_PROVIDER_CODE &&
@@ -1718,6 +1737,33 @@ export class CreatorWithdrawalsService {
       ) {
         throw new ConflictException(
           'The withdrawal destination or FX quote is invalid, expired or consumed.',
+        );
+      }
+      // The readiness preflight and this transaction agree on the same
+      // gates, re-evaluated here against the row locked for update: policy
+      // lists and verdicts may have changed since the withdrawal was
+      // approved, and the approval is not a licence to skip them.
+      if (
+        withdrawal.destination.providerCode !== this.payoutProvider.providerCode
+      ) {
+        throw new ConflictException(
+          'The withdrawal names a payout provider other than the configured one.',
+        );
+      }
+      if (withdrawal.destination.currency !== withdrawal.currency) {
+        throw new ConflictException(
+          'The payout destination currency does not match the withdrawal.',
+        );
+      }
+      const supportedCountries = readPayoutSupportedCountries();
+      if (
+        supportedCountries === null ||
+        !supportedCountries.includes(
+          withdrawal.destination.countryCode.toUpperCase(),
+        )
+      ) {
+        throw new ConflictException(
+          'Payouts are no longer supported in the destination country.',
         );
       }
       if (

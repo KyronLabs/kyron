@@ -105,7 +105,7 @@ const buildHarness = () => {
   };
   const payoutProvider = {
     isConfigured: () => true,
-    providerCode: 'bachs',
+    providerCode: 'sandbox',
     createRecipient: jest.fn(),
     listDestinations: jest.fn().mockResolvedValue(null),
     fetchPayoutStatus: jest.fn(),
@@ -333,6 +333,8 @@ describe('CreatorWithdrawalsService auto-approval', () => {
         providerRecipientRef: 'acct_test_1',
         creatorId: 'creator-1',
         status: PayoutDestinationStatus.ACTIVE,
+        currency: 'USD',
+        countryCode: 'GH',
       },
       fxQuote: {
         creatorId: 'creator-1',
@@ -378,6 +380,8 @@ describe('CreatorWithdrawalsService auto-approval', () => {
         providerRecipientRef: 'acct_test_1',
         creatorId: 'creator-1',
         status: PayoutDestinationStatus.ACTIVE,
+        currency: 'USD',
+        countryCode: 'GH',
       },
       fxQuote: {
         creatorId: 'creator-1',
