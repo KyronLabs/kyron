@@ -91,10 +91,17 @@ records or applied migrations.
 
 - Live/test credential isolation no longer depends on key-prefix routing;
   the deployment gate fails closed.
-- Destination recording is idempotent without provider support, so a retry
-  or crash can no longer orphan or duplicate a provider destination, and a
-  listed destination can only be reclaimed on an exact account, carrier and
-  type match.
+- Destination recording is idempotent without provider support: the ledger
+  can never hold two destinations for the same account details (the
+  fingerprint is unique, creator-checked), and a stale claim reclaims the
+  provider destination from the documented listing before creating one.
+  Residual risk, recorded rather than eliminated: if the provider accepted
+  a creation and the request crashed, and the retry's listing lookup is
+  unavailable (network failure, non-2xx, malformed answer), the fallback is
+  a fresh creation — duplicate ledger destinations remain impossible, but
+  an orphaned or duplicated *provider-side* destination can still result in
+  that narrow window. The provider reference unique constraint and
+  reconciliation remain the backstops.
 - Submission re-validates provider, currency and country against current
   policy inside the locked transaction; an approval is never a licence to
   skip a gate.
