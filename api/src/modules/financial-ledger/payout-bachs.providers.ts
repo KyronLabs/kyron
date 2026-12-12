@@ -115,21 +115,12 @@ function bachsWebhookSecret(): string | null {
 }
 
 /** The one currency whose payout corridor the business has opened. */
-export function bachsPayoutCurrency(): string {
-  const currency = process.env.PAYOUT_BACHS_CURRENCY?.trim() ?? '';
-  return /^[A-Z]{3}$/.test(currency) ? currency : 'GHS';
-}
+import {
+  bachsBalanceCurrency,
+  bachsPayoutCurrency,
+} from './payout-bachs.config';
 
-/**
- * The currency of the treasury balance that funds payouts. Bachs funds
- * Nigerian bank payouts from an NGN balance, but every international bank and
- * mobile money route is funded from the USD balance, so a GHS corridor payout
- * is always a cross-currency payout that needs a provider quote.
- */
-export function bachsBalanceCurrency(): string {
-  const currency = process.env.PAYOUT_BACHS_BALANCE_CURRENCY?.trim() ?? '';
-  return /^[A-Z]{3}$/.test(currency) ? currency : 'USD';
-}
+export { bachsBalanceCurrency, bachsPayoutCurrency };
 
 /**
  * Bachs payout references accept only letters, digits, `.` `-` and `_`, while
