@@ -1581,3 +1581,130 @@ describe('bachs reference translation and cross-currency helpers', () => {
     expect(bodies).toHaveLength(3);
   });
 });
+
+describe('bachs payout destination listing', () => {
+  async function withFetchSequence(
+    responses: Array<{ status: number; payload: unknown }>,
+    run: () => Promise<void>,
+  ): Promise<string[]> {
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    let index = 0;
+    globalThis.fetch = ((input: unknown) => {
+      urls.push(String(input));
+      const response = responses[Math.min(index, responses.length - 1)];
+      index += 1;
+      return Promise.resolve(
+        new Response(JSON.stringify(response.payload), {
+          status: response.status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = original;
+    }
+    return urls;
+  }
+
+  const env = {
+    PAYOUT_PROVIDER_MODE: 'bachs',
+    BACHS_SECRET_KEY: SECRET_KEY,
+  };
+
+  it('pages through the documented destinations envelope', async () => {
+    const urls = await withFetchSequence(
+      [
+        {
+          status: 200,
+          payload: {
+            destinations: [
+              {
+                id: 'pd_bank_1',
+                type: 'bank_account',
+                currency: 'GHS',
+                status: 'active',
+                is_usable: true,
+                account_number: '1234567890123',
+                account_name: 'Ama Mensah',
+                bank_code: 'GCB',
+              },
+            ],
+            total: 2,
+            limit: 100,
+            offset: 0,
+          },
+        },
+        {
+          status: 200,
+          payload: {
+            destinations: [
+              {
+                id: 'pd_momo_1',
+                type: 'mobile_money',
+                currency: 'GHS',
+                status: 'pending',
+                is_usable: false,
+                phone_number: '233244000123',
+                mobile_provider: 'MTN',
+              },
+            ],
+            total: 2,
+            limit: 100,
+            offset: 100,
+          },
+        },
+      ],
+      () =>
+        withEnv(env, async () => {
+          const listed = await new BachsBankPayoutProvider().listDestinations();
+          expect(listed).toEqual([
+            {
+              providerRecipientRef: 'pd_bank_1',
+              type: 'bank_account',
+              currency: 'GHS',
+              providerStatus: 'active',
+              providerUsable: true,
+              accountNumber: '1234567890123',
+              bankCode: 'GCB',
+            },
+            {
+              providerRecipientRef: 'pd_momo_1',
+              type: 'mobile_money',
+              currency: 'GHS',
+              providerStatus: 'pending',
+              providerUsable: false,
+              phoneNumber: '233244000123',
+            },
+          ]);
+        }),
+    );
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toContain('limit=100&offset=0');
+    expect(urls[1]).toContain('limit=100&offset=100');
+  });
+
+  it('returns null for a malformed envelope, not an empty list', async () => {
+    await withFetchSequence(
+      [{ status: 200, payload: { data: [{ id: 'pd_1' }] } }],
+      () =>
+        withEnv(env, async () => {
+          const listed = await new BachsBankPayoutProvider().listDestinations();
+          expect(listed).toBeNull();
+        }),
+    );
+  });
+
+  it('returns null when the provider listing fails', async () => {
+    await withFetchSequence(
+      [{ status: 500, payload: { detail: 'internal error' } }],
+      () =>
+        withEnv(env, async () => {
+          const listed = await new BachsBankPayoutProvider().listDestinations();
+          expect(listed).toBeNull();
+        }),
+    );
+  });
+});

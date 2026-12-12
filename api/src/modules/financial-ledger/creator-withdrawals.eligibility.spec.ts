@@ -70,6 +70,14 @@ const buildHarness = ({
       create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve({ id: 'destination-1', ...data }),
       ),
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
+    payoutRecipientIntent: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: 'intent-1', ...data }),
+      ),
+      update: jest.fn().mockResolvedValue({}),
     },
     fxQuote: {
       create: jest.fn().mockResolvedValue({ id: 'quote-1' }),
@@ -162,6 +170,7 @@ const buildHarness = ({
     isConfigured: () => true,
     providerCode: 'sandbox',
     createRecipient: jest.fn(),
+    listDestinations: jest.fn().mockResolvedValue(null),
     fetchPayoutStatus: jest.fn(),
     submit: jest.fn().mockResolvedValue({
       accepted: true,
