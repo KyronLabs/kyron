@@ -24,6 +24,39 @@ Paystack credential is read anywhere. Sandbox mode remains available for test
 environments. No historical financial records referenced Paystack in the
 database, so no audit evidence was affected.
 
+## Bachs account limits (dashboard-observed, not API-enforced)
+
+KyronLabs currently holds an approved **individual** Bachs account with
+standard payouts active. Bachs Connect requires a registered business, so
+connected-account work stays at the architecture-preparation stage until the
+planned business registration (Spidroid Limited parent, KyronLabs Limited
+operating subsidiary) completes.
+
+The Bachs dashboard currently shows, for this account:
+
+- Maximum per payout: **USD 5,000**.
+- Maximum daily payouts: **USD 5,000**.
+
+These are dashboard figures observed in December 2026. Bachs documents no API
+that exposes or enforces them on Kyron's behalf, so nothing in the code treats
+them as provider-authoritative. Two operational consequences:
+
+- No queued payout may exceed the per-payout cap, and treasury planning must
+  respect the daily cap when scheduling multiple payouts — a batch that would
+  clear the daily cap must spill to the next day rather than being submitted
+  and refused.
+- If Bachs refuses a live payout citing these limits, that refusal arrives as
+  a provider-side failure on the payout object, not as an ambiguous outcome:
+  the payout exists on Bachs and follows the normal failure handling. No code
+  path may pre-classify limit refusals, because the exact refusal shape is not
+  documented; it must be observed in the sandbox or verified live before any
+  special handling is added.
+
+Reconciling these caps with treasury readiness (outstanding creator
+liabilities versus available provider cash, source-side costs and fees) is a
+treasury-controls obligation on the not-yet-done list below; no balance API
+is invented to automate it.
+
 ## Verified Bachs API surface
 
 Every claim below was checked against the official documentation at
@@ -345,9 +378,15 @@ none of them is silently assumed:
    operators from off-provider evidence (see "What is implemented"). If Bachs
    later documents a reversal signal, it should be mapped into the same
    `REVERSED` transition through the existing reconciliation path.
-7. **Cross-currency payouts.** The integration sends same-currency payouts in
-   the configured corridor only. The `quote_id` path is documented but unused
-   until a second corridor is approved.
+7. **Corridors beyond GHS.** Cross-currency payout support is already
+   implemented and in use: the GHS corridor is funded from Bachs' USD balance,
+   so every GHS payout goes through the documented quote path
+   (`POST /v1/payouts/quotes`, USD→GHS, `quote_id` passed to submission — see
+   "Funding currency" above). What is **not** implemented is any corridor other
+   than GHS. The same-currency `amount` path exists in the adapter for a
+   corridor Bachs funds natively (NGN, per the documentation), but Kyron has
+   opened no NGN payout corridor and must not until it is explicitly approved
+   as a supported corridor.
 8. **`GET /v1/payouts/{id}` reconciliation polling.** Implemented in
    `scheduled-payout-reconciliation.service.ts` (see "What is implemented").
    Still verified against the live sandbox only once sandbox payout
