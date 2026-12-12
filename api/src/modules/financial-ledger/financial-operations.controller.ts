@@ -197,6 +197,25 @@ export class FinancialOperationsController {
     return this.serializeWithdrawal(withdrawal);
   }
 
+  /**
+   * Re-prices a withdrawal whose FX quote expired before submission. The
+   * fresh quote decides the new fiat amount; the swap is atomic and both
+   * figures are audited.
+   */
+  @Post('creator-withdrawals/:id/requote')
+  async requoteWithdrawal(
+    @Req() request: AuthRequest,
+    @Param('id', ParseUUIDPipe) withdrawalId: string,
+    @Body() dto: CreatorWithdrawalApprovalDto,
+  ) {
+    const withdrawal = await this.withdrawals.requoteExpiredWithdrawal({
+      withdrawalId,
+      actorId: request.user.id,
+      requestId: dto.requestId,
+    });
+    return this.serializeWithdrawal(withdrawal);
+  }
+
   /** BigInt amounts must be strings before Fastify serializes the reply. */
   private serializeWithdrawal(withdrawal: { fiatAmountMinor: bigint }) {
     return {

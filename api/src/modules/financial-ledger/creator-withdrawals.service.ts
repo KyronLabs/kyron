@@ -196,6 +196,15 @@ export class DisabledPayoutSettlementSink extends PayoutSettlementSink {
 const MAX_POSTGRES_INT = 2_147_483_647;
 const MAX_POSTGRES_BIGINT = 9_223_372_036_854_775_807n;
 
+/**
+ * A defensive ceiling on how long a provider quote may claim to live. Bachs
+ * documents quotes as lasting 30 seconds; a quote saying it is valid for
+ * weeks would freeze the earnings reservation it prices for just as long,
+ * so anything beyond one day is treated as a malformed quote rather than
+ * stored. This is Kyron's own sanity bound, not a documented provider limit.
+ */
+const MAX_QUOTE_LIFETIME_MS = 24 * 3_600_000;
+
 export interface CreatorWithdrawalPolicy {
   enabled: boolean;
   minimumCoins: number | null;
@@ -368,7 +377,8 @@ export class CreatorWithdrawalsService {
       quote.rateDenominator <= 0n ||
       quote.rateDenominator > MAX_POSTGRES_BIGINT ||
       !Number.isFinite(quote.expiresAt.getTime()) ||
-      quote.expiresAt <= new Date()
+      quote.expiresAt <= new Date() ||
+      quote.expiresAt.getTime() > Date.now() + MAX_QUOTE_LIFETIME_MS
     ) {
       throw new BadRequestException(
         'The FX provider returned an invalid quote.',
@@ -906,6 +916,176 @@ export class CreatorWithdrawalsService {
         },
       });
       return approved;
+    });
+  }
+
+  /**
+   * Re-prices a withdrawal whose FX quote expired before submission.
+   * Bachs quotes last 30 seconds, so a withdrawal waiting on dual-control
+   * approval outlives its quote; submission then refuses it for good. This
+   * is the deliberate, non-silent way out: an explicit operator action that
+   * prices the same coins afresh, re-reserves them inside one transaction —
+   * if the earnings no longer cover the amount, nothing changes and the
+   * withdrawal keeps its expired quote for cancellation — swaps the fiat
+   * figure for the new quote's, and records both figures in the audit
+   * trail. The creator sees the new amount through the ordinary withdrawal
+   * views; nothing is re-priced automatically and no payout is submitted.
+   */
+  async requoteExpiredWithdrawal(input: {
+    withdrawalId: string;
+    actorId: string;
+    requestId: string;
+  }) {
+    if (!this.fxProvider.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'No foreign-exchange quote provider has been configured.',
+      );
+    }
+
+    const stale = await this.prisma.creatorWithdrawal.findUnique({
+      where: { id: input.withdrawalId },
+      select: { creatorId: true, coinAmount: true, currency: true },
+    });
+    if (!stale) {
+      throw new NotFoundException('Creator withdrawal not found.');
+    }
+
+    const quote = await this.fxProvider.quote({
+      creatorId: stale.creatorId,
+      coinAmount: stale.coinAmount,
+      targetCurrency: stale.currency,
+    });
+    this.assertQuoteUsable(quote, stale.currency);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${input.withdrawalId}::uuid FOR UPDATE`;
+      const withdrawal = await tx.creatorWithdrawal.findUnique({
+        where: { id: input.withdrawalId },
+        include: {
+          fxQuote: true,
+          reservation: true,
+          destination: { select: { status: true } },
+          attempts: { select: { status: true } },
+        },
+      });
+      if (!withdrawal) {
+        throw new NotFoundException('Creator withdrawal not found.');
+      }
+      if (
+        withdrawal.status !== CreatorWithdrawalStatus.REQUESTED &&
+        withdrawal.status !== CreatorWithdrawalStatus.UNDER_REVIEW &&
+        withdrawal.status !== CreatorWithdrawalStatus.APPROVED
+      ) {
+        throw new ConflictException(
+          'Only a withdrawal that has not been submitted can be re-quoted.',
+        );
+      }
+      if (
+        withdrawal.fxQuote.status !== FxQuoteStatus.ACTIVE ||
+        withdrawal.fxQuote.expiresAt > new Date()
+      ) {
+        throw new ConflictException(
+          'Only a withdrawal with an expired FX quote can be re-quoted.',
+        );
+      }
+      if (
+        withdrawal.destination.status !== PayoutDestinationStatus.ACTIVE ||
+        withdrawal.attempts.some(
+          (attempt) =>
+            attempt.status === PayoutAttemptStatus.CREATED ||
+            attempt.status === PayoutAttemptStatus.SUBMITTED ||
+            attempt.status === PayoutAttemptStatus.UNKNOWN,
+        )
+      ) {
+        throw new ConflictException(
+          'The withdrawal destination or payout state does not allow a re-quote.',
+        );
+      }
+      if (
+        withdrawal.reservation.status !== CreatorEarningReservationStatus.ACTIVE
+      ) {
+        throw new ConflictException(
+          'The earnings reservation is no longer active; manual reconciliation is required.',
+        );
+      }
+
+      const now = new Date();
+      // The expired reservation no longer counts against availability, so
+      // another withdrawal may have claimed the same coins while this one
+      // waited: release it and re-reserve from scratch rather than extend
+      // it, which could over-commit earnings that are no longer free.
+      await tx.creatorEarningReservation.update({
+        where: { id: withdrawal.reservationId },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+          finalizedAt: now,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: withdrawal.reservationId,
+          requestId: input.requestId,
+          metadata: {
+            reason: 'FX_QUOTE_EXPIRED_REQUOTE',
+            amount: withdrawal.reservation.amount,
+            withdrawalId: withdrawal.id,
+          },
+        },
+      });
+      const reservation = await this.earnings.reserveWithinTransaction(tx, {
+        creatorId: withdrawal.creatorId,
+        amount: withdrawal.coinAmount,
+        idempotencyKey: `withdrawal-requote:${withdrawal.id}:${withdrawal.fxQuoteId}`,
+        expiresAt: quote.expiresAt,
+        actorId: input.actorId,
+        now,
+      });
+      await tx.fxQuote.update({
+        where: { id: withdrawal.fxQuoteId },
+        data: { status: FxQuoteStatus.EXPIRED },
+      });
+      const fxQuote = await tx.fxQuote.create({
+        data: {
+          creatorId: withdrawal.creatorId,
+          coinAmount: withdrawal.coinAmount,
+          targetCurrency: withdrawal.currency,
+          targetAmountMinor: quote.targetAmountMinor,
+          rateNumerator: quote.rateNumerator,
+          rateDenominator: quote.rateDenominator,
+          providerCode: quote.providerCode,
+          providerQuoteRef: quote.providerQuoteRef,
+          expiresAt: quote.expiresAt,
+        },
+      });
+      const updated = await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          reservationId: reservation.id,
+          fxQuoteId: fxQuote.id,
+          fiatAmountMinor: quote.targetAmountMinor,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_WITHDRAWAL_REQUOTED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+          metadata: {
+            priorFxQuoteId: withdrawal.fxQuoteId,
+            newFxQuoteId: fxQuote.id,
+            priorFiatAmountMinor: withdrawal.fiatAmountMinor.toString(),
+            newFiatAmountMinor: quote.targetAmountMinor.toString(),
+            currency: withdrawal.currency,
+            coinAmount: withdrawal.coinAmount,
+          },
+        },
+      });
+      return updated;
     });
   }
 

@@ -235,6 +235,120 @@ describe('bachs FX quotes', () => {
   });
 });
 
+describe('bachs cross-currency FX quote validation', () => {
+  const quotePayload = (overrides: Record<string, unknown> = {}) => ({
+    quote_id: 'pqt_1a2b3c4d5e6f',
+    from_currency: 'USD',
+    to_currency: 'GHS',
+    from_amount: '0.64',
+    to_amount: '8.63',
+    exchange_rate: '13.4875',
+    expires_at: new Date(Date.now() + 20_000).toISOString(),
+    ...overrides,
+  });
+
+  const quoteWithResponses = async (
+    responses: Array<Record<string, unknown>>,
+  ) => {
+    const original = globalThis.fetch;
+    const bodies: Array<Record<string, unknown>> = [];
+    let call = 0;
+    globalThis.fetch = ((
+      _url: string | URL,
+      init?: { headers?: unknown; body?: unknown },
+    ) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      const payload = responses[Math.min(call, responses.length - 1)];
+      call += 1;
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }) as typeof fetch;
+    let result: Awaited<ReturnType<BachsFxQuoteProvider['quote']>> | undefined;
+    try {
+      await withEnv(
+        {
+          PAYOUT_PROVIDER_MODE: 'bachs',
+          BACHS_SECRET_KEY: SECRET_KEY,
+          PAYOUT_BACHS_MINOR_PER_COIN: '8.5',
+          PAYOUT_BACHS_CURRENCY: 'GHS',
+        },
+        async () => {
+          result = await new BachsFxQuoteProvider().quote({
+            creatorId: 'creator-1',
+            coinAmount: 100,
+            targetCurrency: 'GHS',
+          });
+        },
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    return { bodies, result };
+  };
+
+  it('prices a USD-funded GHS payout from the documented quote fields', async () => {
+    const { bodies, result } = await quoteWithResponses([
+      quotePayload({ quote_id: 'pqt_probe' }),
+      quotePayload({ quote_id: 'pqt_real' }),
+    ]);
+    expect(bodies[1]).toEqual({
+      from_currency: 'USD',
+      to_currency: 'GHS',
+      amount: '0.64',
+    });
+    expect(result?.providerQuoteRef).toBe('pqt_real');
+    expect(result?.targetAmountMinor).toBe(863n);
+  });
+
+  it('refuses a quote that prices a different currency pair', async () => {
+    await expect(
+      quoteWithResponses([
+        quotePayload({ quote_id: 'pqt_probe' }),
+        quotePayload({ from_currency: 'EUR' }),
+      ]),
+    ).rejects.toThrow('incomplete payout quote');
+  });
+
+  it('refuses a quote that does not state the amount it debits', async () => {
+    await expect(
+      quoteWithResponses([
+        quotePayload({ quote_id: 'pqt_probe' }),
+        quotePayload({ from_amount: undefined }),
+      ]),
+    ).rejects.toThrow('incomplete payout quote');
+  });
+
+  it('refuses a quote that over-delivers against its own exchange rate', async () => {
+    await expect(
+      quoteWithResponses([
+        quotePayload({ quote_id: 'pqt_probe' }),
+        quotePayload({ to_amount: '9.00' }),
+      ]),
+    ).rejects.toThrow('over-delivers');
+  });
+
+  it('stops sizing the source when the corridor fee doubles the cost', async () => {
+    const expensive = (source: string) =>
+      quotePayload({
+        from_amount: source,
+        to_amount: '0.85',
+        exchange_rate: '1',
+      });
+    await expect(
+      quoteWithResponses([
+        expensive('1.00'),
+        expensive('8.50'),
+        expensive('16.16'),
+        expensive('23.06'),
+      ]),
+    ).rejects.toThrow('treasury cost limit');
+  });
+});
+
 describe('bachs monetary precision', () => {
   it('converts minor units to an exact two-decimal amount string', () => {
     expect(minorUnitsToDecimalString(1n)).toBe('0.01');
@@ -1250,12 +1364,18 @@ describe('bachs reference translation and cross-currency helpers', () => {
         body['amount'] === '1.00'
           ? {
               quote_id: 'pqt_probe',
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: '1.00',
               to_amount: '13.49',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
             }
           : {
               quote_id: 'pqt_real',
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: String(body['amount']),
               to_amount: '8.50',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
@@ -1305,12 +1425,18 @@ describe('bachs reference translation and cross-currency helpers', () => {
         amount === '1.00'
           ? {
               quote_id: 'pqt_probe',
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: '1.00',
               to_amount: '13.49',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
             }
           : {
               quote_id: `pqt_real_${bodies.length}`,
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: amount,
               to_amount: amount === '0.65' ? '8.63' : '8.90',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
@@ -1356,12 +1482,18 @@ describe('bachs reference translation and cross-currency helpers', () => {
         String(body['amount']) === '1.00'
           ? {
               quote_id: 'pqt_probe',
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: '1.00',
               to_amount: '13.49',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
             }
           : {
               quote_id: `pqt_short_${bodies.length}`,
+              from_currency: 'USD',
+              to_currency: 'GHS',
+              from_amount: String(body['amount']),
               to_amount: '0.01',
               exchange_rate: '13.4875',
               expires_at: '2026-12-11T18:40:00.000Z',
@@ -1387,12 +1519,12 @@ describe('bachs reference translation and cross-currency helpers', () => {
               coinAmount: 100,
               targetCurrency: 'GHS',
             }),
-          ).rejects.toThrow('delivers the payout amount');
+          ).rejects.toThrow('treasury cost limit');
         },
       );
     } finally {
       globalThis.fetch = original;
     }
-    expect(bodies).toHaveLength(5);
+    expect(bodies).toHaveLength(3);
   });
 });

@@ -185,6 +185,18 @@ on 11 December 2026. Nothing is invented.
 - `api/src/modules/financial-ledger/payout-bachs.providers.ts`:
   - `BachsFxQuoteProvider` — the configured coins-to-fiat corridor with the
     exact configured rate, snapshotted into every accepted quote.
+    Cross-currency quotes are validated against the documented
+    `PayoutQuoteResponse` before they can price a withdrawal: the echoed
+    `from_currency`/`to_currency` must be the exact requested pair,
+    `from_amount` must be present and positive, `to_amount` may never exceed
+    the gross conversion of `from_amount` at the quoted rate (the documented
+    fee semantics deduct the fee before the rate, so over-delivery means the
+    contract the reconciliation figures rely on is broken), and the re-quote
+    sizing loop refuses a corridor whose fee would double the probe-implied
+    source cost. Kyron additionally refuses any provider quote claiming to
+    live longer than one day — Bachs documents quotes as lasting 30 seconds,
+    so a longer-lived quote is malformed, and would freeze the earnings
+    reservation it prices for just as long.
   - `BachsBankPayoutProvider` — `createRecipient` (destination registration)
     and `submit` (payout creation with `Idempotency-Key`), with exact
     decimal-string conversion and network/5xx outcomes left UNKNOWN for
@@ -290,6 +302,22 @@ The existing withdrawal lifecycle (dual-control approval, reservation checks,
 payout attempts, UNKNOWN reconciliation, manual review) is unchanged: the
 Bachs adapters fill the same abstract interfaces the sandbox and the disabled
 adapters fill.
+
+**Expired-quote re-quotation.** Bachs quotes last 30 seconds, so a withdrawal
+waiting on dual-control approval always outlives its quote, and submission
+refuses an expired quote for good. The way out is explicit and auditable, not
+automatic: `POST /financial-operations/creator-withdrawals/:id/requote`
+(operator-guarded, AAL2) re-prices the same coins with a fresh validated
+quote, releases the time-expired reservation and re-reserves the same amount
+inside one transaction — if the creator's earnings no longer cover the amount
+(another withdrawal may have claimed them while the quote sat expired), the
+whole swap rolls back and nothing changes — marks the old quote `EXPIRED`,
+swaps the withdrawal's fiat figure for the new quote's, and records both
+figures plus both quote ids in `CREATOR_WITHDRAWAL_REQUOTED`. The creator
+sees the new amount through the ordinary withdrawal views; no payout is
+submitted and no entitlement changes silently. A withdrawal that should not
+be re-priced can still be cancelled, releasing the reservation the ordinary
+way.
 
 Automated withdrawal approval stays off by default
 (`CREATOR_WITHDRAWAL_AUTO_APPROVAL_*`). When an operator enables it, the
