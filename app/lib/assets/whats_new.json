@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.70",
+    "items": [
+      {
+        "title": "Internal build: the creator payout plumbing (ledger, approvals, reconciliation) had a full security-audit pass. Nothing looks different yet.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.69",
     "items": [
       {
