@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { CreatorWithdrawalsService } from './creator-withdrawals.service';
 
 const partial = (value: Record<string, unknown>): Record<string, unknown> =>
@@ -18,6 +19,7 @@ const buildHarness = () => {
         Promise.resolve({ id: 'intent-1', ...data }),
       ),
       update: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     financialAuditEvent: {
       create: jest.fn().mockResolvedValue({}),
@@ -29,9 +31,14 @@ const buildHarness = () => {
     ),
     payoutDestination: {
       findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn(
+        ({ where, data }: { where: { id: string }; data: object }) =>
+          Promise.resolve({ id: where.id, ...data }),
+      ),
     },
     payoutRecipientIntent: {
       findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
     },
   };
   const payoutProvider = {
@@ -243,6 +250,7 @@ describe('payout destination idempotency', () => {
         currency: 'GHS',
         providerStatus: 'active',
         providerUsable: true,
+        mobileProvider: 'MTN',
         phoneNumber: '233244000123',
       },
     ]);
@@ -294,5 +302,180 @@ describe('payout destination idempotency', () => {
     expect(call.where.id).toBe('intent-1');
     expect(call.data.recordedAt).toBeInstanceOf(Date);
     expect(call.data.destinationId).toBe('destination-1');
+  });
+});
+describe('payout destination reclaim strictness and recovery', () => {
+  const staleIntent = () => ({
+    id: 'intent-1',
+    claimedAt: new Date(Date.now() - 10 * 60_000),
+    recordedAt: null,
+  });
+
+  const bankInput = {
+    ...baseInput,
+    currency: 'GHS',
+    recipient: {
+      kind: 'bank' as const,
+      accountNumber: '1234567890',
+      bankCode: 'GCB',
+      accountName: 'Ama Mensah',
+    },
+  };
+
+  const walletInput = (bankCode: string) => ({
+    ...baseInput,
+    bankCode,
+    recipient: {
+      kind: 'mobile_money' as const,
+      accountNumber: '0244000123',
+      bankCode,
+      accountName: 'Ama Mensah',
+    },
+  });
+
+  it('does not reclaim a bank account that merely ends with the requested digits', async () => {
+    const { service, tx, payoutProvider } = buildHarness();
+    tx.payoutRecipientIntent.findUnique.mockResolvedValue(staleIntent());
+    payoutProvider.listDestinations.mockResolvedValue([
+      {
+        providerRecipientRef: 'pd_bank_other',
+        type: 'bank_account',
+        currency: 'GHS',
+        bankCode: 'GCB',
+        accountNumber: '991234567890',
+      },
+    ]);
+
+    await service.recordDestination(bankInput);
+
+    expect(payoutProvider.createRecipient).toHaveBeenCalled();
+    expect(tx.payoutDestination.create).toHaveBeenCalledWith({
+      data: partial({ providerRecipientRef: 'RCP_new_1' }),
+    });
+  });
+
+  it('does not reclaim a wallet listed under a different carrier', async () => {
+    const { service, tx, payoutProvider } = buildHarness();
+    tx.payoutRecipientIntent.findUnique.mockResolvedValue(staleIntent());
+    payoutProvider.listDestinations.mockResolvedValue([
+      {
+        providerRecipientRef: 'pd_momo_mtn',
+        type: 'mobile_money',
+        currency: 'GHS',
+        mobileProvider: 'MTN',
+        phoneNumber: '233244000123',
+      },
+    ]);
+
+    await service.recordDestination(walletInput('VOD'));
+
+    expect(payoutProvider.createRecipient).toHaveBeenCalled();
+  });
+
+  it('reclaims a wallet whose carrier matches after the dial-code lift', async () => {
+    const { service, tx, payoutProvider } = buildHarness();
+    tx.payoutRecipientIntent.findUnique.mockResolvedValue(staleIntent());
+    payoutProvider.listDestinations.mockResolvedValue([
+      {
+        providerRecipientRef: 'pd_momo_1',
+        type: 'mobile_money',
+        currency: 'GHS',
+        mobileProvider: 'MTN',
+        phoneNumber: '233244000123',
+      },
+    ]);
+
+    const destination = await service.recordDestination(walletInput('MTN'));
+
+    expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+    expect(destination.providerRecipientRef).toBe('pd_momo_1');
+  });
+
+  it('refreshes the provider verdict when reusing a recorded destination', async () => {
+    const { service, prisma, payoutProvider } = buildHarness();
+    prisma.payoutDestination.findUnique.mockResolvedValue({
+      id: 'destination-recorded',
+      creatorId: 'creator-1',
+      providerRecipientRef: 'RCP_old_1',
+      providerStatus: 'pending_review',
+      providerUsable: false,
+    });
+    payoutProvider.listDestinations.mockResolvedValue([
+      {
+        providerRecipientRef: 'RCP_old_1',
+        type: 'mobile_money',
+        currency: 'GHS',
+        providerStatus: 'active',
+        providerUsable: true,
+      },
+    ]);
+
+    const destination = await service.recordDestination(walletInput('MTN'));
+
+    expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+    const [updateArgs] = prisma.payoutDestination.update.mock
+      .calls as unknown as Array<
+      [{ where: { id: string }; data: Record<string, unknown> }]
+    >;
+    expect(updateArgs[0].where.id).toBe('destination-recorded');
+    expect(updateArgs[0].data.providerStatus).toBe('active');
+    expect(updateArgs[0].data.providerUsable).toBe(true);
+    expect(destination.providerUsable).toBe(true);
+  });
+
+  it('refuses a stale claim another retry acquired first', async () => {
+    const { service, tx, payoutProvider } = buildHarness();
+    tx.payoutRecipientIntent.findUnique.mockResolvedValue(staleIntent());
+    tx.payoutRecipientIntent.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.recordDestination(walletInput('MTN')),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+    expect(payoutProvider.listDestinations).not.toHaveBeenCalled();
+  });
+
+  it('refuses a fresh claim whose intent was concurrently created', async () => {
+    const { service, tx, payoutProvider } = buildHarness();
+    tx.payoutRecipientIntent.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicate fingerprint', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(
+      service.recordDestination(walletInput('MTN')),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(payoutProvider.createRecipient).not.toHaveBeenCalled();
+  });
+
+  it('recovers a lost fingerprint race from outside the aborted transaction', async () => {
+    const { service, prisma, tx, payoutProvider } = buildHarness();
+    const winner = {
+      id: 'destination-winner',
+      creatorId: 'creator-1',
+      providerRecipientRef: 'RCP_winner',
+    };
+    prisma.payoutDestination.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(winner);
+    tx.payoutDestination.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicate fingerprint', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+
+    const destination = await service.recordDestination(walletInput('MTN'));
+
+    expect(destination).toBe(winner);
+    const [intentArgs] = prisma.payoutRecipientIntent.update.mock
+      .calls as unknown as Array<
+      [{ where: { id: string }; data: Record<string, unknown> }]
+    >;
+    expect(intentArgs[0].data.destinationId).toBe('destination-winner');
+    expect(payoutProvider.createRecipient).toHaveBeenCalled();
   });
 });

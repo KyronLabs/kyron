@@ -6,6 +6,7 @@ import {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PayoutProviderEventOutcome } from '@prisma/client';
 import {
+  BACHS_MOBILE_PROVIDERS,
   BACHS_PROVIDER_CODE,
   BankPayoutProvider,
   FxQuoteProvider,
@@ -148,13 +149,6 @@ export function referenceToIdempotencyKey(reference: string): string {
     );
   return match ? `payout:${match[1]}` : reference;
 }
-
-/** Ghana mobile money carriers we record, mapped to Bachs provider names. */
-const BACHS_MOBILE_PROVIDERS: Record<string, string> = {
-  MTN: 'MTN',
-  VOD: 'VODAFONE',
-  ATL: 'AIRTEL',
-};
 
 const PHONE_COUNTRY_DIAL_CODES: Record<string, string> = {
   GH: '233',
@@ -597,6 +591,10 @@ export function parseBachsDestinationListing(
     typeof item['bank_code'] === 'string' && item['bank_code']
       ? item['bank_code']
       : undefined;
+  const mobileProvider =
+    typeof item['mobile_provider'] === 'string' && item['mobile_provider']
+      ? item['mobile_provider']
+      : undefined;
   const providerStatus =
     typeof item['status'] === 'string' && item['status'].length <= 40
       ? item['status']
@@ -612,6 +610,7 @@ export function parseBachsDestinationListing(
     ...(accountNumber !== undefined ? { accountNumber } : {}),
     ...(phoneNumber !== undefined ? { phoneNumber } : {}),
     ...(bankCode !== undefined ? { bankCode } : {}),
+    ...(mobileProvider !== undefined ? { mobileProvider } : {}),
   };
 }
 
