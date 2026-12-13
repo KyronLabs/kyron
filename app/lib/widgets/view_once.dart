@@ -235,9 +235,8 @@ class OnceGhostTile extends StatelessWidget {
 
 /// A decorative layer shared by unopened messages and the verification button.
 class SwirlingSpeckles extends StatefulWidget {
-  const SwirlingSpeckles({super.key, required this.seed, this.loop = true});
+  const SwirlingSpeckles({super.key, required this.seed});
   final String seed;
-  final bool loop;
 
   @override
   State<SwirlingSpeckles> createState() => _SwirlingSpecklesState();
@@ -254,11 +253,7 @@ class _SwirlingSpecklesState extends State<SwirlingSpeckles>
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
-      if (widget.loop) {
-        _controller.repeat();
-      } else {
-        _controller.forward();
-      }
+      _controller.repeat();
     }
   }
 

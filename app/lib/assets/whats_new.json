@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.71",
+    "items": [
+      {
+        "title": "Wallet receipts put the amount first.",
+        "detail": "Tap the copy icon in the black and red footer to copy the transaction reference."
+      },
+      {
+        "title": "The Get verified button keeps shimmering while the sidebar is open.",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "0.1.70",
     "items": [
       {
@@ -59,19 +72,6 @@
       },
       {
         "title": "A dropped network no longer restarts a clip: uploads resume a piece at a time from where they stopped.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.66",
-    "items": [
-      {
-        "title": "Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.",
-        "detail": ""
-      },
-      {
-        "title": "The moments that matter — sending a post, requesting a withdrawal, sharing your profile, picking an interest — each have a feel of their own.",
         "detail": ""
       }
     ]

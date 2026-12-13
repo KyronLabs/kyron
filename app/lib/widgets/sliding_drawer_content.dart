@@ -407,8 +407,7 @@ class SlidingDrawerContent extends ConsumerWidget {
                         bottom: 0,
                         end: 0,
                         width: 100,
-                        child: SwirlingSpeckles(
-                            seed: 'verification', loop: false)),
+                        child: SwirlingSpeckles(seed: 'verification')),
                     Padding(
                       padding: const EdgeInsets.all(SpacingTokens.space16),
                       child: Row(children: [

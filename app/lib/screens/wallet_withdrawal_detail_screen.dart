@@ -10,6 +10,7 @@ import '../models/payout.dart';
 import '../providers/payouts_provider.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import '../widgets/wallet_receipt.dart';
 
 /// Where one withdrawal request stands: the coins it reserved, the money it
 /// asked for, the destination our team recorded, and how the payout went.
@@ -54,6 +55,10 @@ class _WalletWithdrawalDetailScreenState
     final destination = withdrawal.destination;
     return Scaffold(
       appBar: KyronAppBar(
+        leading: IconButton(
+            icon: const Icon(Iconsax.arrow_left_copy),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: () => Navigator.maybePop(context)),
         title: Text(
           strings.ui('ui_wallet_withdrawal_request', 'Withdrawal request'),
         ),
@@ -64,63 +69,53 @@ class _WalletWithdrawalDetailScreenState
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(SpacingTokens.space16),
           children: [
-            Text(
-              NumberFormat.decimalPattern(locale).format(withdrawal.coinAmount),
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+            WalletReceipt(
+              amount: NumberFormat.decimalPattern(locale)
+                  .format(withdrawal.coinAmount),
+              caption: '≈ $fiat',
+              reference: withdrawal.id,
+              fields: [
+                ReceiptField(
+                  label: strings.ui('ui_wallet_withdrawal_status', 'Status'),
+                  value: _statusLabel(strings, withdrawal.status),
+                ),
+                if (destination != null)
+                  ReceiptField(
+                    label: strings.ui(
+                      'ui_wallet_withdrawal_destination',
+                      'Destination',
+                    ),
+                    value: destination.label,
                   ),
-            ),
-            const SizedBox(height: SpacingTokens.space4),
-            Text(
-              '≈ $fiat',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.6),
+                ReceiptField(
+                  label:
+                      strings.ui('ui_wallet_withdrawal_requested', 'Requested'),
+                  value: DateFormat.yMMMd(locale)
+                      .add_jm()
+                      .format(withdrawal.requestedAt),
+                ),
+                if (withdrawal.completedAt != null)
+                  ReceiptField(
+                    label: strings.ui(
+                      'ui_wallet_withdrawal_completed',
+                      'Completed',
+                    ),
+                    value: DateFormat.yMMMd(locale)
+                        .add_jm()
+                        .format(withdrawal.completedAt!),
                   ),
+                if (unsuccessful && withdrawal.failureCode != null)
+                  ReceiptField(
+                    label: strings.ui(
+                      'ui_payouts_failed_reason',
+                      'Did not go through',
+                    ),
+                    value: withdrawal.failureCode!,
+                  ),
+              ],
             ),
-            const Hairline(),
-            _Row(
-              label: strings.ui('ui_wallet_withdrawal_status', 'Status'),
-              value: _statusLabel(strings, withdrawal.status),
-            ),
-            if (destination != null)
-              _Row(
-                label: strings.ui(
-                  'ui_wallet_withdrawal_destination',
-                  'Destination',
-                ),
-                value: destination.label,
-              ),
-            _Row(
-              label: strings.ui('ui_wallet_withdrawal_requested', 'Requested'),
-              value: DateFormat.yMMMd(locale)
-                  .add_jm()
-                  .format(withdrawal.requestedAt),
-            ),
-            if (withdrawal.completedAt != null)
-              _Row(
-                label: strings.ui(
-                  'ui_wallet_withdrawal_completed',
-                  'Completed',
-                ),
-                value: DateFormat.yMMMd(locale)
-                    .add_jm()
-                    .format(withdrawal.completedAt!),
-              ),
-            if (unsuccessful && withdrawal.failureCode != null)
-              _Row(
-                label: strings.ui(
-                  'ui_payouts_failed_reason',
-                  'Did not go through',
-                ),
-                value: withdrawal.failureCode!,
-              ),
-            _Row(
-              label: strings.ui('ui_wallet_withdrawal_reference', 'Reference'),
-              value: withdrawal.id,
-              copyable: true,
-            ),
+            const SizedBox(height: SpacingTokens.space20),
             if (withdrawal.attempts.isNotEmpty) ...[
-              const Hairline(),
               Text(
                 strings.ui('ui_wallet_withdrawal_attempts', 'Payout attempts'),
                 style: Theme.of(context).textTheme.titleSmall,
@@ -141,41 +136,6 @@ class _WalletWithdrawalDetailScreenState
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, this.copyable = false});
-
-  final String label;
-  final String value;
-  final bool copyable;
-
-  @override
-  Widget build(BuildContext context) {
-    final body = SelectableText(
-      value,
-      style: Theme.of(context).textTheme.bodyMedium,
-      maxLines: 2,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.5),
-                ),
-          ),
-          const SizedBox(height: SpacingTokens.space2),
-          body,
-        ],
       ),
     );
   }
