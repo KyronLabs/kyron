@@ -167,7 +167,9 @@ class AppDrawerState extends State<AppDrawer>
                 top: 0,
                 bottom: 0,
                 width: _drawerWidth,
-                child: widget.drawerContent,
+                child: TickerMode(
+                    enabled: !_controller.isDismissed,
+                    child: widget.drawerContent),
               ),
 
               // Main content with blur overlay

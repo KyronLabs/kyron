@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.71] - 2026-12-13
+- Wallet receipts put the amount first. Tap the copy icon in the black and red footer to copy the transaction reference.
+- The Get verified button keeps shimmering while the sidebar is open.
+
 ## [0.1.70] - 2026-12-12
 - Behind-the-scenes internal build: the creator payout system's ledger, withdrawal approvals and payout reconciliation had a full security-audit pass. Nothing moves differently on your screen yet.
 
@@ -2567,7 +2571,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.70...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.71...HEAD
+[0.1.71]: https://github.com/KyronLabs/kyron/compare/v0.1.70...v0.1.71
 [0.1.70]: https://github.com/KyronLabs/kyron/compare/v0.1.69...v0.1.70
 [0.1.69]: https://github.com/KyronLabs/kyron/compare/v0.1.68...v0.1.69
 [0.1.68]: https://github.com/KyronLabs/kyron/compare/v0.1.67...v0.1.68
