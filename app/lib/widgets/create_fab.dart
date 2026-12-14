@@ -113,7 +113,7 @@ class CreateFab extends StatelessWidget {
 
     final l10n = AppLocalizations.of(context);
     final labels = <String, String>{
-      'Text post': l10n.ui('create_text_post', 'Text post'),
+      'Text post': l10n.post,
       'Voice post': l10n.ui('create_voice_post', 'Voice post'),
       'AR Lens': l10n.ui('create_ar_lens', 'AR Lens'),
       'Go live': l10n.ui('create_go_live', 'Go live'),
