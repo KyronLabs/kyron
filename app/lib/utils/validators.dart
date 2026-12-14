@@ -16,10 +16,41 @@ class Validators {
     final value = v?.trim() ?? '';
     if (value.isEmpty) return 'Enter your email address';
     final pattern = RegExp(r'^[\w.+-]+@([\w-]+\.)+[A-Za-z]{2,}$');
-    if (!pattern.hasMatch(value)) {
+    if (value.length > 254 || !pattern.hasMatch(value)) {
+      return 'That does not look like an email address';
+    }
+    final parts = value.split('@');
+    final local = parts.first;
+    final labels = parts.last.split('.');
+    if (local.length > 64 ||
+        local.startsWith('.') ||
+        local.endsWith('.') ||
+        local.contains('..') ||
+        labels.any(_invalidLabel)) {
       return 'That does not look like an email address';
     }
     return null;
+  }
+
+  static bool _invalidLabel(String label) =>
+      label.length > 63 ||
+      label.contains('_') ||
+      label.startsWith('-') ||
+      label.endsWith('-');
+
+  static String? signupEmail(String? input) {
+    final error = email(input);
+    if (error != null) return error;
+    final domain = input!.trim().split('@').last.toLowerCase();
+    const typos = {
+      'gmail.con': 'gmail.com',
+      'gmail.cmo': 'gmail.com',
+      'hotmail.con': 'hotmail.com',
+      'yahoo.con': 'yahoo.com',
+      'outlook.con': 'outlook.com',
+    };
+    final suggestion = typos[domain];
+    return suggestion == null ? null : 'Did you mean @$suggestion?';
   }
 
   static String? password(String? v) {

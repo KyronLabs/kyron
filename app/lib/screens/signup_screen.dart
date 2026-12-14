@@ -44,6 +44,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isLoading = true);
@@ -71,10 +72,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (!mounted) return;
 
-      // The project has email auto-confirm on, so sign-up returns a live
-      // session and the account is usable straight away -- there is no code to
-      // enter. A null session means confirmation was turned back on, in which
-      // case the user has mail waiting and must not be dropped into the app.
+      // Only a live session authorizes entry, regardless of project settings.
       if (res == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -142,7 +140,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 hint: AppLocalizations.of(context).email,
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
-                validator: Validators.email,
+                validator: Validators.signupEmail,
               ),
 
               const SizedBox(height: 12),
