@@ -376,7 +376,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             onTap: ref.read(composerProvider.notifier).togglePoll,
           ),
           _tool(
-            icon: Icons.more_horiz,
+            icon: Iconsax.more_copy,
             tooltip: AppLocalizations.of(context).ui('ui_more', 'More'),
             onTap: () => _showMore(state),
           ),
@@ -389,12 +389,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
     final labels = AppLocalizations.of(context);
     final action = await showModalBottomSheet<VoidCallback>(
       context: context,
-      showDragHandle: true,
       builder: (sheet) => SafeArea(
         top: false,
         child: ListView(
           shrinkWrap: true,
           children: [
+            const SheetHandle(),
             ListTile(
               leading: const Icon(Iconsax.emoji_happy_copy),
               title: Text(labels.literaladdAGif),
@@ -676,25 +676,11 @@ class _DraftsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return TextButton(
+    final label = AppLocalizations.of(context).drafts;
+    return IconButton(
+      tooltip: count == 0 ? label : '$label ($count)',
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: scheme.onSurface.withValues(alpha: 0.8),
-        padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space8),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Text(
-        count == 0
-            ? AppLocalizations.of(context).drafts
-            : '${AppLocalizations.of(context).drafts} ($count)',
-        style: const TextStyle(
-          fontSize: TypographyTokens.fontSize2,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      icon: const Icon(Iconsax.document_text_copy, size: 22),
     );
   }
 }
