@@ -806,6 +806,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("ახალი ელფოსტის მისამართი"),
       "newPassword": MessageLookupByLibrary.simpleMessage("ახალი პაროლი"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("ჩანაწერი"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("სათაური (არასავალდებულო)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("დაიწყეთ წერა…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ახალი პოსტი"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ახლა არა"),

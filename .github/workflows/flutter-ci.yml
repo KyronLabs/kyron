@@ -68,6 +68,23 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
+      - name: Collect Notes formatting diff
+        run: |
+          dart format lib test
+          git diff --relative -- lib test > notes-format.patch
+          git restore -- lib test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: notes-format
+          path: app/notes-format.patch
+          retention-days: 1
+      - name: Render Notes
+        run: flutter test test/render_notes.dart --dart-define=shots=previews
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: notes-preview
+          path: app/previews/note-*.png
+          retention-days: 1
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

@@ -44,6 +44,7 @@ const notBanned = {
 
 /** A post as the feed returns it, with just enough of its author to render. */
 export interface FeedPost {
+  note?: { title: string; body: string; paper: string };
   id: string;
   content: string;
   createdAt: Date;
@@ -352,6 +353,7 @@ export class FeedService {
       }[];
       quotedPostId?: string;
       replyPolicy?: ReplyPolicy;
+      note?: FeedPost['note'];
       poll?: { options: string[]; durationMinutes: number };
       /** Topic slugs the author filed it under. */
       topics?: string[];
@@ -394,7 +396,10 @@ export class FeedService {
     }
     // A post has to say something. Media alone is a post; empty and unattached
     // is not, and the client should not be able to create one.
-    if (!content && media.length === 0 && !poll) {
+    if (input.note && (!input.note.body.trim() || input.note.body.length > 100000 || input.note.title.length > 160)) {
+      throw new BadRequestException('Invalid note length.');
+    }
+    if (!content && media.length === 0 && !poll && !input.note) {
       throw new BadRequestException('A post needs text or an attachment.');
     }
     // A poll with no question is a set of buttons with nothing above them.
@@ -426,6 +431,11 @@ export class FeedService {
         data: {
           authorId,
           content,
+          ...(input.note && {
+            noteTitle: input.note.title.trim(),
+            noteBody: input.note.body,
+            notePaper: input.note.paper,
+          }),
           communityId: input.communityId,
           replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
           quotedPostId: input.quotedPostId,
@@ -1051,7 +1061,11 @@ export class FeedService {
                 (phrase) =>
                   ({
                     NOT: {
-                      content: { contains: phrase, mode: 'insensitive' },
+                      OR: [
+                        { content: { contains: phrase, mode: 'insensitive' } },
+                        { noteBody: { not: null, contains: phrase, mode: 'insensitive' } },
+                        { noteTitle: { not: null, contains: phrase, mode: 'insensitive' } },
+                      ],
                     },
                   }) as Prisma.PostWhereInput,
               ),
@@ -3019,6 +3033,7 @@ export class FeedService {
         createdAt: true,
         content: true,
         _count: { select: { media: true } },
+        notePaper: true,
         poll: { select: { id: true } },
       },
     });
@@ -3030,7 +3045,7 @@ export class FeedService {
     }
 
     const content = input.content.trim();
-    if (!content && post._count.media === 0) {
+    if (!content && !post.notePaper && post._count.media === 0) {
       throw new BadRequestException(
         'A post needs some words or an attachment.',
       );
@@ -3117,6 +3132,9 @@ export class FeedService {
    */
   private shapeFor(viewerId: string) {
     return {
+      noteTitle: true,
+      noteBody: true,
+      notePaper: true,
       id: true,
       content: true,
       createdAt: true,
@@ -3245,6 +3263,13 @@ export class FeedService {
     return {
       id: row.id,
       content: row.content,
+      ...(row.noteBody && {
+        note: {
+          title: row.noteTitle ?? '',
+          body: row.noteBody,
+          paper: row.notePaper ?? 'classic',
+        },
+      }),
       createdAt: row.createdAt,
       editedAt: row.editedAt ?? null,
       // The author sees the machine's two states on their own copy; a
@@ -3339,6 +3364,9 @@ interface PollRow {
 }
 
 interface PostRow {
+  noteTitle?: string | null;
+  noteBody?: string | null;
+  notePaper?: string | null;
   id: string;
   content: string;
   createdAt: Date;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/post_note_card.dart';
 
 // lib/screens/post_detail_screen.dart
 import 'package:flutter/material.dart';
@@ -795,6 +796,7 @@ class _Post extends ConsumerWidget {
                   const SizedBox(height: SpacingTokens.space12),
                   MediaGrid(media: visual),
                 ],
+                if (post.note != null) PostNoteCard(post.note!),
                 if (post.poll != null)
                   PollCard(
                     postId: post.id,

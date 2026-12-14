@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.72] - 2026-12-14
+- **Write a Note.** Open Post, tap More and choose Note to share longer stories with a paper style or gradient.
+- **Find drafts beside Post.** The document icon opens your saved drafts. GIFs, hashtags and tagging are in More.
+
 ## [0.1.71] - 2026-12-13
 - Wallet receipts put the amount first. Tap the copy icon in the black and red footer to copy the transaction reference.
 - The Get verified button keeps shimmering while the sidebar is open.
@@ -2571,7 +2575,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.71...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.72...HEAD
+[0.1.72]: https://github.com/KyronLabs/kyron/compare/v0.1.71...v0.1.72
 [0.1.71]: https://github.com/KyronLabs/kyron/compare/v0.1.70...v0.1.71
 [0.1.70]: https://github.com/KyronLabs/kyron/compare/v0.1.69...v0.1.70
 [0.1.69]: https://github.com/KyronLabs/kyron/compare/v0.1.68...v0.1.69

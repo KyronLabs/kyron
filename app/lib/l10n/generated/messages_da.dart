@@ -962,6 +962,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Ny e-mailadresse"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Ny adgangskode"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Note"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titel (valgfri)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Begynd at skrive…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nyt opslag"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ikke nu"),

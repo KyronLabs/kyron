@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../models/post_note.dart';
 import '../models/composer_poll.dart';
 import '../models/conversation.dart';
 import '../models/feed_post.dart';
@@ -63,6 +64,7 @@ class OutboxSend {
 
   final String? quotedPostId;
   final ReplyPolicy replyPolicy;
+  final PostNote? note;
   final ComposerPoll? poll;
   final List<String> topics;
 
@@ -85,6 +87,7 @@ class OutboxSend {
     this.once,
     this.quotedPostId,
     this.replyPolicy = ReplyPolicy.everyone,
+    this.note,
     this.poll,
     this.topics = const [],
     this.quoting,
@@ -110,6 +113,7 @@ class OutboxSend {
         if (once != null) 'once': _pendingToJson(once!),
         if (quotedPostId != null) 'quotedPostId': quotedPostId,
         'replyPolicy': replyPolicy.wire,
+        if (note != null) 'note': note!.toJson(),
         if (poll != null)
           'poll': {
             // The options as typed, blanks included, so a poll being written
@@ -145,6 +149,7 @@ class OutboxSend {
           : null,
       quotedPostId: json['quotedPostId'] as String?,
       replyPolicy: ReplyPolicy.fromJson(json['replyPolicy']),
+      note: PostNote.read(json['note']),
       poll: poll is Map<String, dynamic>
           ? ComposerPoll(
               options: [
@@ -540,7 +545,7 @@ class SendOutbox {
       }
     }
 
-    if (send.content.trim().isEmpty && settled.isEmpty) {
+    if (send.content.trim().isEmpty && settled.isEmpty && send.note == null) {
       // Said here rather than spent on a request the server has already
       // refused once: the writer only sends when something is there, so this
       // is what is left when every attachment failed on the way.
@@ -557,6 +562,7 @@ class SendOutbox {
       media: settled,
       quotedPostId: send.quotedPostId,
       replyPolicy: send.replyPolicy,
+      note: send.note,
       poll: send.poll,
       topics: send.topics,
       // The id minted when Post was pressed, on every attempt: a retry meets

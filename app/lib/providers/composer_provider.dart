@@ -23,6 +23,7 @@ import 'feed_provider.dart';
 import 'keys_provider.dart';
 import 'messages_provider.dart';
 import 'post_detail_provider.dart';
+import '../models/post_note.dart';
 import '../models/composer_poll.dart';
 
 /// Where saved drafts live.
@@ -159,6 +160,8 @@ class ComposerState {
   /// The post being quoted, if this composer was opened from one.
   final QuotedPost? quoting;
 
+  final PostNote? note;
+
   /// The poll being attached, or null. A post carries at most one.
   final ComposerPoll? poll;
 
@@ -181,6 +184,7 @@ class ComposerState {
     this.media = const [],
     this.replyPolicy = ReplyPolicy.everyone,
     this.quoting,
+    this.note,
     this.poll,
     this.topics = const [],
     this.error,
@@ -206,10 +210,12 @@ class ComposerState {
     List<PendingMedia>? media,
     ReplyPolicy? replyPolicy,
     QuotedPost? quoting,
+    PostNote? note,
     ComposerPoll? poll,
     List<String>? topics,
     String? error,
     bool clearError = false,
+    bool clearNote = false,
     bool clearPoll = false,
   }) {
     return ComposerState(
@@ -220,6 +226,7 @@ class ComposerState {
       media: media ?? this.media,
       replyPolicy: replyPolicy ?? this.replyPolicy,
       quoting: quoting ?? this.quoting,
+      note: clearNote ? null : (note ?? this.note),
       poll: clearPoll ? null : (poll ?? this.poll),
       topics: topics ?? this.topics,
       error: clearError ? null : (error ?? this.error),
@@ -238,7 +245,7 @@ class ComposerState {
 
   /// True when there is something a draft would be worth keeping.
   bool get hasContent =>
-      content.trim().isNotEmpty || media.isNotEmpty || poll != null;
+      content.trim().isNotEmpty || media.isNotEmpty || poll != null || note != null;
 
   /// A poll takes the whole post: an answer people are meant to pick between
   /// should not be competing with four photographs above it.
@@ -277,11 +284,12 @@ class ComposerState {
   /// flight, and no words -- still does, because it would name no bytes at
   /// all.
   bool get canPost =>
-      (content.trim().isNotEmpty || hasReadyMedia) &&
+      (content.trim().isNotEmpty || hasReadyMedia || note != null) &&
       // A poll needs a question above it and two answers under it, so the
       // Post button is inert until both are there rather than the server
       // rejecting it after the fact.
       (poll == null || (poll!.isComplete && content.trim().isNotEmpty)) &&
+      (note == null || note!.body.trim().isNotEmpty) &&
       !isPosting &&
       !isOverLimit;
 }
@@ -364,6 +372,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       content: draft.content,
       placeholderText: state.placeholderText,
       replyPolicy: draft.replyPolicy,
+      note: draft.note,
       poll: draft.poll,
       topics: draft.topics,
       quoting: draft.quoting,
@@ -413,6 +422,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
         state = state.copyWith(
           content: draft.content,
           replyPolicy: draft.replyPolicy,
+          note: draft.note,
           poll: draft.poll,
           topics: draft.topics,
           quoting: draft.quoting,
@@ -690,6 +700,26 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     );
   }
 
+  Future<void> removeNote() async {
+    final id = _draftService.currentDraftId;
+    setNote(null);
+    if (state.content.trim().isEmpty && state.poll == null &&
+        state.quoting == null && state.topics.isEmpty && id != null) {
+      _markSaved();
+      await _draftService.deleteDraft(id);
+    } else {
+      await flushDraft();
+    }
+  }
+
+  void setNote(PostNote? note) {
+    state = state.copyWith(
+      note: note,
+      clearNote: note == null,
+      hasUnsavedChanges: true,
+    );
+  }
+
   void setPoll(ComposerPoll poll) {
     state = state.copyWith(poll: poll, hasUnsavedChanges: true);
   }
@@ -741,6 +771,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     return FeedPost(
       id: send.id,
       content: send.content,
+      note: send.note,
       createdAt: send.createdAt,
       author: FeedAuthor(
         id: me?.id ?? '',
@@ -779,6 +810,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       media: List.of(state.media),
       quotedPostId: state.quoting?.id,
       replyPolicy: state.replyPolicy,
+      note: state.note,
       poll: state.poll,
       topics: List.of(state.topics),
       quoting: state.quoting,
@@ -818,12 +850,17 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     _markSaved();
     // A post that is only a photograph therefore has nothing to save, and a
     // row written for it would come back empty.
-    if (state.content.trim().isEmpty && state.poll == null) return;
+    if (state.content.trim().isEmpty &&
+        state.poll == null &&
+        state.note == null &&
+        state.quoting == null &&
+        state.topics.isEmpty) return;
 
     try {
       await _draftService.saveDraft(
         content: state.content,
         replyPolicy: state.replyPolicy,
+        note: state.note,
         poll: state.poll,
         topics: state.topics,
         quoting: state.quoting,

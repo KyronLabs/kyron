@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/models/composer_poll.dart';
 import 'package:kyron_app/models/feed_post.dart';
 import 'package:kyron_app/models/post_media.dart';
@@ -63,6 +64,7 @@ class FakeRepository extends FeedRepository {
     List<PendingMedia> media = const [],
     String? quotedPostId,
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    PostNote? note,
     ComposerPoll? poll,
     List<String> topics = const [],
     String? clientRequestId,

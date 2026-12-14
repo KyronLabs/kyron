@@ -806,6 +806,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("नयाँ इमेल ठेगाना"),
       "newPassword": MessageLookupByLibrary.simpleMessage("नयाँ पासवर्ड"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("नोट"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("शीर्षक (वैकल्पिक)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("लेख्न सुरु गर्नुहोस्…"),
       "newPost": MessageLookupByLibrary.simpleMessage("नयाँ पोस्ट"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("अहिले होइन"),

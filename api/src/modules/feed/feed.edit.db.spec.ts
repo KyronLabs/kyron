@@ -57,6 +57,25 @@ run('editing a post, against a real database', () => {
     await prisma?.$disconnect();
   });
 
+  it('keeps a note through a caption edit and a retried send', async () => {
+    const note = { title: 'A day', body: 'First line\nSecond line', paper: 'aurora' };
+    const input = { content: '', note, clientRequestId: randomUUID() };
+    const post = await feed.createPost(ada, input);
+    expect(post.note).toEqual(note);
+    expect((await feed.createPost(ada, input)).id).toBe(post.id);
+    await feed.editPost(ada, post.id, { content: 'A caption' });
+    const edited = await feed.editPost(ada, post.id, { content: '' });
+    expect(edited.note).toEqual(note);
+    expect((await feed.getPost(post.id, ben)).note).toEqual(note);
+  });
+
+  it('rejects an empty note with no caption', async () => {
+    await expect(feed.createPost(ada, {
+      content: '',
+      note: { title: 'Title', body: '   ', paper: 'classic' },
+    })).rejects.toThrow('Invalid note length');
+  });
+
   it('changes the words and marks it edited, inside the window', async () => {
     const post = await feed.createPost(ada, {
       content: `first take #dawn with @${names[ben]}`,

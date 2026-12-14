@@ -771,6 +771,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("نشانی ایمیل جدید"),
       "newPassword": MessageLookupByLibrary.simpleMessage("رمز عبور جدید"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("یادداشت"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("عنوان (اختیاری)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("شروع به نوشتن کنید…"),
       "newPost": MessageLookupByLibrary.simpleMessage("پست جدید"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("الان نه"),

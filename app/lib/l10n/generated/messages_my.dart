@@ -816,6 +816,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("အီးမေးလ် လိပ်စာ အသစ်"),
       "newPassword": MessageLookupByLibrary.simpleMessage("စကားဝှက် အသစ်"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("မှတ်စု"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("ခေါင်းစဉ် (မဖြစ်မနေ မဟုတ်ပါ)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("စတင်ရေးသားပါ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ပို့စ်အသစ်"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ယခု မဟုတ်"),

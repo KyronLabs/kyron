@@ -789,6 +789,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> اسکرین"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("نیا ای میل پتہ"),
       "newPassword": MessageLookupByLibrary.simpleMessage("نیا پاس ورڈ"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("نوٹ"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("عنوان (اختیاری)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("لکھنا شروع کریں…"),
       "newPost": MessageLookupByLibrary.simpleMessage("نئی پوسٹ"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ابھی نہیں"),
