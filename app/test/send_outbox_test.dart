@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/models/composer_poll.dart';
 import 'package:kyron_app/models/feed_post.dart';
 import 'package:kyron_app/models/post_media.dart';
@@ -14,6 +15,7 @@ OutboxSend send(
   String id, {
   String content = 'hello',
   List<PendingMedia> media = const [],
+  PostNote? note,
   ComposerPoll? poll,
   List<String> topics = const [],
   QuotedPost? quoting,
@@ -22,6 +24,7 @@ OutboxSend send(
       id: id,
       content: content,
       media: media,
+      note: note,
       poll: poll,
       topics: topics,
       quoting: quoting,
@@ -65,6 +68,7 @@ class FakeRepository extends FeedRepository {
     List<PendingMedia> media = const [],
     String? quotedPostId,
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    PostNote? note,
     ComposerPoll? poll,
     List<String> topics = const [],
     String? clientRequestId,
@@ -335,6 +339,7 @@ void main() {
           thumbnailPath: '/cache/still.jpg',
         ),
       ],
+      note: const PostNote(body: 'Long read', paper: 'sunset'),
       poll: const ComposerPoll(options: ['yes', 'no', ''], durationMinutes: 90),
       topics: const ['birds'],
       quoting: quote,
@@ -344,6 +349,8 @@ void main() {
     await queue.write(PersistedSend(send: original));
     final restored = (await queue.loadAll()).single.send;
 
+    expect(restored.note?.body, 'Long read');
+    expect(restored.note?.paper, 'sunset');
     expect(restored.id, 'send-1');
     expect(restored.content, 'hello');
     expect(restored.media.first.url, 'https://cdn.kyron.app/pic.jpg');

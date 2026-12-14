@@ -17,6 +17,7 @@ import '../routes.dart';
 import '../utils/mention_token.dart';
 import '../services/share_inbox.dart';
 import '../widgets/app_sheet.dart';
+import '../widgets/post_note_card.dart';
 import '../widgets/create_post/char_counter.dart';
 import '../widgets/create_post/poll_editor.dart';
 import '../widgets/create_post/voice_recorder_sheet.dart';
@@ -273,6 +274,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
                       _InteractionButton(policy: state.replyPolicy),
                       const SizedBox(height: SpacingTokens.space8),
                       _composerField(scheme),
+                      if (state.note != null)
+                        PostNoteCard(
+                          state.note!,
+                          edit: _editNote,
+                          remove: _confirmRemoveNote,
+                        ),
                       MediaTray(
                         media: state.media,
                         onRemove:
@@ -386,6 +393,50 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
     );
   }
 
+  Future<void> _confirmRemoveNote() async {
+    final labels = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(noteLabel(context)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(labels.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(labels.remove),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _notifier.removeNote();
+    if (mounted) await _countDrafts();
+  }
+
+  Future<void> _editNote() async {
+    _focusNode.unfocus();
+    final initial = ref.read(composerProvider).note;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NoteEditor(
+          initial: initial,
+          onChanged: _notifier.setNote,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (initial != null && ref.read(composerProvider).note == null) {
+      await _notifier.removeNote();
+    } else {
+      await _notifier.flushDraft();
+    }
+    if (mounted) await _countDrafts();
+  }
+
   Future<void> _showMore(ComposerState state) async {
     final labels = AppLocalizations.of(context);
     final action = await showModalBottomSheet<VoidCallback>(
@@ -396,6 +447,11 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
           shrinkWrap: true,
           children: [
             const SheetHandle(),
+            ListTile(
+              leading: const Icon(Iconsax.note_text_copy),
+              title: Text(noteLabel(context)),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _editNote),
+            ),
             ListTile(
               leading: const Icon(Iconsax.emoji_happy_copy),
               title: Text(labels.literaladdAGif),

@@ -7,6 +7,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/post_note_card.dart';
 import '../models/country.dart';
 import '../models/feed_post.dart';
 import '../providers/composer_provider.dart';
@@ -265,6 +266,7 @@ class PostCard extends ConsumerWidget {
                                 optimistic: optimistic,
                               ),
                             ],
+                            if (post.note != null) PostNoteCard(post.note!),
                             if (post.poll != null && !optimistic)
                               PollCard(
                                 postId: post.id,

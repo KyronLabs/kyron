@@ -124,6 +124,8 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
               select: {
                 authorId: true,
                 content: true,
+                noteTitle: true,
+                noteBody: true,
                 deletedAt: true,
                 media: { select: { url: true, kind: true } },
               },
@@ -151,6 +153,17 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
       if (this.scan.textAvailable && subject.content.trim().length > 0) {
         const said = await this.scan.checkText(subject.content);
         if (said) verdicts.push(said);
+      }
+
+      if (
+        this.scan.textAvailable &&
+        'noteBody' in subject &&
+        subject.noteBody
+      ) {
+        const note = subject as { noteBody: string; noteTitle?: string | null };
+        const text = [note.noteTitle, note.noteBody].join('\n');
+        const verdict = await this.scan.checkText(text);
+        if (verdict) verdicts.push(verdict);
       }
 
       for (const item of subject.media) {

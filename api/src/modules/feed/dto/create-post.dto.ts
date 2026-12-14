@@ -5,6 +5,9 @@ import {
   IsArray,
   IsEnum,
   IsInt,
+  IsIn,
+  IsObject,
+  Matches,
   IsOptional,
   IsString,
   IsUUID,
@@ -101,7 +104,27 @@ export class CreatePollDto {
   durationMinutes!: number;
 }
 
+export class PostNoteDto {
+  @IsString()
+  @MaxLength(160)
+  title!: string;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(100000)
+  body!: string;
+
+  @IsIn(['classic', 'sticky', 'stationery', 'aurora', 'sunset', 'midnight'])
+  paper!: string;
+}
+
 export class CreatePostDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PostNoteDto)
+  note?: PostNoteDto;
+
   // Not IsNotEmpty: a post carrying only an image is a post. The service
   // rejects one that is empty *and* unattached.
   @IsString()

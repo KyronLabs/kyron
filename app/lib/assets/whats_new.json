@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.72",
+    "items": [
+      {
+        "title": "Write a Note.",
+        "detail": "Open Post, tap More and choose Note to share longer stories with a paper style or gradient."
+      },
+      {
+        "title": "Find drafts beside Post.",
+        "detail": "The document icon opens your saved drafts."
+      }
+    ]
+  },
+  {
     "version": "0.1.71",
     "items": [
       {
@@ -47,31 +60,6 @@
       },
       {
         "title": "The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.67",
-    "items": [
-      {
-        "title": "Kyron now checks what goes up before it lands: uploads are matched against a shared list of material that cannot be here, posts and comments are scanned once stored, and anything the machine half-doubts either waits for a person or quietly loses reach — its author always sees their own post either way.",
-        "detail": ""
-      },
-      {
-        "title": "Accounts that keep breaking the rules earn a look from the team, not an automatic punishment: decisions add up to strikes, and enough of them put what the account posts in front of a person first.",
-        "detail": ""
-      },
-      {
-        "title": "A burst of reports, or a reported post seen widely enough, jumps ahead in the review queue — and the team's screens say why.",
-        "detail": ""
-      },
-      {
-        "title": "When a held post or reply is let go, its author is told it is up; until then they see it marked \"being checked\" wherever it appears, and a reader sees nothing at all.",
-        "detail": ""
-      },
-      {
-        "title": "A dropped network no longer restarts a clip: uploads resume a piece at a time from where they stopped.",
         "detail": ""
       }
     ]

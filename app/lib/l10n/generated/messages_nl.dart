@@ -804,6 +804,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nieuw e-mailadres"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nieuw wachtwoord"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Notitie"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titel (optioneel)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Begin met schrijven…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nieuw bericht"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Niet nu"),

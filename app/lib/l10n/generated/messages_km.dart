@@ -778,6 +778,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("អាសយដ្ឋានអ៊ីមែលថ្មី"),
       "newPassword": MessageLookupByLibrary.simpleMessage("ពាក្យសម្ងាត់ថ្មី"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("កំណត់ត្រា"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("ចំណងជើង (មិនបាច់ដាក់ក៏បាន)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("ចាប់ផ្ដើមសរសេរ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ការបង្ហោះថ្មី"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("មិនមែនឥឡូវ"),

@@ -997,6 +997,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Нов имейл адрес"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Нова парола"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Бележка"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Заглавие (по избор)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Започнете да пишете…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Нов пост"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Не сега"),

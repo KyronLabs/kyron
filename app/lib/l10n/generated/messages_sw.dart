@@ -794,6 +794,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Anwani mpya ya barua pepe"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nenosiri jipya"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Dokezo"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Kichwa (si lazima)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Anza kuandika…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Chapisho jipya"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Si sasa"),

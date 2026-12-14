@@ -8,6 +8,7 @@ import '../models/feed_post.dart';
 import '../models/post_media.dart';
 import '../models/post_comment.dart';
 import '../services/api_client.dart';
+import '../models/post_note.dart';
 import '../models/composer_poll.dart';
 import '../models/link_preview.dart';
 
@@ -161,6 +162,7 @@ class FeedRepository {
     List<PendingMedia> media = const [],
     String? quotedPostId,
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    PostNote? note,
     ComposerPoll? poll,
     List<String> topics = const [],
     String? clientRequestId,
@@ -175,6 +177,7 @@ class FeedRepository {
           'media':
               media.where((m) => m.isReady).map((m) => m.toJson()).toList(),
         if (quotedPostId != null) 'quotedPostId': quotedPostId,
+        if (note != null) 'note': note.toJson(),
         if (poll != null) 'poll': poll.toJson(),
         if (topics.isNotEmpty) 'topics': topics,
         'replyPolicy': replyPolicy.wire,

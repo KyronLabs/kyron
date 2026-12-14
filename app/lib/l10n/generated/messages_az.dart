@@ -999,6 +999,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Yeni e-poçt ünvanı"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Yeni şifrə"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Qeyd"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Başlıq (istəyə bağlı)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Yazmağa başlayın…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Yeni paylaşım"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("İndi yox"),

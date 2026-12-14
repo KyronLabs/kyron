@@ -125,6 +125,7 @@ class _DraftsScreenState extends ConsumerState<DraftsScreen> {
   String _summary(ComposerDraft draft) {
     final text = draft.content.trim();
     if (text.isNotEmpty) return text;
+    if (draft.note != null) return draft.note!.summary;
     if (draft.poll != null) {
       return AppLocalizations.of(context)
           .ui('draft_poll_empty', 'A poll, with no question yet');

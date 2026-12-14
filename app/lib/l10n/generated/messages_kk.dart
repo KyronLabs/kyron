@@ -806,6 +806,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress": MessageLookupByLibrary.simpleMessage(
           "Жаңа электрондық пошта мекенжайы"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Жаңа құпия сөз"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Жазба"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Тақырып (міндетті емес)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Жазуды бастаңыз…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Жаңа жазба"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Қазір емес"),

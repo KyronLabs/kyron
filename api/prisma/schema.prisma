@@ -224,6 +224,9 @@ model UserProfile {
 // Render restarts the service when it goes idle, so in practice it was always
 // empty and the client rendered placeholders instead.
 model Post {
+  noteTitle String?
+  noteBody  String? @db.Text
+  notePaper String?
   id       String @id @default(uuid()) @db.Uuid
   authorId String @db.Uuid
   content  String @db.Text

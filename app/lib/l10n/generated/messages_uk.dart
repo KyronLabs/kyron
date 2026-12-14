@@ -808,6 +808,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Нова адреса пошти"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Новий пароль"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Нотатка"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Заголовок (необов’язково)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Почніть писати…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Нова публікація"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Не зараз"),
