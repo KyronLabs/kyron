@@ -4,6 +4,7 @@ import { SupabaseTokenModule } from '../auth/supabase-token.module';
 import { FinancialOperationsController } from './financial-operations.controller';
 import { FinancialOperationsGuard } from './financial-operations.guard';
 import { LedgerService } from './ledger.service';
+import { CreatorConnectService } from './creator-connect.service';
 import { CreatorEarningsService } from './creator-earnings.service';
 import { PayoutOperationsService } from './payout-operations.service';
 import { PayoutsController } from './payouts.controller';
@@ -16,6 +17,7 @@ import {
 } from './payout-sandbox.providers';
 import {
   BachsBankPayoutProvider,
+  BachsConnectProvider,
   BachsFxQuoteProvider,
   BachsPayoutWebhookProvider,
 } from './payout-bachs.providers';
@@ -43,8 +45,10 @@ import {
   ],
   providers: [
     LedgerService,
+    CreatorConnectService,
     CreatorEarningsService,
     CreatorWithdrawalsService,
+    BachsConnectProvider,
     PayoutReconciliationService,
     ScheduledPayoutReconciliationService,
     PayoutOperationsService,
@@ -127,8 +131,10 @@ import {
   ],
   exports: [
     LedgerService,
+    CreatorConnectService,
     CreatorEarningsService,
     CreatorWithdrawalsService,
+    BachsConnectProvider,
     PayoutReconciliationService,
     PayoutOperationsService,
   ],

@@ -1,12 +1,17 @@
 # Bachs Connect — architecture preparation
 
-**Status: architecture preparation only. Connect is NOT enabled, NOT
-implemented, and NOT represented as available.** KyronLabs' Bachs account is
-an individual account; live-mode Connect requires a registered business
+**Status: partially implemented. The creator self-service payout-destination
+capture flow (connected account, hosted `payout_destination` account link,
+verdict-by-webhook recording) is built and gated behind
+`PAYOUT_CONNECT_ENABLED` — sandbox only until the gates below clear. The
+payout execution leg (transferring a creator's share to their connected
+account, then paying out of it) is NOT implemented: withdrawals against a
+connected-account destination are refused. Connect is NOT enabled anywhere
+by default, and live-mode Connect requires a registered business
 (`entity_type: "company"`). Until the owner completes the business
 registration (Spidroid Limited parent, KyronLabs Limited operating
-subsidiary) and the upgraded account is verified, nothing in this document
-may be turned on.
+subsidiary) and the upgraded account is verified, nothing may be turned on
+outside the sandbox.**
 
 This document is the engineering answer to audit finding 14: the current
 official documentation has been read and verified, the intended integration
@@ -102,11 +107,35 @@ per-creator account gives each creator's money its own balance — which is
 what makes recovery ("this creator's payouts are frozen pending fraud
 review") enforceable at the provider, not only in Kyron's ledger.
 
-## Planned integration shape (not built)
+## Integration shape
 
-Everything below is design intent to be implemented **only after** the
-business upgrade and a `GET /v1/accounts/me` response showing `connect` in
-`enabled_capabilities` in the target environment.
+The data model and the destination-capture flow below are implemented
+(behind `PAYOUT_CONNECT_ENABLED`); the payout-flow changes are still design
+intent, to be completed **only after** the business upgrade and a
+`GET /v1/accounts/me` response showing `connect` in `enabled_capabilities`
+in the target environment. What is built so far:
+
+- `CreatorConnectedAccount` (one per creator per provider, marketplace
+  shape: `dashboard: none`, losses on the platform, payouts capability
+  requested), opened idempotently when the creator taps "add payout
+  method" (`POST /payouts/payout-methods/setup`, creator-facing).
+- The hosted `payout_destination` account link, minted per request with an
+  idempotency key and opened immediately from the app's in-app browser.
+  Kyron stores the account reference and nothing else.
+- Verdict recording from the `payout_destination.approved` / `.rejected`
+  webhook: the HMAC-verified delivery's envelope names the connected
+  account and its `data` names the destination, so the destination row is
+  recorded from the event alone — bound to the account, and through it to
+  the creator — with an audit event, idempotently and inside the same
+  durable inbox the payout events use. An event naming no account Kyron
+  holds stays unprocessed for reprocessing.
+- Withdrawals refuse any destination bound to a connected account
+  (`PayoutDestination.connectedAccountId`), because paying one means the
+  transfer leg below, which is not built.
+
+Still gated exactly as written below: enabling the flow in any environment
+(`PAYOUT_CONNECT_ENABLED`, plus HTTPS `PAYOUT_CONNECT_RETURN_URL` /
+`PAYOUT_CONNECT_REFRESH_URL`), and the payout-execution leg.
 
 ### Data model (planned)
 

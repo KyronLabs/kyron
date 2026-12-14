@@ -251,6 +251,30 @@ create-once behavior and are covered by layers 1 and 3.
 
 ## What is implemented
 
+- `api/src/modules/financial-ledger/payout-bachs.providers.ts` and
+  `creator-connect.service.ts` — the Connect capture flow (gated behind
+  `PAYOUT_CONNECT_ENABLED` plus HTTPS return/refresh URLs, off by
+  default):
+  - `BachsConnectProvider` — opens one connected account per creator in
+    the documented marketplace shape (payouts capability, platform losses,
+    no dashboard, the creator's own verified email as `contact_email`,
+    `Idempotency-Key` on the open), mints the hosted
+    `payout_destination` account link (`type`, `return_url`, `refresh_url`;
+    the response must name the exact account), and reads accounts and
+    destinations with `X-Account-Id`, validating every response's identity
+    fields against the intended account before anything is persisted.
+  - `CreatorConnectService` — the creator-facing "add payout method" path
+    (`POST /payouts/payout-methods/setup`): supported-country gate, the
+    creator's verified email, an idempotently opened or reused connected
+    account, a fresh idempotent link per request, and an audit event.
+  - Verdict recording: a `payout_destination.approved` / `.rejected`
+    delivery whose envelope names a connected account records the
+    destination row bound to that account inside the reconciliation
+    service's durable, idempotent path, with its own audit events. An
+    event naming no known account stays unprocessed for reprocessing.
+  - Withdrawals refuse destinations bound to a connected account: paying
+    one needs the transfer-to-account leg (see
+    BACHS_CONNECT_ARCHITECTURE.md), which is not built.
 - `api/src/modules/financial-ledger/payout-bachs.providers.ts`:
   - `BachsFxQuoteProvider` — the configured coins-to-fiat corridor with the
     exact configured rate, snapshotted into every accepted quote.
@@ -487,13 +511,17 @@ none of them is silently assumed:
    verifies the documented contract; it is not evidence that real Bachs
    payouts work.
 5. **Destination review events.** `payout_destination.approved` and
-   `payout_destination.rejected` are documented webhook events, and the
-   normaliser holds unknown event types as PENDING rather than guessing.
-   Their `data` shape is not yet documented in enough detail to correlate an
-   event with a destination row, so review outcomes are learned by
-   re-recording the destination (the one documented way to hear a verdict
-   again) until the sandbox confirms the event shape. No payout can reach a
-   pending or rejected destination either way.
+   `payout_destination.rejected` are stored by the durable inbox and left
+   pending. Sandbox (14 December 2026) confirmed the approved event's `data`
+   shape: `{destination_id, type, currency, status, status_reason,
+   is_usable, is_default, reviewed_at}` — enough to correlate an event with
+   a destination row by provider reference, and, when the delivery's
+   envelope names a connected account (the Connect capture flow), to record
+   the destination row from the event alone. For platform-balance
+   destinations the verdict is still learned by re-recording the destination
+   (the one documented way to hear a verdict again), because those events
+   name no account Kyron can attribute. No payout can reach a pending or
+   rejected destination either way.
 6. **Provider-side reversal evidence.** Bachs documents no reversal event and
    no reversed payout status, so reversals are recorded only by Kyron's
    operators from off-provider evidence (see "What is implemented"). If Bachs
