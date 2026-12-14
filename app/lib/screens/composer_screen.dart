@@ -16,6 +16,7 @@ import '../providers/current_user_provider.dart';
 import '../routes.dart';
 import '../utils/mention_token.dart';
 import '../services/share_inbox.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/create_post/char_counter.dart';
 import '../widgets/create_post/poll_editor.dart';
 import '../widgets/create_post/voice_recorder_sheet.dart';
@@ -344,8 +345,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
         ),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          const SizedBox(width: SpacingTokens.space8),
           _tool(
             icon: Iconsax.gallery_copy,
             tooltip: AppLocalizations.of(context).literaladdAPhoto,
@@ -357,12 +358,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             tooltip: AppLocalizations.of(context).literaladdAVideo,
             enabled: state.canAddMedia,
             onTap: () => _addMedia(video: true),
-          ),
-          _tool(
-            icon: Iconsax.emoji_happy_copy,
-            tooltip: AppLocalizations.of(context).literaladdAGif,
-            enabled: state.canAddMedia,
-            onTap: _addGif,
           ),
           _tool(
             icon: Iconsax.microphone_copy,
@@ -381,20 +376,48 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             active: state.hasPoll,
             onTap: ref.read(composerProvider.notifier).togglePoll,
           ),
-          const VerticalDivider(indent: 14, endIndent: 14, width: 8),
           _tool(
-            icon: Iconsax.hashtag_copy,
-            tooltip: AppLocalizations.of(context).literaladdAHashtag,
-            onTap: () => _insert('#'),
-          ),
-          _tool(
-            icon: Iconsax.tag_user_copy,
-            tooltip: AppLocalizations.of(context).literaltagSomeone,
-            onTap: _tagSomeone,
+            icon: Iconsax.more_copy,
+            tooltip: AppLocalizations.of(context).ui('ui_more', 'More'),
+            onTap: () => _showMore(state),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showMore(ComposerState state) async {
+    final labels = AppLocalizations.of(context);
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const SheetHandle(),
+            ListTile(
+              leading: const Icon(Iconsax.emoji_happy_copy),
+              title: Text(labels.literaladdAGif),
+              enabled: state.canAddMedia,
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _addGif),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.hashtag_copy),
+              title: Text(labels.literaladdAHashtag),
+              onTap: () =>
+                  Navigator.pop<VoidCallback>(sheet, () => _insert('#')),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.tag_user_copy),
+              title: Text(labels.literaltagSomeone),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _tagSomeone),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) action?.call();
   }
 
   Widget _tool({
@@ -654,25 +677,11 @@ class _DraftsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return TextButton(
+    final label = AppLocalizations.of(context).drafts;
+    return IconButton(
+      tooltip: count == 0 ? label : '$label ($count)',
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: scheme.onSurface.withValues(alpha: 0.8),
-        padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space8),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Text(
-        count == 0
-            ? AppLocalizations.of(context).drafts
-            : '${AppLocalizations.of(context).drafts} ($count)',
-        style: const TextStyle(
-          fontSize: TypographyTokens.fontSize2,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      icon: const Icon(Iconsax.document_text_copy, size: 22),
     );
   }
 }

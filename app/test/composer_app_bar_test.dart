@@ -77,7 +77,7 @@ void main() {
   ) async {
     await open(tester);
 
-    final drafts = tester.getRect(find.text('Drafts'));
+    final drafts = tester.getRect(find.byTooltip('Drafts'));
     final close = tester.getRect(find.byTooltip('Close'));
     final post = tester.getRect(find.text('Post'));
 
