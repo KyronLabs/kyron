@@ -81,7 +81,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'morning ');
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Tag someone'));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tag someone'));
     await tester.pumpAndSettle();
 
     // The sheet, by something only it draws.
