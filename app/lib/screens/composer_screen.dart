@@ -344,8 +344,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
         ),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          const SizedBox(width: SpacingTokens.space8),
           _tool(
             icon: Iconsax.gallery_copy,
             tooltip: AppLocalizations.of(context).literaladdAPhoto,
@@ -357,12 +357,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             tooltip: AppLocalizations.of(context).literaladdAVideo,
             enabled: state.canAddMedia,
             onTap: () => _addMedia(video: true),
-          ),
-          _tool(
-            icon: Iconsax.emoji_happy_copy,
-            tooltip: AppLocalizations.of(context).literaladdAGif,
-            enabled: state.canAddMedia,
-            onTap: _addGif,
           ),
           _tool(
             icon: Iconsax.microphone_copy,
@@ -381,20 +375,47 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             active: state.hasPoll,
             onTap: ref.read(composerProvider.notifier).togglePoll,
           ),
-          const VerticalDivider(indent: 14, endIndent: 14, width: 8),
           _tool(
-            icon: Iconsax.hashtag_copy,
-            tooltip: AppLocalizations.of(context).literaladdAHashtag,
-            onTap: () => _insert('#'),
-          ),
-          _tool(
-            icon: Iconsax.tag_user_copy,
-            tooltip: AppLocalizations.of(context).literaltagSomeone,
-            onTap: _tagSomeone,
+            icon: Icons.more_horiz,
+            tooltip: AppLocalizations.of(context).ui('more', 'More'),
+            onTap: () => _showMore(state),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _showMore(ComposerState state) async {
+    final labels = AppLocalizations.of(context);
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(Iconsax.emoji_happy_copy),
+              title: Text(labels.literaladdAGif),
+              enabled: state.canAddMedia,
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _addGif),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.hashtag_copy),
+              title: Text(labels.literaladdAHashtag),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, () => _insert('#')),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.tag_user_copy),
+              title: Text(labels.literaltagSomeone),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _tagSomeone),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) action?.call();
   }
 
   Widget _tool({
