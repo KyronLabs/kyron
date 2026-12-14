@@ -377,7 +377,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
           ),
           _tool(
             icon: Icons.more_horiz,
-            tooltip: AppLocalizations.of(context).ui('more', 'More'),
+            tooltip: AppLocalizations.of(context).ui('ui_more', 'More'),
             onTap: () => _showMore(state),
           ),
         ],
@@ -404,7 +404,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             ListTile(
               leading: const Icon(Iconsax.hashtag_copy),
               title: Text(labels.literaladdAHashtag),
-              onTap: () => Navigator.pop<VoidCallback>(sheet, () => _insert('#')),
+              onTap: () =>
+                  Navigator.pop<VoidCallback>(sheet, () => _insert('#')),
             ),
             ListTile(
               leading: const Icon(Iconsax.tag_user_copy),
