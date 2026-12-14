@@ -16,6 +16,7 @@ import '../providers/current_user_provider.dart';
 import '../routes.dart';
 import '../utils/mention_token.dart';
 import '../services/share_inbox.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/create_post/char_counter.dart';
 import '../widgets/create_post/poll_editor.dart';
 import '../widgets/create_post/voice_recorder_sheet.dart';
