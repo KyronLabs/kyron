@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+
 import '../models/user.dart';
 import '../repositories/auth_repository.dart';
 import 'current_user_provider.dart';
@@ -102,14 +104,32 @@ class AuthNotifier extends Notifier<AuthState> {
     if (kDebugMode) debugPrint('auth: $what -- $error');
   }
 
+  final loginDelay = LoginDelay();
+  String? loginError;
+
   Future<bool> login(String email, String password) async {
+    loginError = null;
+    if (loginDelay.blocked) {
+      loginError = 'over_request_rate_limit';
+      return false;
+    }
     state = AuthState.authenticating();
     try {
       final resp = await _repo.loginWithUser(email: email, password: password);
+      loginDelay.reset();
       await _settle(resp.user);
       return true;
     } catch (e) {
-      _log('sign-in failed', e);
+      if (e is AuthException) {
+        loginError = e.code;
+        if (e.statusCode == '429' || e.code == 'over_request_rate_limit') {
+          loginError = 'over_request_rate_limit';
+          loginDelay.limit();
+        } else if (e.code == 'invalid_credentials') {
+          loginDelay.fail();
+        }
+      }
+      _log('sign-in failed', e.runtimeType);
       state = AuthState.unauth();
       return false;
     }
@@ -288,3 +308,31 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
   final s = ref.watch(authNotifierProvider);
   return s.status == AuthStatus.authenticated;
 });
+
+/// Local backoff complements the project's server limits.
+class LoginDelay {
+  LoginDelay({DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+
+  final DateTime Function() _now;
+  int _attempts = 0;
+  DateTime? _until;
+
+  bool get blocked => _until?.isAfter(_now()) ?? false;
+
+  void reset() {
+    _attempts = 0;
+    _until = null;
+  }
+
+  void limit() {
+    _until = _now().add(const Duration(minutes: 1));
+  }
+
+  void fail() {
+    final now = _now();
+    if (_until != null && now.difference(_until!).inMinutes >= 5) reset();
+    const delays = [0, 0, 5, 10, 20, 40, 60];
+    _until = now.add(Duration(seconds: delays[_attempts]));
+    if (_attempts < delays.length - 1) _attempts++;
+  }
+}
