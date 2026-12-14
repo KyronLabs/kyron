@@ -1120,13 +1120,15 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
     const currencyRaw = usesConversion ? toCurrencyRaw : data['currency'];
     const currency =
       typeof currencyRaw === 'string' ? currencyRaw.toUpperCase() : '';
-    // The amount parses only at the delivered currency's own precision; an
-    // unknown currency never parses by guesswork.
+    // Terminal payout deliveries carry an amount; other events — a
+    // destination approval, an account change — name no money, and rejecting
+    // them for it would strand the provider's own evidence outside the
+    // inbox. An event that does name an amount is parsed strictly.
     const amountMinor =
       typeof amountRaw === 'string'
         ? decimalStringToMinorUnits(amountRaw, currency)
         : null;
-    if (amountMinor === null) {
+    if (amountRaw !== undefined && amountMinor === null) {
       return Promise.reject(
         new UnauthorizedException('Payout webhook event rejected.'),
       );
@@ -1146,8 +1148,8 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
       ...(reference
         ? { idempotencyKey: referenceToIdempotencyKey(reference) }
         : {}),
-      amountMinor,
-      currency,
+      amountMinor: amountMinor,
+      currency: currency || null,
       occurredAt,
     });
   }

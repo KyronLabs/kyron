@@ -638,6 +638,45 @@ describe('bachs webhook event parsing', () => {
     expect(event.outcome).toBe(PayoutProviderEventOutcome.PENDING);
   });
 
+  it('normalises a destination approval that names no amount', async () => {
+    const event = await parse({
+      id: 'evt_dest_1',
+      type: 'payout_destination.approved',
+      created_at: '2026-12-14T01:43:29.133673+00:00',
+      organization_id: 'acct_7KpQ2mNv4XbR9dLc',
+      data: {
+        destination_id: 'pd_ovtJvs51Pp08vQkt',
+        type: 'bank_account',
+        currency: 'NGN',
+        status: 'approved',
+        status_reason: null,
+        is_usable: true,
+        is_default: false,
+        reviewed_at: '2026-12-14T01:43:28.685870+00:00',
+      },
+    });
+    expect(event.providerEventId).toBe('evt_dest_1');
+    expect(event.eventType).toBe('payout_destination.approved');
+    expect(event.outcome).toBe(PayoutProviderEventOutcome.PENDING);
+    expect(event.amountMinor).toBeNull();
+    expect(event.currency).toBe('NGN');
+    expect(event.providerTransferRef).toBeUndefined();
+    expect(event.idempotencyKey).toBeUndefined();
+  });
+
+  it('normalises an account change that names no amount or currency', async () => {
+    const event = await parse({
+      id: 'evt_acct_1',
+      type: 'account.updated',
+      created_at: '2026-12-14T01:43:29.133673+00:00',
+      organization_id: 'acct_7KpQ2mNv4XbR9dLc',
+      data: { country: 'GH' },
+    });
+    expect(event.outcome).toBe(PayoutProviderEventOutcome.PENDING);
+    expect(event.amountMinor).toBeNull();
+    expect(event.currency).toBeNull();
+  });
+
   it('rejects a delivery whose signature does not verify', async () => {
     await withEnv(
       {
