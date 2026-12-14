@@ -155,7 +155,11 @@ export class MediaScanWorker implements OnModuleInit, OnModuleDestroy {
         if (said) verdicts.push(said);
       }
 
-      if (this.scan.textAvailable && 'noteBody' in subject && subject.noteBody) {
+      if (
+        this.scan.textAvailable &&
+        'noteBody' in subject &&
+        subject.noteBody
+      ) {
         const note = subject as { noteBody: string; noteTitle?: string | null };
         const text = [note.noteTitle, note.noteBody].join('\n');
         const verdict = await this.scan.checkText(text);

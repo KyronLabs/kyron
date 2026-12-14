@@ -58,7 +58,11 @@ run('editing a post, against a real database', () => {
   });
 
   it('keeps a note through a caption edit and a retried send', async () => {
-    const note = { title: 'A day', body: 'First line\nSecond line', paper: 'aurora' };
+    const note = {
+      title: 'A day',
+      body: 'First line\nSecond line',
+      paper: 'aurora',
+    };
     const input = { content: '', note, clientRequestId: randomUUID() };
     const post = await feed.createPost(ada, input);
     expect(post.note).toEqual(note);
@@ -70,10 +74,12 @@ run('editing a post, against a real database', () => {
   });
 
   it('rejects an empty note with no caption', async () => {
-    await expect(feed.createPost(ada, {
-      content: '',
-      note: { title: 'Title', body: '   ', paper: 'classic' },
-    })).rejects.toThrow('Invalid note length');
+    await expect(
+      feed.createPost(ada, {
+        content: '',
+        note: { title: 'Title', body: '   ', paper: 'classic' },
+      }),
+    ).rejects.toThrow('Invalid note length');
   });
 
   it('changes the words and marks it edited, inside the window', async () => {

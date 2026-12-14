@@ -396,7 +396,12 @@ export class FeedService {
     }
     // A post has to say something. Media alone is a post; empty and unattached
     // is not, and the client should not be able to create one.
-    if (input.note && (!input.note.body.trim() || input.note.body.length > 100000 || input.note.title.length > 160)) {
+    if (
+      input.note &&
+      (!input.note.body.trim() ||
+        input.note.body.length > 100000 ||
+        input.note.title.length > 160)
+    ) {
       throw new BadRequestException('Invalid note length.');
     }
     if (!content && media.length === 0 && !poll && !input.note) {
@@ -436,7 +441,9 @@ export class FeedService {
             noteBody: input.note.body,
             notePaper: input.note.paper,
           }),
-          ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
+          ...(input.clientRequestId
+            ? { clientRequestId: input.clientRequestId }
+            : {}),
           communityId: input.communityId,
           replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
           quotedPostId: input.quotedPostId,
@@ -1064,8 +1071,20 @@ export class FeedService {
                     NOT: {
                       OR: [
                         { content: { contains: phrase, mode: 'insensitive' } },
-                        { noteBody: { not: null, contains: phrase, mode: 'insensitive' } },
-                        { noteTitle: { not: null, contains: phrase, mode: 'insensitive' } },
+                        {
+                          noteBody: {
+                            not: null,
+                            contains: phrase,
+                            mode: 'insensitive',
+                          },
+                        },
+                        {
+                          noteTitle: {
+                            not: null,
+                            contains: phrase,
+                            mode: 'insensitive',
+                          },
+                        },
                       ],
                     },
                   }) as Prisma.PostWhereInput,
