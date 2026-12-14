@@ -30,7 +30,8 @@ class PostNote {
   static PostNote? read(Object? value) {
     if (value is! Map || value['body'] is! String) return null;
     final body = value['body'] as String;
-    if (body.trim().isEmpty && (value['title'] ?? '').toString().trim().isEmpty) return null;
+    if (body.trim().isEmpty && (value['title'] ?? '').toString().trim().isEmpty)
+      return null;
     return PostNote(
       title: value['title'] is String ? value['title'] as String : '',
       body: body,

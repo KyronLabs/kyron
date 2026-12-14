@@ -245,7 +245,10 @@ class ComposerState {
 
   /// True when there is something a draft would be worth keeping.
   bool get hasContent =>
-      content.trim().isNotEmpty || media.isNotEmpty || poll != null || note != null;
+      content.trim().isNotEmpty ||
+      media.isNotEmpty ||
+      poll != null ||
+      note != null;
 
   /// A poll takes the whole post: an answer people are meant to pick between
   /// should not be competing with four photographs above it.
@@ -703,8 +706,11 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   Future<void> removeNote() async {
     final id = _draftService.currentDraftId;
     setNote(null);
-    if (state.content.trim().isEmpty && state.poll == null &&
-        state.quoting == null && state.topics.isEmpty && id != null) {
+    if (state.content.trim().isEmpty &&
+        state.poll == null &&
+        state.quoting == null &&
+        state.topics.isEmpty &&
+        id != null) {
       _markSaved();
       await _draftService.deleteDraft(id);
     } else {

@@ -436,6 +436,7 @@ export class FeedService {
             noteBody: input.note.body,
             notePaper: input.note.paper,
           }),
+          ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
           communityId: input.communityId,
           replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
           quotedPostId: input.quotedPostId,

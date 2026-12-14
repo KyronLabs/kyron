@@ -28,25 +28,31 @@ class _Paper extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = paper == 'midnight' ||
         (paper == 'classic' && Theme.of(context).brightness == Brightness.dark);
-    final colors = (palettes[paper] ?? palettes['classic']!).map((v) => Color(v)).toList();
+    final colors =
+        (palettes[paper] ?? palettes['classic']!).map((v) => Color(v)).toList();
     final ink = dark ? Colors.white : const Color(0xff201d32);
     final gradient = colors.length > 1;
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: paper == 'classic' && dark ? const Color(0xff26262d) : colors.first,
-          gradient: gradient ? LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: colors,
-          ) : null,
+          color: paper == 'classic' && dark
+              ? const Color(0xff26262d)
+              : colors.first,
+          gradient: gradient
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors,
+                )
+              : null,
         ),
         child: CustomPaint(
           painter: _Detail(paper, gradient ? colors.last : null),
           child: DefaultTextStyle.merge(
             style: TextStyle(color: ink, height: 1.55),
-            child: IconTheme.merge(data: IconThemeData(color: ink), child: child),
+            child:
+                IconTheme.merge(data: IconThemeData(color: ink), child: child),
           ),
         ),
       ),
@@ -77,7 +83,11 @@ class _Detail extends CustomPainter {
     } else if (paper == 'sticky') {
       final w = size.width;
       final h = size.height;
-      final fold = Path()..moveTo(w - 26, h)..lineTo(w, h - 26)..lineTo(w,h)..close();
+      final fold = Path()
+        ..moveTo(w - 26, h)
+        ..lineTo(w, h - 26)
+        ..lineTo(w, h)
+        ..close();
       canvas.drawPath(fold, Paint()..color = const Color(0xffdfbd59));
     }
   }
@@ -102,32 +112,38 @@ class PostNoteCard extends StatelessWidget {
         label: label,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: edit ?? () => Navigator.push<void>(context,
-            MaterialPageRoute(builder: (_) => _Reader(note))),
-          child: _Paper(note.paper, Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 12, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(child: Text(note.title.isEmpty ? label : note.title,
-                    maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold))),
-                  if (remove != null)
-                    IconButton(
-                      tooltip: AppLocalizations.of(context).remove,
-                      onPressed: remove,
-                      icon: const Icon(Iconsax.close_circle_copy),
-                    )
-                  else
-                    const Icon(Iconsax.note_text_copy, size: 18),
-                ]),
-                const SizedBox(height: 8),
-                Text(String.fromCharCodes(note.body.runes.take(480)),
-                  maxLines: 4, overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          )),
+          onTap: edit ??
+              () => Navigator.push<void>(
+                  context, MaterialPageRoute(builder: (_) => _Reader(note))),
+          child: _Paper(
+              note.paper,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 12, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                          child: Text(note.title.isEmpty ? label : note.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold))),
+                      if (remove != null)
+                        IconButton(
+                          tooltip: AppLocalizations.of(context).remove,
+                          onPressed: remove,
+                          icon: const Icon(Iconsax.close_circle_copy),
+                        )
+                      else
+                        const Icon(Iconsax.note_text_copy, size: 18),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(String.fromCharCodes(note.body.runes.take(480)),
+                        maxLines: 4, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              )),
         ),
       ),
     );
@@ -142,18 +158,27 @@ class _Reader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: KyronAppBar(title: Text(noteLabel(context))),
-      body: SafeArea(child: Padding(
+      body: SafeArea(
+          child: Padding(
         padding: const EdgeInsets.all(12),
-        child: _Paper(note.paper, SelectionArea(child: ListView(
-          padding: const EdgeInsets.all(22),
-          children: [
-            if (note.title.isNotEmpty)
-              Padding(padding: const EdgeInsets.only(bottom: 18),
-                child: Text(note.title, style: const TextStyle(
-                  fontWeight: FontWeight.bold, fontSize: TypographyTokens.fontSize5))),
-            Text(note.body, style: const TextStyle(fontSize: TypographyTokens.fontSize3)),
-          ],
-        ))),
+        child: _Paper(
+            note.paper,
+            SelectionArea(
+                child: ListView(
+              padding: const EdgeInsets.all(22),
+              children: [
+                if (note.title.isNotEmpty)
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: Text(note.title,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: TypographyTokens.fontSize5))),
+                Text(note.body,
+                    style:
+                        const TextStyle(fontSize: TypographyTokens.fontSize3)),
+              ],
+            ))),
       )),
     );
   }
@@ -175,8 +200,9 @@ class _NoteEditorState extends State<NoteEditor> {
 
   void _publish() {
     final empty = title.text.trim().isEmpty && body.text.trim().isEmpty;
-    widget.onChanged(empty ? null :
-      PostNote(title: title.text, body: body.text, paper: paper));
+    widget.onChanged(empty
+        ? null
+        : PostNote(title: title.text, body: body.text, paper: paper));
   }
 
   @override
@@ -194,24 +220,29 @@ class _NoteEditorState extends State<NoteEditor> {
       appBar: KyronAppBar(
         title: Text(name),
         actions: [
-          ActionButton(label: labels.done, compact: true, onPressed: () => Navigator.pop(context)),
+          ActionButton(
+              label: labels.done,
+              compact: true,
+              onPressed: () => Navigator.pop(context)),
         ],
       ),
-      body: SafeArea(child: Column(children: [
-        Expanded(child: Padding(
+      body: SafeArea(
+          child: Column(children: [
+        Expanded(
+            child: Padding(
           padding: const EdgeInsets.all(12),
           child: _Paper(paper, Builder(builder: (context) {
             final ink = DefaultTextStyle.of(context).style.color!;
             InputDecoration decoration(String hint) => InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(color: ink.withValues(alpha: .64)),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              counterText: '',
-              contentPadding: EdgeInsets.zero,
-            );
+                  hintText: hint,
+                  hintStyle: TextStyle(color: ink.withValues(alpha: .64)),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  counterText: '',
+                  contentPadding: EdgeInsets.zero,
+                );
             return Padding(
               padding: const EdgeInsets.all(20),
               child: Column(children: [
@@ -219,12 +250,17 @@ class _NoteEditorState extends State<NoteEditor> {
                   controller: title,
                   maxLength: 160,
                   cursorColor: ink,
-                  style: TextStyle(color: ink, fontSize: TypographyTokens.fontSize5, fontWeight: FontWeight.bold),
-                  decoration: decoration(labels.ui('ui_post_note_title', 'Title (optional)')),
+                  style: TextStyle(
+                      color: ink,
+                      fontSize: TypographyTokens.fontSize5,
+                      fontWeight: FontWeight.bold),
+                  decoration: decoration(
+                      labels.ui('ui_post_note_title', 'Title (optional)')),
                   textInputAction: TextInputAction.next,
                   onChanged: (_) => _publish(),
                 ),
-                Expanded(child: TextField(
+                Expanded(
+                    child: TextField(
                   controller: body,
                   maxLines: null,
                   expands: true,
@@ -232,7 +268,8 @@ class _NoteEditorState extends State<NoteEditor> {
                   maxLength: 100000,
                   cursorColor: ink,
                   style: TextStyle(color: ink, height: 1.55),
-                  decoration: decoration(labels.ui('ui_post_note_body', 'Start writing…')),
+                  decoration: decoration(
+                      labels.ui('ui_post_note_body', 'Start writing…')),
                   onChanged: (_) => _publish(),
                 )),
               ]),
@@ -243,23 +280,29 @@ class _NoteEditorState extends State<NoteEditor> {
           scrollDirection: Axis.horizontal,
           child: Row(children: [
             for (final item in PostNote.papers)
-              Tooltip(message: item, child: Semantics(
-                selected: item == paper,
-                button: true,
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() => paper = item);
-                    _publish();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: _Paper(item, SizedBox.square(
-                      dimension: 42,
-                      child: item == paper ? const Icon(Iconsax.tick_circle_copy) : null,
-                    )),
-                  ),
-                ),
-              )),
+              Tooltip(
+                  message: item,
+                  child: Semantics(
+                    selected: item == paper,
+                    button: true,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() => paper = item);
+                        _publish();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: _Paper(
+                            item,
+                            SizedBox.square(
+                              dimension: 42,
+                              child: item == paper
+                                  ? const Icon(Iconsax.tick_circle_copy)
+                                  : null,
+                            )),
+                      ),
+                    ),
+                  )),
           ]),
         ),
         const SizedBox(height: 8),

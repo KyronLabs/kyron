@@ -816,8 +816,8 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
           MessageLookupByLibrary.simpleMessage("புதிய மின்னஞ்சல் முகவரி"),
       "newPassword": MessageLookupByLibrary.simpleMessage("புதிய கடவுச்சொல்"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("குறிப்பு"),
-      "ui_post_note_title":
-          MessageLookupByLibrary.simpleMessage("தலைப்பு (விருப்பத்திற்குரியது)"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage(
+          "தலைப்பு (விருப்பத்திற்குரியது)"),
       "ui_post_note_body":
           MessageLookupByLibrary.simpleMessage("எழுதத் தொடங்குங்கள்…"),
       "newPost": MessageLookupByLibrary.simpleMessage("புதிய இடுகை"),

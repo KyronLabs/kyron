@@ -2031,8 +2031,13 @@ describe('FeedService', () => {
       // NOT at the clause level: Prisma's NestedStringFilter has no `mode`, so
       // `content: { not: { contains, mode } }` is rejected at query time and
       // every feed request 500s once a word is muted. AND[0] is the hold.
+      const match = { contains: 'spoiler', mode: 'insensitive' };
       expect(args.where.AND[1].NOT).toEqual({
-        content: { contains: 'spoiler', mode: 'insensitive' },
+        OR: [
+          { content: match },
+          { noteBody: { not: null, ...match } },
+          { noteTitle: { not: null, ...match } },
+        ],
       });
     });
 

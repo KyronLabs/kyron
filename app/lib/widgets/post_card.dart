@@ -267,7 +267,7 @@ class PostCard extends ConsumerWidget {
                               ),
                             ],
                             if (post.note != null) PostNoteCard(post.note!),
-                if (post.poll != null && !optimistic)
+                            if (post.poll != null && !optimistic)
                               PollCard(
                                 postId: post.id,
                                 poll: post.poll!,

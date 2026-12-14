@@ -60,7 +60,8 @@ void main() {
     for (final paper in PostNote.papers) {
       final note = PostNote(
         title: 'The day we went live',
-        body: 'I borrowed a second phone, opened the Play Store and searched for Kyron.\n\nThere it was. For a minute I just sat there looking at that little icon.\n\nFour years of work, right there on the screen.',
+        body:
+            'I borrowed a second phone, opened the Play Store and searched for Kyron.\n\nThere it was. For a minute I just sat there looking at that little icon.\n\nFour years of work, right there on the screen.',
         paper: paper,
       );
       await tester.pumpWidget(
@@ -73,14 +74,18 @@ void main() {
             ],
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: paper == 'midnight' ? KyronTheme.darkTheme : KyronTheme.lightTheme,
+              theme: paper == 'midnight'
+                  ? KyronTheme.darkTheme
+                  : KyronTheme.lightTheme,
               home: const ComposerScreen(),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      final scope = ProviderScope.containerOf(tester.element(find.byType(ComposerScreen)), listen: false);
+      final scope = ProviderScope.containerOf(
+          tester.element(find.byType(ComposerScreen)),
+          listen: false);
       scope.read(composerProvider.notifier).setNote(note);
       await tester.pumpAndSettle();
       await shoot('note-$paper-card');
