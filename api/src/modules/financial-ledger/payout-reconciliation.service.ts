@@ -21,8 +21,13 @@ export interface NormalizedPayoutWebhookEvent {
   outcome: PayoutProviderEventOutcome;
   providerTransferRef?: string;
   idempotencyKey?: string;
-  amountMinor: bigint;
-  currency: string;
+  /**
+   * Terminal payout deliveries always carry an amount and a currency, but a
+   * provider also sends events that name no money at all — destination
+   * approvals, account changes. Those are kept as evidence, pending.
+   */
+  amountMinor: bigint | null;
+  currency: string | null;
   occurredAt: Date;
 }
 
@@ -103,8 +108,8 @@ export class PayoutReconciliationService {
           outcome: event.outcome,
           providerTransferRef: event.providerTransferRef ?? null,
           providerIdempotencyKey: event.idempotencyKey ?? null,
-          amountMinor: event.amountMinor,
-          currency: event.currency,
+          amountMinor: event.amountMinor ?? null,
+          currency: event.currency ?? null,
           providerOccurredAt: event.occurredAt,
         },
         select: { id: true },
@@ -373,6 +378,15 @@ export class PayoutReconciliationService {
   }
 
   private validateEvent(event: NormalizedPayoutWebhookEvent): void {
+    // A terminal delivery settles real money, so it must name the amount and
+    // currency it settled and identify the attempt it closes. A pending
+    // event — a destination approval, an account change, an unmatched payout
+    // notice — carries evidence only; whatever it does name must still be
+    // well formed.
+    const terminal =
+      event?.outcome === PayoutProviderEventOutcome.SUCCEEDED ||
+      event?.outcome === PayoutProviderEventOutcome.FAILED;
+    const amountPresent = typeof event?.amountMinor === 'bigint';
     if (
       !event ||
       !['PENDING', 'SUCCEEDED', 'FAILED'].includes(event.outcome) ||
@@ -380,12 +394,17 @@ export class PayoutReconciliationService {
       event.providerEventId.length > 255 ||
       !event.eventType?.trim() ||
       event.eventType.length > 100 ||
-      (!event.providerTransferRef?.trim() && !event.idempotencyKey?.trim()) ||
+      (terminal &&
+        !event.providerTransferRef?.trim() &&
+        !event.idempotencyKey?.trim()) ||
       (event.providerTransferRef?.length ?? 0) > 255 ||
       (event.idempotencyKey?.length ?? 0) > 200 ||
-      event.amountMinor <= 0n ||
-      event.amountMinor > 9_223_372_036_854_775_807n ||
-      !/^[A-Z]{3}$/.test(event.currency) ||
+      (amountPresent &&
+        (event.amountMinor! <= 0n ||
+          event.amountMinor! > 9_223_372_036_854_775_807n)) ||
+      (terminal && !amountPresent) ||
+      (event.currency != null && !/^[A-Z]{3}$/.test(event.currency)) ||
+      (terminal && !event.currency) ||
       !(event.occurredAt instanceof Date) ||
       !Number.isFinite(event.occurredAt.getTime())
     ) {

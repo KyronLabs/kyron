@@ -59,6 +59,87 @@ describe('payout webhook provider boundary', () => {
   });
 });
 
+describe('payout webhook ingest validation', () => {
+  const buildService = (
+    normalized: Record<string, unknown>,
+    prismaOverride?: Record<string, unknown>,
+  ) => {
+    class StubProvider extends PayoutWebhookProvider {
+      readonly providerCode = 'test-provider';
+
+      isConfigured(): boolean {
+        return true;
+      }
+
+      verifyAndParse() {
+        return Promise.resolve(normalized as never);
+      }
+    }
+    const prisma = {
+      payoutProviderEvent: {
+        create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve({ id: 'event-1', ...data }),
+        ),
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      ...(prismaOverride ?? {}),
+    };
+    const service = new PayoutReconciliationService(
+      prisma as never,
+      new StubProvider(),
+    );
+    return { service, prisma };
+  };
+
+  const pendingBase = {
+    providerEventId: 'evt_dest_1',
+    eventType: 'payout_destination.approved',
+    outcome: PayoutProviderEventOutcome.PENDING,
+    occurredAt: new Date('2026-12-14T01:43:29Z'),
+  };
+
+  it('keeps a pending event that names no amount or reference', async () => {
+    const { service, prisma } = buildService(pendingBase);
+
+    await expect(
+      service.ingest('test-provider', new Uint8Array([1, 2, 3]), {}),
+    ).resolves.toMatchObject({ status: 'RECEIVED' });
+
+    expect(prisma.payoutProviderEvent.create).toHaveBeenCalledWith({
+      data: partial({ amountMinor: null, currency: null }),
+      select: { id: true },
+    });
+  });
+
+  it('refuses a terminal event that names no amount', async () => {
+    const { service, prisma } = buildService({
+      ...pendingBase,
+      outcome: PayoutProviderEventOutcome.SUCCEEDED,
+      providerTransferRef: 'tr_1',
+      amountMinor: null,
+      currency: 'USD',
+    });
+
+    await expect(
+      service.ingest('test-provider', new Uint8Array([1, 2, 3]), {}),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.payoutProviderEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a pending event whose amount is malformed', async () => {
+    const { service } = buildService({
+      ...pendingBase,
+      amountMinor: 0n,
+      currency: 'USD',
+    });
+
+    await expect(
+      service.ingest('test-provider', new Uint8Array([1, 2, 3]), {}),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
 describe('payout terminal reconciliation locking', () => {
   const createHarness = ({
     reservationStatus = CreatorEarningReservationStatus.ACTIVE,
