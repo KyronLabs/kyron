@@ -17,11 +17,11 @@ class _Paper extends StatelessWidget {
 
   static const palettes = {
     'classic': [0xfff2f3f6],
-    'sticky': [0xffffedab],
-    'stationery': [0xfffff8e9],
-    'aurora': [0xffb5ffec, 0xffc4c5ff, 0xffffc2d9],
-    'sunset': [0xffffedac, 0xffffb598, 0xffebb4fa],
-    'midnight': [0xff101832, 0xff473568, 0xff155055],
+    'sticky': [0xffdbe3d6],
+    'stationery': [0xfff7f4eb],
+    'aurora': [0xffedf1f3, 0xffdce5eb, 0xffa5bbcb],
+    'sunset': [0xfff6eee5, 0xffeedfd5, 0xffd6afa0],
+    'midnight': [0xff17191d, 0xff22262c, 0xff404b57],
   };
 
   @override
@@ -30,7 +30,7 @@ class _Paper extends StatelessWidget {
         (paper == 'classic' && Theme.of(context).brightness == Brightness.dark);
     final colors =
         (palettes[paper] ?? palettes['classic']!).map((v) => Color(v)).toList();
-    final ink = dark ? Colors.white : const Color(0xff201d32);
+    final ink = dark ? Colors.white : const Color(0xff202326);
     final gradient = colors.length > 1;
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -41,14 +41,14 @@ class _Paper extends StatelessWidget {
               : colors.first,
           gradient: gradient
               ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                   colors: colors,
                 )
               : null,
         ),
         child: CustomPaint(
-          painter: _Detail(paper, gradient ? colors.last : null),
+          painter: _Detail(paper, gradient ? colors.first : null),
           child: DefaultTextStyle.merge(
             style: TextStyle(color: ink, height: 1.55),
             child:
@@ -70,25 +70,26 @@ class _Detail extends CustomPainter {
     if (glow != null) {
       final rect = Offset.zero & size;
       final shader = RadialGradient(
-        center: Alignment.topRight,
-        radius: 0.96,
-        colors: [glow!.withValues(alpha: .87), glow!.withValues(alpha: 0)],
+        center: Alignment.centerLeft,
+        radius: 1.16,
+        colors: [glow!.withValues(alpha: .76), glow!.withValues(alpha: 0)],
       ).createShader(rect);
       canvas.drawRect(rect, Paint()..shader = shader);
     } else if (paper == 'stationery') {
-      final pen = Paint()..color = const Color(0x18684724);
+      final pen = Paint()..color = const Color(0x126b5d48);
       for (double y = 32; y < size.height; y += 32) {
         canvas.drawLine(Offset(0, y), Offset(size.width, y), pen);
       }
     } else if (paper == 'sticky') {
       final w = size.width;
       final h = size.height;
+      final edge = size.shortestSide < 64 ? 12.0 : 22.0;
       final fold = Path()
-        ..moveTo(w - 26, h)
-        ..lineTo(w, h - 26)
+        ..moveTo(w - edge, h)
+        ..lineTo(w, h - edge)
         ..lineTo(w, h)
         ..close();
-      canvas.drawPath(fold, Paint()..color = const Color(0xffdfbd59));
+      canvas.drawPath(fold, Paint()..color = const Color(0xffa7b6a1));
     }
   }
 
@@ -235,7 +236,7 @@ class _NoteEditorState extends State<NoteEditor> {
             final ink = DefaultTextStyle.of(context).style.color!;
             InputDecoration decoration(String hint) => InputDecoration(
                   hintText: hint,
-                  hintStyle: TextStyle(color: ink.withValues(alpha: .64)),
+                  hintStyle: TextStyle(color: ink.withValues(alpha: .82)),
                   filled: false,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
