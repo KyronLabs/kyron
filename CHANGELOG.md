@@ -21,6 +21,12 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.74] - 2026-12-15
+- **Read Notes more easily.** Short Notes fit their text. Longer previews show Read more. The default typeface is now serif, and highlights have rounded, slanted ends.
+- **See where authors are from.** Post details show the country and flag beside the timestamp when the author shares a country.
+- **View once.** Opened photos and videos shrink into a small blurred message bubble.
+- **Smoother animation.** The swirls on Get verified now loop seamlessly.
+
 ## [0.1.73] - 2026-12-15
 - **Format your Notes.** Select text to change its font, size or colour. Add bold, italics, underline or highlights.
 - **Choose from five solid papers.** New Notes start on Classic Grey. You can switch colours while writing.
@@ -2579,7 +2585,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.73...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.74...HEAD
+[0.1.74]: https://github.com/KyronLabs/kyron/compare/v0.1.73...v0.1.74
 [0.1.73]: https://github.com/KyronLabs/kyron/compare/v0.1.72...v0.1.73
 [0.1.72]: https://github.com/KyronLabs/kyron/compare/v0.1.71...v0.1.72
 [0.1.71]: https://github.com/KyronLabs/kyron/compare/v0.1.70...v0.1.71
