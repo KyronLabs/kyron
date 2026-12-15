@@ -118,6 +118,8 @@ flutter:
     # Inter's licence (SIL OFL 1.1), which has to travel with the font. Read
     # at start-up into the app's licences page.
     - assets/fonts/Inter-OFL.txt
+    - assets/fonts/Newsreader-OFL.txt
+    - assets/fonts/UnifrakturMaguntia-OFL.txt
     # The gifts' artwork and the coin, cut out by tools/cut_gift_art.py.
     # Each by name, so the folder's README.md -- where each came from -- is
     # not shipped in the app with them.
@@ -143,6 +145,12 @@ flutter:
   # look -- and the files it named were never added -- so every screen fell
   # back to the platform's own font. 800 is used once and settles on Bold.
   fonts:
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader.ttf
+    - family: UnifrakturMaguntia
+      fonts:
+        - asset: assets/fonts/UnifrakturMaguntia.ttf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf

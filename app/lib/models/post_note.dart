@@ -1,6 +1,8 @@
 /// A note belongs to its post, including in the draft and retry queue.
 class PostNote {
-  static const papers = [
+  static const papers = ['graphite', 'pine', 'lemon', 'cream'];
+  static const supported = [
+    ...papers,
     'classic',
     'sticky',
     'stationery',
@@ -9,6 +11,7 @@ class PostNote {
     'midnight',
   ];
 
+  final List<int> format;
   final String title;
   final String body;
   final String paper;
@@ -16,12 +19,14 @@ class PostNote {
   const PostNote({
     this.title = '',
     required this.body,
-    this.paper = 'classic',
+    this.paper = 'graphite',
+    this.format = const [],
   });
 
   String get summary => title.trim().isEmpty ? body.trim() : title;
 
-  Map<String, String> toJson() => {
+  Map<String, dynamic> toJson() => {
+        if (format.isNotEmpty) 'format': format,
         'title': title,
         'body': body,
         'paper': paper,
@@ -35,7 +40,8 @@ class PostNote {
     return PostNote(
       title: value['title'] is String ? value['title'] as String : '',
       body: body,
-      paper: papers.contains(value['paper'])
+      format: value['format'] is List ? (value['format'] as List).whereType<int>().toList() : const [],
+      paper: supported.contains(value['paper'])
           ? value['paper'] as String
           : 'classic',
     );

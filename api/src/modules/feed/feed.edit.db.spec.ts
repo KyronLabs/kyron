@@ -61,7 +61,8 @@ run('editing a post, against a real database', () => {
     const note = {
       title: 'A day',
       body: 'First line\nSecond line',
-      paper: 'aurora',
+      paper: 'pine',
+      format: [0, 161, 166, 3],
     };
     const input = { content: '', note, clientRequestId: randomUUID() };
     const post = await feed.createPost(ada, input);
