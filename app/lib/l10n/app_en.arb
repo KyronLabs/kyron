@@ -73,6 +73,7 @@
   "nameScreen": "<name> Screen",
   "newEmailAddress": "New email address",
   "newPassword": "New password",
+  "ui_note_read_more": "Read more",
   "ui_post_note": "Note",
   "ui_post_note_title": "Title (optional)",
   "ui_post_note_body": "Start writing…",

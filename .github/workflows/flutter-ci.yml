@@ -71,10 +71,10 @@ jobs:
       - name: Format changed sources for review
         run: |
           mkdir -p shots
-          dart format lib/models/post_note.dart lib/screens/post_detail_screen.dart lib/widgets/note_text.dart lib/widgets/post_note_card.dart test/note_format_test.dart test/render_notes.dart
-          git diff --relative > shots/format.patch
+          dart format test/post_detail_header_test.dart lib/models/post_note.dart lib/screens/post_detail_screen.dart lib/widgets/note_text.dart lib/widgets/post_note_card.dart test/note_format_test.dart test/render_notes.dart
+          git diff --relative -- lib test > shots/format.patch
       - name: Check reader
-        run: flutter test test/note_format_test.dart
+        run: flutter test test/post_detail_header_test.dart test/note_format_test.dart
       - name: Render reader
         if: always()
         run: flutter test test/render_notes.dart --dart-define=shots=shots

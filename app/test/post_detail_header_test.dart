@@ -93,6 +93,24 @@ void main() {
   final follow = find.byKey(const ValueKey('post-detail-follow'));
   final menu = find.byKey(const ValueKey('post-detail-menu'));
   final analytics = find.byIcon(Iconsax.chart_2_copy);
+  testWidgets('country sits at the far end of the timestamp', (tester) async {
+    await _page(
+      tester,
+      FeedPost(
+        id: 'p1',
+        content: 'Hello',
+        createdAt: DateTime(2026, 10, 30),
+        author: const FeedAuthor(id: 'ada', name: 'Ada', country: 'GH'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final country = find.byKey(const ValueKey('post-country-p1'));
+    final stamp = find.textContaining('30 Oct 2026');
+    final edge = tester.getTopRight(stamp).dx;
+    expect(tester.getTopLeft(country).dx, greaterThan(edge));
+    expect(tester.getTopLeft(country).dy, tester.getTopLeft(stamp).dy);
+  });
+
 
   group("somebody else's post", () {
     testWidgets('offers Follow, red with white words, beside the author', (
@@ -100,6 +118,7 @@ void main() {
     ) async {
       await _page(tester, _post());
 
+      expect(find.byKey(const ValueKey('post-country-p1')), findsNothing);
       expect(follow, findsOneWidget);
       final pill = tester.widget<AnimatedContainer>(
         find.descendant(of: follow, matching: find.byType(AnimatedContainer)),

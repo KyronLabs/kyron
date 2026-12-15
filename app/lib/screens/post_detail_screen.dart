@@ -818,24 +818,32 @@ class _Post extends ConsumerWidget {
             footer: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: SpacingTokens.space8, children: [
-                  Text(
-                  post.editedAt == null
-                      ? _stamp(post.createdAt)
-                      : '${_stamp(post.createdAt)} \u00b7 '
-                          '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
-                  style: TextStyle(
-                    fontSize: TypographyTokens.fontSize2,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-                  if (Countries.isCode(post.author.country))
-                    CountryLabel(post.author.country!,
-                      key: ValueKey('post-country-${post.id}'),
-                      style: TextStyle(fontSize: TypographyTokens.fontSize2,
-                        color: scheme.onSurface.withValues(alpha: 0.5)),
-                    ),
-                ])),
+                SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: SpacingTokens.space8,
+                        children: [
+                          Text(
+                            post.editedAt == null
+                                ? _stamp(post.createdAt)
+                                : '${_stamp(post.createdAt)} \u00b7 '
+                                    '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
+                            style: TextStyle(
+                              fontSize: TypographyTokens.fontSize2,
+                              color: scheme.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          if (Countries.isCode(post.author.country))
+                            CountryLabel(
+                              post.author.country!,
+                              key: ValueKey('post-country-${post.id}'),
+                              style: TextStyle(
+                                  fontSize: TypographyTokens.fontSize2,
+                                  color:
+                                      scheme.onSurface.withValues(alpha: 0.5)),
+                            ),
+                        ])),
 
                 // Counts spelled out, which is what the room on this screen is for:
                 // "1 like" rather than a bare 1 beside a heart, and never "1 likes".

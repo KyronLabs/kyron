@@ -814,6 +814,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Bagong email address"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Bagong password"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Magbasa pa"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Tala"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Pamagat (opsyonal)"),

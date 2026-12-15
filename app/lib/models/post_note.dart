@@ -41,8 +41,11 @@ class PostNote {
       final end = (format[i + 1] - shift).clamp(base, limit);
       if (end > start) styles.addAll([start, end, format[i + 2]]);
     }
-    return PostNote(title: t, body: b, paper: paper,
-      format: styles.length == 1 && styles.first == 0 ? const [] : styles);
+    return PostNote(
+        title: t,
+        body: b,
+        paper: paper,
+        format: styles.length == 1 && styles.first == 0 ? const [] : styles);
   }
 
   Map<String, dynamic> toJson() => {

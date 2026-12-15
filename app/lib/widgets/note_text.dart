@@ -6,7 +6,13 @@ const bodyBase = 161;
 const fontMask = 7 << 5;
 const sizeMask = 7 << 8;
 const inkMask = 7 << 11;
-const noteFonts = ['Inter', 'sans-serif', 'Newsreader', 'UnifrakturMaguntia', 'Times New Roman'];
+const noteFonts = [
+  'Inter',
+  'sans-serif',
+  'Newsreader',
+  'UnifrakturMaguntia',
+  'Times New Roman'
+];
 const noteSizes = [14.0, 16.0, 18.0, 22.0, 28.0];
 const inks = [
   Color(0xffee2162),
@@ -58,7 +64,8 @@ TextStyle noteStyle(String paper, int bits, {bool title = false}) {
   final color = highlighted ? Colors.black : noteInk(paper, ink);
   return TextStyle(
     fontFamily: noteFonts[face > 0 && face <= noteFonts.length ? face - 1 : 4],
-    fontFamilyFallback: face == 0 || face == 5 ? const ['LiberationSerif', 'serif'] : null,
+    fontFamilyFallback:
+        face == 0 || face == 5 ? const ['LiberationSerif', 'serif'] : null,
     fontSize: noteSizes[size > 0 && size <= 5 ? size - 1 : (title ? 3 : 1)],
     fontWeight: title || bits & 1 != 0 ? FontWeight.bold : FontWeight.normal,
     fontStyle: bits & 2 != 0 ? FontStyle.italic : FontStyle.normal,
@@ -247,17 +254,22 @@ class NoteTextController extends TextEditingController {
   @override
   set value(TextEditingValue next) {
     final old = super.value;
-    if ((next.text != old.text || !old.composing.isCollapsed) && next.composing.isCollapsed) {
+    if ((next.text != old.text || !old.composing.isCollapsed) &&
+        next.composing.isCollapsed) {
       final trimmed = next.text.trimLeft();
       final removed = next.text.length - trimmed.length;
       if (removed > 0) {
         final selection = next.selection;
         next = next.copyWith(
           text: trimmed,
-          selection: selection.isValid ? selection.copyWith(
-            baseOffset: (selection.baseOffset - removed).clamp(0, trimmed.length),
-            extentOffset: (selection.extentOffset - removed).clamp(0, trimmed.length),
-          ) : selection,
+          selection: selection.isValid
+              ? selection.copyWith(
+                  baseOffset:
+                      (selection.baseOffset - removed).clamp(0, trimmed.length),
+                  extentOffset: (selection.extentOffset - removed)
+                      .clamp(0, trimmed.length),
+                )
+              : selection,
           composing: TextRange.empty,
         );
       }

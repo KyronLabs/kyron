@@ -799,6 +799,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nov e-poštni naslov"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Novo geslo"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Preberi več"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Zapisek"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Naslov (neobvezno)"),

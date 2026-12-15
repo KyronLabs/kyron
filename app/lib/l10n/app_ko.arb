@@ -73,6 +73,7 @@
   "nameScreen": "<name> 화면",
   "newEmailAddress": "새 이메일 주소",
   "newPassword": "새 비밀번호",
+  "ui_note_read_more": "더 읽기",
   "ui_post_note": "노트",
   "ui_post_note_title": "제목(선택 사항)",
   "ui_post_note_body": "글을 작성하세요…",

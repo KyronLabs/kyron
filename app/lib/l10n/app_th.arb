@@ -379,6 +379,7 @@
   "nameScreen": "หน้าจอ <name>",
   "newEmailAddress": "ที่อยู่อีเมลใหม่",
   "newPassword": "รหัสผ่านใหม่",
+  "ui_note_read_more": "อ่านเพิ่มเติม",
   "ui_post_note": "โน้ต",
   "ui_post_note_title": "ชื่อเรื่อง (ไม่บังคับ)",
   "ui_post_note_body": "เริ่มเขียน…",

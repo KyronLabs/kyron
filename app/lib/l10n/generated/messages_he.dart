@@ -756,6 +756,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("כתובת אימייל חדשה"),
       "newPassword": MessageLookupByLibrary.simpleMessage("סיסמה חדשה"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("קראו עוד"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("הערה"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("כותרת (לא חובה)"),

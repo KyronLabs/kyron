@@ -979,6 +979,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "Uus e-posti aadress",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("Uus parool"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Loe edasi"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Märge"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Pealkiri (valikuline)"),

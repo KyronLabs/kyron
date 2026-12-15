@@ -792,6 +792,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
           MessageLookupByLibrary.simpleMessage("Sabon adireshin imel"),
       "newPassword":
           MessageLookupByLibrary.simpleMessage("Sabuwar kalmar sirri"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Karanta ƙari"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Rubutu"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Take (na zaɓi)"),

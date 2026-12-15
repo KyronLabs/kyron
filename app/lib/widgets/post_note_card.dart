@@ -66,7 +66,9 @@ class PostNoteCard extends StatelessWidget {
                   final body = displayNote(note, preview: true);
                   bool overflow(TextSpan span, int lines, double width) {
                     final painter = TextPainter(
-                      text: TextSpan(style: DefaultTextStyle.of(context).style, children: [span]),
+                      text: TextSpan(
+                          style: DefaultTextStyle.of(context).style,
+                          children: [span]),
                       textDirection: Directionality.of(context),
                       textScaler: MediaQuery.textScalerOf(context),
                       maxLines: lines,
@@ -76,19 +78,22 @@ class PostNoteCard extends StatelessWidget {
                     painter.dispose();
                     return clipped;
                   }
+
                   final hasTitle = note.title.isNotEmpty;
-                  final showMore = edit == null && (
-                    body.toPlainText().length < note.body.length ||
-                    overflow(body, 4, box.maxWidth) ||
-                    (hasTitle && overflow(title, 2, box.maxWidth)));
+                  final showMore = edit == null &&
+                      (body.toPlainText().length < note.body.length ||
+                          overflow(body, 4, box.maxWidth) ||
+                          (hasTitle && overflow(title, 2, box.maxWidth)));
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (hasTitle || remove != null)
                         Row(children: [
-                          Expanded(child: Text.rich(hasTitle ? title : body,
-                            maxLines: hasTitle ? 2 : 4, overflow: TextOverflow.ellipsis)),
+                          Expanded(
+                              child: Text.rich(hasTitle ? title : body,
+                                  maxLines: hasTitle ? 2 : 4,
+                                  overflow: TextOverflow.ellipsis)),
                           if (remove != null)
                             IconButton(
                               tooltip: AppLocalizations.of(context).remove,
@@ -99,14 +104,19 @@ class PostNoteCard extends StatelessWidget {
                       if (hasTitle && note.body.isNotEmpty)
                         const SizedBox(height: 8),
                       if ((hasTitle || remove == null) && note.body.isNotEmpty)
-                        Text.rich(body, maxLines: 4, overflow: TextOverflow.ellipsis),
+                        Text.rich(body,
+                            maxLines: 4, overflow: TextOverflow.ellipsis),
                       if (showMore) ...[
                         const SizedBox(height: 8),
-                        Text(AppLocalizations.of(context).ui('ui_note_read_more', 'Read more'),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: const ['pine', 'graphite'].contains(solidPaper(note.paper))
-                              ? const Color(0xffb6dcff) : const Color(0xff004fc4))),
+                        Text(
+                            AppLocalizations.of(context)
+                                .ui('ui_note_read_more', 'Read more'),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: const ['pine', 'graphite']
+                                        .contains(solidPaper(note.paper))
+                                    ? const Color(0xffb6dcff)
+                                    : const Color(0xff004fc4))),
                       ],
                     ],
                   );
@@ -143,9 +153,10 @@ class _Reader extends StatelessWidget {
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: TypographyTokens.fontSize5))),
-                if (note.body.isNotEmpty) Text.rich(displayNote(note),
-                    style:
-                        const TextStyle(fontSize: TypographyTokens.fontSize3)),
+                if (note.body.isNotEmpty)
+                  Text.rich(displayNote(note),
+                      style: const TextStyle(
+                          fontSize: TypographyTokens.fontSize3)),
               ],
             ))),
       )),
@@ -313,9 +324,17 @@ class _NoteEditorState extends State<NoteEditor> {
                               .withValues(alpha: .12)
                           : null),
                   child: Text(
-                      ['Inter', 'Sans Serif', 'Newsreader', 'Fraktur', 'Times New Roman'][i],
+                      [
+                        'Inter',
+                        'Sans Serif',
+                        'Newsreader',
+                        'Fraktur',
+                        'Times New Roman'
+                      ][i],
                       style: TextStyle(
-                          fontFamilyFallback: i == 4 ? const ['LiberationSerif', 'serif'] : null,
+                          fontFamilyFallback: i == 4
+                              ? const ['LiberationSerif', 'serif']
+                              : null,
                           fontFamily: i == 1 ? 'Inter' : noteFonts[i],
                           fontSize: TypographyTokens.fontSize3)))),
       ]),
