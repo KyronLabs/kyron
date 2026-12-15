@@ -379,6 +379,7 @@
   "nameScreen": "Екран <name>",
   "newEmailAddress": "Нова имејл адреса",
   "newPassword": "Нова лозинка",
+  "ui_note_read_more": "Прочитај више",
   "ui_post_note": "Белешка",
   "ui_post_note_title": "Наслов (опционо)",
   "ui_post_note_body": "Почните да пишете…",

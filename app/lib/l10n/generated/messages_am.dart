@@ -860,6 +860,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> ክፍል"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("አዲስ ኢሜይል አድራሻ"),
       "newPassword": MessageLookupByLibrary.simpleMessage("አዲስ የይለፍ ቃል"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("ተጨማሪ ያንብቡ"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("ማስታወሻ"),
       "ui_post_note_title": MessageLookupByLibrary.simpleMessage("ርዕስ (አማራጭ)"),
       "ui_post_note_body": MessageLookupByLibrary.simpleMessage("መጻፍ ይጀምሩ…"),

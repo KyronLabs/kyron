@@ -9,6 +9,49 @@ import 'package:kyron_app/widgets/post_note_card.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 void main() {
+  test('leading whitespace is removed without moving styles across letters',
+      () {
+    final c = NoteTextController(const PostNote(body: ''));
+    addTearDown(c.dispose);
+    c.value = const TextEditingValue(
+        text: '  \tHi  there', selection: TextSelection.collapsed(offset: 12));
+    expect(c.text, 'Hi  there');
+    expect(c.selection.start, 9);
+    final n = PostNote.read({
+      'body': '  🌊abc\n\n',
+      'title': '\tX',
+      'format': [0, 1, 2, 1, 163, 165, 2]
+    })!;
+    expect(n.body, '🌊abc');
+    expect(n.title, 'X');
+    expect(n.format, [0, 0, 1, 1, 161, 163, 2]);
+    expect(noteStyle('classic', 0).fontFamily, 'Times New Roman');
+    expect(noteStyle('classic', 32).fontFamily, 'Inter');
+  });
+
+  testWidgets('short notes fit and only clipped previews offer Read more',
+      (tester) async {
+    Future<void> show(String text) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: PostNoteCard(PostNote(body: text)))));
+      await tester.pumpAndSettle();
+    }
+
+    await show('Hello');
+    expect(find.text('Note'), findsNothing);
+    expect(find.text('Read more'), findsNothing);
+    await tester.tap(find.byType(PostNoteCard));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(ListView)).height, lessThan(150));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await show('1\n2\n3\n4\n5');
+    expect(find.text('Read more'), findsOneWidget);
+    await tester.tap(find.text('Read more'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectionArea), findsOneWidget);
+  });
+
   test('five solid papers and their default inks', () {
     expect(paperColors.values.map((c) => c.toARGB32()),
         [0xfff2f3f6, 0xff5e6166, 0xff303c3c, 0xfffcdf2c, 0xfffeeedf]);

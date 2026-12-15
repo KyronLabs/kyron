@@ -799,6 +799,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Uusi sähköpostiosoite"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Uusi salasana"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Lue lisää"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Muistiinpano"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Otsikko (valinnainen)"),

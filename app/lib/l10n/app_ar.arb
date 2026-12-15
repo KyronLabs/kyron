@@ -379,6 +379,7 @@
   "nameScreen": "شاشة <name>",
   "newEmailAddress": "عنوان بريد إلكتروني جديد",
   "newPassword": "كلمة مرور جديدة",
+  "ui_note_read_more": "اقرأ المزيد",
   "ui_post_note": "ملاحظة",
   "ui_post_note_title": "العنوان (اختياري)",
   "ui_post_note_body": "ابدأ الكتابة…",

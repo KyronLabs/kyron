@@ -35,6 +35,15 @@ void main() {
           loader.addFont(rootBundle.load(font['asset'] as String));
         }
         await loader.load();
+        // Flutter tests replace unknown platform faces with square glyphs.
+        // Preview the bundled fallback on runners without Times New Roman.
+        if (entry['family'] == 'LiberationSerif') {
+          final fallback = FontLoader('Times New Roman');
+          for (final font in entry['fonts']) {
+            fallback.addFont(rootBundle.load(font['asset'] as String));
+          }
+          await fallback.load();
+        }
       }
     });
     final api = ApiClient()..dio.interceptors.clear();
@@ -116,6 +125,29 @@ void main() {
         await shoot('note-$paper-tools');
       }
       await tester.pumpWidget(const SizedBox.shrink());
+      if (paper == 'classic') {
+        await tester.pumpWidget(RepaintBoundary(
+            key: root,
+            child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: KyronTheme.lightTheme,
+                home: Scaffold(
+                    body: SafeArea(
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(children: [
+                              const PostNoteCard(PostNote(
+                                  body: 'Some moments stay with you.')),
+                              PostNoteCard(note),
+                            ])))))));
+        await tester.pumpAndSettle();
+        await shoot('published');
+        await tester.tap(find.text('Read more'));
+        await tester.pumpAndSettle();
+        await shoot('reader');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
       await tester.pumpAndSettle();
     }
   });

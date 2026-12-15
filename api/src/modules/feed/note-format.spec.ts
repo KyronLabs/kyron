@@ -4,6 +4,7 @@ describe('note formatting', () => {
   const note = { title: 'A', body: '🌊 abc', paper: 'pine' };
   it('accepts legacy notes and separate title and body styles', () => {
     validateNoteFormat(note);
+    validateNoteFormat({ ...note, format: [160] });
     validateNoteFormat({ ...note, format: [0, 0, 1, 2, 161, 163, 1] });
   });
 
