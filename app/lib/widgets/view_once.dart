@@ -140,8 +140,8 @@ class _SeedRandom {
 /// The blur is drawn, not sent: a view-once attachment carries no address and
 /// no thumbnail, so whoever receives it sees a blur standing in for the
 /// picture rather than the picture itself. Whoever sent it still holds the
-/// file, and while they do the blur is the real thing. Spent, the colour
-/// drains out and the speckles stop.
+/// file. Once opened the tile becomes still. The recipient can use six
+/// coarse colours from this viewing session, never a cached photo.
 class OnceGhostTile extends StatelessWidget {
   /// What the blur and the speckles are drawn from: the message's id, so the
   /// same message always blurs the same way.
@@ -150,7 +150,9 @@ class OnceGhostTile extends StatelessWidget {
   /// The sender's own file, while it is still on the device.
   final String? localPath;
 
-  /// Nothing more to open: quiet, and drained of colour.
+  final List<Color>? tones;
+
+  /// Nothing more to open: keep the blur still.
   final bool spent;
 
   /// The line along the bottom: what it is, and where it stands.
@@ -162,6 +164,7 @@ class OnceGhostTile extends StatelessWidget {
     required this.label,
     this.localPath,
     this.spent = false,
+    this.tones,
   });
 
   @override
@@ -207,7 +210,7 @@ class OnceGhostTile extends StatelessWidget {
   }
 
   Widget _ghost() {
-    final path = localPath;
+    final path = spent ? null : localPath;
     if (path != null) {
       // The sender's own file, blurred out of recognition. Scaled up under
       // the blur so its edges do not fade to nothing at the tile's border.
@@ -228,7 +231,7 @@ class OnceGhostTile extends StatelessWidget {
 
   Widget _drawn() {
     return CustomPaint(
-      painter: _GhostPainter(seed: seed, spent: spent),
+      painter: _GhostPainter(seed: seed, spent: spent, tones: tones),
     );
   }
 }
@@ -245,7 +248,7 @@ class SwirlingSpeckles extends StatefulWidget {
 class _SwirlingSpecklesState extends State<SwirlingSpeckles>
     with SingleTickerProviderStateMixin {
   late final _controller =
-      AnimationController(vsync: this, duration: const Duration(seconds: 9));
+      AnimationController(vsync: this, duration: const Duration(seconds: 36));
 
   @override
   void didChangeDependencies() {
@@ -282,15 +285,33 @@ class _GhostPainter extends CustomPainter {
   final String seed;
   final bool spent;
 
-  const _GhostPainter({required this.seed, required this.spent});
+  final List<Color>? tones;
+  const _GhostPainter({required this.seed, required this.spent, required this.tones});
 
   @override
   void paint(Canvas canvas, Size size) {
+    final palette = tones;
+    if (spent && palette != null && palette.length == 6) {
+      final bounds = Offset.zero & size;
+      canvas.save();
+      canvas.clipRect(bounds);
+      canvas.saveLayer(bounds, Paint()..imageFilter = ui.ImageFilter.blur(
+        sigmaX: size.width * .18, sigmaY: size.height * .22,
+        tileMode: TileMode.clamp,
+      ));
+      for (int i = 0; i < 6; i++) {
+        canvas.drawRect(Rect.fromLTWH(i % 3 * size.width / 3, i ~/ 3 * size.height / 2,
+          size.width / 3 + 1, size.height / 2 + 1), Paint()..color = palette[i]);
+      }
+      canvas.restore();
+      canvas.restore();
+      return;
+    }
     final random = _SeedRandom(seed);
     final back = HSLColor.fromAHSL(
       1,
       random.range(360),
-      spent ? 0.1 : 0.3,
+      spent ? 0.23 : 0.3,
       spent ? 0.12 : 0.16,
     ).toColor();
     canvas.drawRect(Offset.zero & size, Paint()..color = back);
@@ -299,8 +320,8 @@ class _GhostPainter extends CustomPainter {
       final blob = HSLColor.fromAHSL(
         1,
         random.range(360),
-        spent ? 0.12 : 0.5 + random.range(0.2),
-        spent ? 0.2 : 0.42 + random.range(0.2),
+        (spent ? 0.26 : 0.5) + random.range(0.2),
+        (spent ? 0.33 : 0.42) + random.range(0.2),
       ).toColor();
       canvas.drawCircle(
         Offset(random.range(size.width), random.range(size.height)),
@@ -314,7 +335,7 @@ class _GhostPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GhostPainter old) =>
-      old.seed != seed || old.spent != spent;
+      old.seed != seed || old.spent != spent || old.tones != tones;
 }
 
 /// Speckles swirling over the blur: each on its own orbit, its own speed and
@@ -333,16 +354,17 @@ class _SpecklePainter extends CustomPainter {
     for (var i = 0; i < 18; i++) {
       final start = random.range(twoPi);
       final clockwise = random.next() < 0.5 ? -1.0 : 1.0;
-      final speed = (0.25 + random.range(0.5)) * clockwise;
+      // Whole cycles keep position, brightness and velocity continuous.
+      final speed = (1 + random.range(3).floor()) * clockwise;
       final orbit = size.shortestSide * (0.18 + random.range(0.36));
       final center = Offset(
         size.width * (0.3 + random.range(0.4)),
         size.height * (0.3 + random.range(0.4)),
       );
-      final wobbleEvery = 1 + random.range(2);
+      final wobbleEvery = 4 + random.range(9).floor();
       final wobbleAt = random.range(twoPi);
       final wobble = math.sin(twoPi * wobbleEvery * phase + wobbleAt);
-      final twinkle = 1 + random.range(2);
+      final twinkle = 4 + random.range(9).floor();
       final glow = 0.5 + 0.5 * math.sin(twoPi * twinkle * phase + wobbleAt);
       final angle = start + speed * phase * twoPi;
       final radius = orbit * (1 + 0.18 * wobble);
@@ -531,12 +553,14 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
 
   /// Who sent it, for the bar at the top.
   final String? senderName;
+  final ValueChanged<List<Color>>? onTones;
 
   const ViewOnceViewer({
     super.key,
     required this.conversationId,
     required this.message,
     this.senderName,
+    this.onTones,
   });
 
   static Future<void> open(
@@ -544,6 +568,7 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
     required String conversationId,
     required DirectMessage message,
     String? senderName,
+    ValueChanged<List<Color>>? onTones,
   }) =>
       Navigator.of(context, rootNavigator: true).push<void>(
         MaterialPageRoute(
@@ -552,6 +577,7 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
             conversationId: conversationId,
             message: message,
             senderName: senderName,
+            onTones: onTones,
           ),
         ),
       );
@@ -563,6 +589,40 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
 class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
   OpenedOnce? _opened;
   MemoryImage? _image;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_sample, onError: (_, __) {});
+
+  // Reuse the viewer's decode. Only a quantised 3 x 2 colour field reaches
+  // the conversation. Drop the image handle before the asynchronous read.
+  void _sample(ImageInfo info, bool sync) async {
+    _stream?.removeListener(_listener);
+    _stream = null;
+    final recorder = ui.PictureRecorder();
+    final image = info.image;
+    Canvas(recorder).drawImageRect(image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      const Rect.fromLTWH(0, 0, 3, 2), Paint()..filterQuality = FilterQuality.medium);
+    final picture = recorder.endRecording();
+    info.dispose();
+    try {
+      final small = await picture.toImage(3,2);
+      try {
+        final data = await small.toByteData();
+        if (!mounted || data == null) return;
+        int channel(int i) => (data.getUint8(i) & 0xe0) + 16;
+        widget.onTones?.call([
+          for (int i = 0; i < 24; i += 4)
+            Color.fromARGB(255, channel(i), channel(i+1), channel(i+2)),
+        ]);
+      } finally {
+        small.dispose();
+      }
+    } catch (_) {
+      // A failed readback leaves the original anonymous blur in place.
+    } finally {
+      picture.dispose();
+    }
+  }
   VideoPlayerController? _clip;
 
   /// Why it would not open: the server's status, or 0 for anything else.
@@ -578,6 +638,7 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
 
   @override
   void dispose() {
+    _stream?.removeListener(_listener);
     SecureScreen.release();
     _clip?.dispose();
     // Out of the decoded-image cache too, not only off the screen.
@@ -608,6 +669,10 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
           final bytes = await ref.read(onceBytesProvider)(opened.url);
           if (!mounted) return;
           _image = MemoryImage(bytes);
+          if (widget.onTones != null) {
+            _stream = _image!.resolve(ImageConfiguration.empty);
+            _stream!.addListener(_listener);
+          }
       }
       setState(() => _opened = opened);
     } on DioException catch (error) {

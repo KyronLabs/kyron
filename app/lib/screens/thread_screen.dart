@@ -93,6 +93,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
   /// into view. Rows are built lazily, so this is how one off screen is
   /// found once the list has been moved near it.
   final Map<String, GlobalKey> _rows = {};
+  final Map<String, List<Color>> _onceTones = {};
 
   /// The message a quote was just followed to, while it is being pointed
   /// out.
@@ -308,6 +309,9 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
     if (once.opened || once.gone) return;
     await ViewOnceViewer.open(
       context,
+      onTones: (tones) {
+        if (mounted) setState(() => _onceTones[message.id] = tones);
+      },
       conversationId: widget.args.conversationId,
       message: message,
       senderName: senderName,
@@ -1023,7 +1027,8 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
                   AppLocalizations.of(context).ui('ui_dm_someone', 'Someone')
               : null,
           group: state.isGroup,
-          onOpenOnce: message.once == null
+          onceTones: _onceTones[message.id],
+          onOpenOnce: message.once == null || (mine ? message.once!.spent : message.once!.opened || message.once!.gone)
               ? null
               : () => _openOnce(
                     message,
@@ -1157,6 +1162,7 @@ class _Bubble extends StatelessWidget {
 
   /// Opens a view-once message.
   final VoidCallback? onOpenOnce;
+  final List<Color>? onceTones;
 
   const _Bubble({
     required this.message,
@@ -1179,6 +1185,7 @@ class _Bubble extends StatelessWidget {
     this.senderName,
     this.group = false,
     this.onOpenOnce,
+    this.onceTones,
   });
 
   /// The avatar's width plus the gap after it, which every bubble from the
@@ -1455,10 +1462,9 @@ class _Bubble extends StatelessWidget {
   /// Whether a view-once attachment is a picture or a clip -- the kinds the
   /// blurred tile stands in for. A voice note keeps its player in a bubble.
   bool _showsOnceTile(ViewOnce once) =>
-      (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
-      !(mine ? once.spent : once.opened || once.gone);
+      once.kind == MediaKind.image || once.kind == MediaKind.video;
 
-  /// The blurred tile an unopened view-once picture or clip is drawn as.
+  /// The blurred tile a view-once picture or clip is drawn as.
   Widget _onceTile(
     BuildContext context,
     ColorScheme scheme,
@@ -1470,6 +1476,8 @@ class _Bubble extends StatelessWidget {
       child: OnceGhostTile(
         seed: message.id,
         localPath: once.localPath,
+        tones: onceTones,
+        spent: mine ? once.spent : once.opened || once.gone,
         label: _OnceLabel(
           once: once,
           mine: mine,

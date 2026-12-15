@@ -16,7 +16,7 @@ void main() {
     drawer.currentState!.openDrawer();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 74));
     expect(tester.binding.hasScheduledFrame, isTrue);
     drawer.currentState!.closeDrawer();
     await tester.pumpAndSettle();

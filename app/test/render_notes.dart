@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/widgets/post_note_card.dart';
+import 'package:kyron_app/widgets/view_once.dart';
 import 'package:kyron_app/providers/api_client_provider.dart';
 import 'package:kyron_app/providers/composer_provider.dart';
 import 'package:kyron_app/services/api_client.dart';
@@ -64,6 +65,15 @@ void main() {
         return data!.buffer.asUint8List();
       });
       File('$out/$name.png').writeAsBytesSync(bytes!);
+    }
+    await tester.pumpWidget(RepaintBoundary(key: root,child: MaterialApp(
+      debugShowCheckedModeBanner: false,theme: KyronTheme.lightTheme,
+      home: const Scaffold(body: Center(child:SizedBox(width:258,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        OnceGhostTile(seed:'m1',label:Text('Photo',style:TextStyle(color:Colors.white))),
+        SizedBox(height:16),
+        OnceGhostTile(seed:'m1',spent:true,tones:[Color(0xff5090b0),Color(0xffd0b090),Color(0xff90b0d0),Color(0xff103050),Color(0xffb07050),Color(0xff305030)],label:Text('Opened',style:TextStyle(color:Colors.white,fontStyle:FontStyle.italic))),
+      ])))))));
+    await shoot('blur');
     }
 
     for (final paper in PostNote.papers) {

@@ -7,6 +7,7 @@ import '../models/post_note.dart';
 import 'kyron_app_bar.dart';
 import 'action_button.dart';
 import 'note_text.dart';
+import 'note_marker.dart';
 
 String noteLabel(BuildContext context) =>
     AppLocalizations.of(context).ui('ui_post_note', 'Note');
@@ -35,6 +36,19 @@ class _Paper extends StatelessWidget {
     );
   }
 }
+
+Widget _markedText(PostNote note, TextSpan span, {bool title = false, int? maxLines, TextStyle? style}) {
+  final length = title ? note.title.length : note.body.length;
+  return NoteMarker.wrap(
+    Text.rich(span, style: style, maxLines: maxLines, overflow: maxLines == null ? null : TextOverflow.ellipsis),
+    decodeRuns(note.format, title ? 0 : bodyBase, length),
+    note.format.firstOrNull ?? 0,
+    maxLines == null ? length : span.toPlainText().length,
+  );
+}
+
+Widget _markedField(NoteTextController controller, TextField field) =>
+    NoteMarker.wrap(field, controller.runs, controller.defaults, controller.text.length, editing: true);
 
 class PostNoteCard extends StatelessWidget {
   final PostNote note;
@@ -89,9 +103,8 @@ class PostNoteCard extends StatelessWidget {
                       if (hasTitle || remove != null)
                         Row(children: [
                           Expanded(
-                              child: Text.rich(hasTitle ? title : body,
-                                  maxLines: hasTitle ? 2 : 4,
-                                  overflow: TextOverflow.ellipsis)),
+                              child: _markedText(note, hasTitle ? title : body, title: hasTitle,
+                                  maxLines: hasTitle ? 2 : 4)),
                           if (remove != null)
                             IconButton(
                               tooltip: AppLocalizations.of(context).remove,
@@ -102,8 +115,7 @@ class PostNoteCard extends StatelessWidget {
                       if (hasTitle && note.body.isNotEmpty)
                         const SizedBox(height: 8),
                       if ((hasTitle || remove == null) && note.body.isNotEmpty)
-                        Text.rich(body,
-                            maxLines: 4, overflow: TextOverflow.ellipsis),
+                        _markedText(note, body, maxLines: 4),
                       if (showMore) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -146,12 +158,12 @@ class _Reader extends StatelessWidget {
                 if (note.title.isNotEmpty)
                   Padding(
                       padding: const EdgeInsets.only(bottom: 18),
-                      child: Text.rich(displayNote(note, title: true),
+                      child: _markedText(note, displayNote(note, title: true), title: true,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: TypographyTokens.fontSize5))),
                 if (note.body.isNotEmpty)
-                  Text.rich(displayNote(note),
+                  _markedText(note, displayNote(note),
                       style: const TextStyle(
                           fontSize: TypographyTokens.fontSize3)),
               ],
@@ -472,7 +484,7 @@ class _NoteEditorState extends State<NoteEditor> {
                       ConstrainedBox(
                           constraints:
                               BoxConstraints(maxHeight: space.maxHeight * .55),
-                          child: TextField(
+                          child: _markedField(title, TextField(
                               controller: title,
                               focusNode: titleFocus,
                               maxLength: 160,
@@ -482,9 +494,9 @@ class _NoteEditorState extends State<NoteEditor> {
                               decoration: decoration(labels.ui(
                                   'ui_post_note_title', 'Title (optional)')),
                               textInputAction: TextInputAction.next,
-                              onChanged: (_) => _publish())),
+                              onChanged: (_) => _publish()))),
                     Expanded(
-                        child: TextField(
+                        child: _markedField(body, TextField(
                             controller: body,
                             focusNode: bodyFocus,
                             maxLines: null,
@@ -495,7 +507,7 @@ class _NoteEditorState extends State<NoteEditor> {
                             style: noteStyle(paper, body.defaults),
                             decoration: decoration(labels.ui(
                                 'ui_post_note_body', 'Start writing…')),
-                            onChanged: (_) => _publish())),
+                            onChanged: (_) => _publish()))),
                   ]);
                 }),
               )),

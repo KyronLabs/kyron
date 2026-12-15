@@ -91,7 +91,6 @@ TextStyle noteStyle(String paper, int bits, {bool title = false}) {
       if (bits & 8 != 0) TextDecoration.lineThrough,
     ]),
     decorationColor: color,
-    backgroundColor: highlighted ? const Color(0xffffea80) : null,
     color: color,
     height: 1.45,
   );
