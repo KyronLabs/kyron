@@ -464,6 +464,9 @@ jobs:
   # One Android release, published once after the build and verification jobs.
   publish:
     name: Publish the release
+    # The test line goes to Play internal testing only. Never promote its
+    # APKs to the public repository's latest release.
+    if: needs.checks.outputs.play-track == '' && github.ref_type == 'tag'
     needs: [checks, android]
     runs-on: ubuntu-latest
     permissions:
