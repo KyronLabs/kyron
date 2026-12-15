@@ -105,28 +105,34 @@ void main() {
       await tester.pump();
       expect(find.byType(LiveWaveform), findsOneWidget);
       await tester.tap(find.text('Pause'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Resume'), findsOneWidget);
       await tester.tap(find.text('Resume'));
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(LiveWaveform), findsOneWidget);
       await tester.tap(find.text('Stop'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(recorder.calls, ['start', 'pause', 'resume', 'stop']);
       expect(player.loaded, 'sample.m4a');
       expect(find.byType(VoiceWaveform), findsOneWidget);
       await tester.tap(find.byTooltip('Play'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(player.played, isTrue);
       if (chat) {
         await tester.tap(find.byType(KyronToggle));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(once.value, isTrue);
       } else {
         expect(find.byType(KyronToggle), findsNothing);
       }
       await tester.tap(find.byType(ActionButton));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       final media = await result;
       expect(media?.kind, MediaKind.voice);
       expect(media?.path, 'sample.m4a');
