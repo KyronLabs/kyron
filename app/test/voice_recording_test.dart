@@ -107,8 +107,8 @@ void main() {
       await tester.tap(find.text('Pause'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Resume'), findsOneWidget);
-      await tester.tap(find.text('Resume'));
+      expect(find.text('Continue'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(LiveWaveform), findsOneWidget);

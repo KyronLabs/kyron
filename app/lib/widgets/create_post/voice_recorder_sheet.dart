@@ -99,8 +99,7 @@ class _SheetState extends State<_Sheet> {
       await task();
     } catch (_) {
       if (mounted) {
-        setState(() => _failure = AppLocalizations.of(context)
-            .ui('voice_retry_action', 'Audio unavailable. Try again.'));
+        setState(() => _failure = AppLocalizations.of(context).tryAgain);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -141,8 +140,7 @@ class _SheetState extends State<_Sheet> {
     if (mounted) {
       unawaited(_player.play().catchError((Object _) {
         if (mounted) {
-          setState(() => _failure = AppLocalizations.of(context)
-              .ui('voice_retry_action', 'Audio unavailable. Try again.'));
+          setState(() => _failure = AppLocalizations.of(context).tryAgain);
         }
       }));
     }
@@ -361,7 +359,9 @@ class _SheetState extends State<_Sheet> {
           ? strings.ui('ui_dm_voice', 'Record a voice note')
           : strings.ui('voice_record_post', 'Record a voice post'),
       _Stage.recording => strings.ui('voice_recording', 'Recording…'),
-      _Stage.paused => strings.ui('voice_paused', 'Paused'),
+      _Stage.paused => chat
+          ? strings.ui('ui_dm_quote_voice', 'Voice note')
+          : strings.ui('create_voice_post', 'Voice post'),
       _Stage.recorded => chat
           ? strings.ui('voice_ready_send', 'Ready to send')
           : strings.ui('voice_ready_attach', 'Ready to attach'),
@@ -467,7 +467,7 @@ class _SheetState extends State<_Sheet> {
     );
 
     final onceLabel = strings.ui('ui_once_label', 'View once');
-    final pauseLabel = strings.ui('voice_pause', 'Pause');
+    final pauseLabel = strings.ui('ui_pause', 'Pause');
 
     Future<void> discardTake() async {
       if (!ready) {
@@ -503,8 +503,7 @@ class _SheetState extends State<_Sheet> {
               return ActionIconButton(
                 size: kMinInteractiveDimension,
                 filled: true,
-                tooltip:
-                    playing ? pauseLabel : strings.ui('voice_play', 'Play'),
+                tooltip: playing ? pauseLabel : strings.ui('ui_play', 'Play'),
                 onPressed: _busy ? null : () => _run(_preview),
                 icon: playing ? Iconsax.pause : Iconsax.play,
               );
@@ -513,7 +512,7 @@ class _SheetState extends State<_Sheet> {
         else if (!idle)
           ActionButton(
             paddedTarget: true,
-            label: live ? pauseLabel : strings.ui('voice_resume', 'Resume'),
+            label: live ? pauseLabel : strings.continueAction,
             icon: live ? Iconsax.pause : Iconsax.microphone_copy,
             kind: ActionButtonKind.outlined,
             onPressed: _busy ? null : () => _run(_togglePause),
@@ -557,6 +556,10 @@ class _SheetState extends State<_Sheet> {
                 ),
                 child: Row(
                   children: [
+                    if (_stage == _Stage.paused) ...[
+                      Icon(Iconsax.pause, semanticLabel: pauseLabel),
+                      const SizedBox(width: SpacingTokens.space8),
+                    ],
                     Expanded(
                       child: SheetTitle(title),
                     ),
