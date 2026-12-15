@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/screens/notifications_screen.dart
@@ -236,6 +237,13 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
   }
 
   void _open(NotificationModel row) {
+    if (!financialFeaturesEnabled &&
+        (row.type == NotificationType.gift ||
+            row.type == NotificationType.purchase ||
+            row.type == NotificationType.refund ||
+            row.type == NotificationType.withdrawal)) {
+      return;
+    }
     // Kyron's rows: what was decided is under Account status, and what came
     // of a report is with the rest of the reader's reports. The wallet rows
     // open the wallet, where the balance and the adjustments live.

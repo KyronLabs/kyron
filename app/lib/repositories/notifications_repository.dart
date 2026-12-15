@@ -1,4 +1,5 @@
 // lib/repositories/notifications_repository.dart
+import '../config/financial_features.dart';
 import '../models/notification_model.dart';
 import '../services/api_client.dart';
 
@@ -8,7 +9,9 @@ class NotificationsRepository {
   NotificationsRepository(this._api);
 
   /// The rows this app knows how to show, beyond the original four.
-  static const include = 'moderation,mentions,gifts';
+  static String get include => financialFeaturesEnabled
+      ? 'moderation,mentions,gifts'
+      : 'moderation,mentions';
 
   /// What other people did, newest first.
   Future<NotificationPage> list({

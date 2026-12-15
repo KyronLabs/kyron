@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { walletEnabled } from './common/guards/wallet.guard';
 import { AppModule } from './app.module';
 import {
   FastifyAdapter,
@@ -211,6 +212,11 @@ async function bootstrap() {
   // reads as a loopback-only bind and is the first thing anyone checks when a
   // platform reports the app is not reachable on 0.0.0.0.
   logger.log(`🚀 Kyron API (Fastify) listening on 0.0.0.0:${port}`);
+  logger.log(
+    walletEnabled()
+      ? 'User wallet endpoints enabled.'
+      : 'User wallet, gifting, purchases and payouts disabled.',
+  );
   // Said at boot so a deploy's logs show whether staff tools are guarded.
   logger.log(
     secondFactorRequired()

@@ -1,4 +1,5 @@
 // lib/routes.dart
+import 'config/financial_features.dart';
 import 'package:flutter/material.dart';
 
 import 'models/onboarding_model.dart';
@@ -136,6 +137,10 @@ class Routes {
   static const moderationAccount = '/moderation/account';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    if (!financialFeaturesEnabled &&
+        (settings.name == wallet || settings.name == walletTransactions)) {
+      return _page(const SettingsScreen());
+    }
     switch (settings.name) {
       case splash:
         return _page(const SplashScreen());

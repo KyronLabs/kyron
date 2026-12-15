@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
+import { WalletGuard } from '../../common/guards/wallet.guard';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { GooglePlayPurchasesService } from './google-play-purchases.service';
@@ -17,7 +18,7 @@ export class VerifyGooglePlayPurchaseDto {
 }
 
 @Controller('purchases/google-play')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, WalletGuard)
 export class GooglePlayPurchasesController {
   constructor(private readonly purchases: GooglePlayPurchasesService) {}
 
