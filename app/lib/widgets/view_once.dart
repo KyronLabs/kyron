@@ -140,19 +140,20 @@ class OpenedOnceBlur extends StatelessWidget {
   final List<Color>? tones;
   final Widget child;
 
-  const OpenedOnceBlur({super.key, required this.seed, this.tones, required this.child});
+  const OpenedOnceBlur(
+      {super.key, required this.seed, this.tones, required this.child});
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _GhostPainter(seed: seed, spent: true, tones: tones),
-    child: ColoredBox(
-      color: const Color(0x66000000),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: child,
-      ),
-    ),
-  );
+        painter: _GhostPainter(seed: seed, spent: true, tones: tones),
+        child: ColoredBox(
+          color: const Color(0x66000000),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: child,
+          ),
+        ),
+      );
 }
 
 /// A view-once picture or clip before it is opened, as its bubble holds it:

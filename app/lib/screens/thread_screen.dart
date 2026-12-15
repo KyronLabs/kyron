@@ -1539,11 +1539,13 @@ class _Bubble extends StatelessWidget {
         (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
         !_showsOnceTile(once) &&
         (mine ? once.openedCount > 0 : once.opened);
-    final ink = blurred ? Colors.white : message.failed
-        ? scheme.onSurface
-        : mine
-            ? scheme.onPrimary
-            : scheme.onSurface;
+    final ink = blurred
+        ? Colors.white
+        : message.failed
+            ? scheme.onSurface
+            : mine
+                ? scheme.onPrimary
+                : scheme.onSurface;
     final card = hasText && !message.unreadable ? message.linkCard : null;
     // A message that is only its card's address -- a post sent from Share --
     // shows the card alone: the address under it says nothing the card does
@@ -1552,76 +1554,75 @@ class _Bubble extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
 
     final content = Column(
-        // A card spans the bubble, whatever the length of its title.
-        crossAxisAlignment: card != null
-            ? CrossAxisAlignment.stretch
-            : CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (message.once != null && !_showsOnceTile(message.once!))
-            OnceLabel(
-              once: message.once!,
-              mine: mine,
-              group: group,
-              ink: ink,
-            ),
-          // Unframed: the bubble is the frame. In the sender's own bubble,
-          // which is filled with the accent, it is drawn in the bubble's ink
-          // -- in the accent it would be a waveform the colour of its page.
-          for (final voice in message.media.where((m) => m.isVoice)) ...[
-            VoicePostPlayer(
-              media: voice,
-              framed: false,
-              ink: mine && !message.failed ? scheme.onPrimary : null,
-            ),
-            if (hasText) const SizedBox(height: SpacingTokens.space8),
-          ],
-          // The link's card first, the words that carried it under it: the
-          // order a reader meets them in every messenger.
-          if (card != null)
-            LinkCard(
-              key: ValueKey('link-card-${message.id}'),
-              preview: card.asPreview,
-              image: card.image == null ? null : MemoryImage(card.image!),
-              ink: ink,
-              // A shade of whatever the bubble is, rather than a hairline
-              // inside an edge that is already there.
-              fill: mine && !message.failed
-                  ? Colors.black.withValues(alpha: 0.14)
-                  : scheme.onSurface.withValues(alpha: 0.05),
-              // The bubble's own corners clip it.
-              radius: 0,
-              placeholder: false,
-            ),
-          if (hasText && !onlyTheCard)
-            Padding(
-              padding: card == null
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              child: Text(
-                // Said, not shown as ciphertext, and set apart from anything
-                // somebody actually wrote: in italics, a step quieter.
-                message.awaitingKey
-                    ? AppLocalizations.of(context).ui(
-                        'ui_dm_waiting',
-                        'Waiting for this message. This may take a while.',
-                      )
-                    : message.unreadable
-                        ? AppLocalizations.of(context).ui(
-                            'ui_dm_unreadable',
-                            'This message cannot be read on this device.',
-                          )
-                        : message.body,
-                style: TextStyle(
-                  fontSize: TypographyTokens.fontSize3,
-                  height: 1.3,
-                  fontStyle: message.unreadable ? FontStyle.italic : null,
-                  color: message.unreadable ? ink.withValues(alpha: 0.7) : ink,
-                ),
+      // A card spans the bubble, whatever the length of its title.
+      crossAxisAlignment:
+          card != null ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (message.once != null && !_showsOnceTile(message.once!))
+          OnceLabel(
+            once: message.once!,
+            mine: mine,
+            group: group,
+            ink: ink,
+          ),
+        // Unframed: the bubble is the frame. In the sender's own bubble,
+        // which is filled with the accent, it is drawn in the bubble's ink
+        // -- in the accent it would be a waveform the colour of its page.
+        for (final voice in message.media.where((m) => m.isVoice)) ...[
+          VoicePostPlayer(
+            media: voice,
+            framed: false,
+            ink: mine && !message.failed ? scheme.onPrimary : null,
+          ),
+          if (hasText) const SizedBox(height: SpacingTokens.space8),
+        ],
+        // The link's card first, the words that carried it under it: the
+        // order a reader meets them in every messenger.
+        if (card != null)
+          LinkCard(
+            key: ValueKey('link-card-${message.id}'),
+            preview: card.asPreview,
+            image: card.image == null ? null : MemoryImage(card.image!),
+            ink: ink,
+            // A shade of whatever the bubble is, rather than a hairline
+            // inside an edge that is already there.
+            fill: mine && !message.failed
+                ? Colors.black.withValues(alpha: 0.14)
+                : scheme.onSurface.withValues(alpha: 0.05),
+            // The bubble's own corners clip it.
+            radius: 0,
+            placeholder: false,
+          ),
+        if (hasText && !onlyTheCard)
+          Padding(
+            padding: card == null
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            child: Text(
+              // Said, not shown as ciphertext, and set apart from anything
+              // somebody actually wrote: in italics, a step quieter.
+              message.awaitingKey
+                  ? AppLocalizations.of(context).ui(
+                      'ui_dm_waiting',
+                      'Waiting for this message. This may take a while.',
+                    )
+                  : message.unreadable
+                      ? AppLocalizations.of(context).ui(
+                          'ui_dm_unreadable',
+                          'This message cannot be read on this device.',
+                        )
+                      : message.body,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize3,
+                height: 1.3,
+                fontStyle: message.unreadable ? FontStyle.italic : null,
+                color: message.unreadable ? ink.withValues(alpha: 0.7) : ink,
               ),
             ),
-        ],
-      );
+          ),
+      ],
+    );
     return Container(
       constraints: BoxConstraints(maxWidth: width * 0.75),
       // A card sets the bubble's width -- the share of the screen a message's
@@ -1669,7 +1670,9 @@ class _Bubble extends StatelessWidget {
           bottomRight: mine ? below : _round,
         ),
       ),
-      child: blurred ? OpenedOnceBlur(seed: message.id, tones: onceTones, child: content) : content,
+      child: blurred
+          ? OpenedOnceBlur(seed: message.id, tones: onceTones, child: content)
+          : content,
     );
   }
 

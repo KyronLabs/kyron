@@ -79,20 +79,39 @@ void main() {
                 body: Center(
                     child: SizedBox(
                         width: 258,
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          OnceGhostTile(
-                              seed: 'm1',
-                              label: OnceLabel(once: ViewOnce(kind: MediaKind.image), mine:false, group:false, ink:Colors.white)),
-                          SizedBox(height: 16),
-                          ClipRRect(borderRadius:BorderRadius.all(Radius.circular(20)),child:OpenedOnceBlur(
-                              seed: 'm1',
-                              tones: [
-                                Color(0xff5090b0), Color(0xffd0b090), Color(0xff90b0d0),
-                                Color(0xff103050), Color(0xffb07050), Color(0xff305030)
-                              ],
-                              child: OnceLabel(once: ViewOnce(kind: MediaKind.image, opened:true),mine:false,group:false,ink:Colors.white))),
-                        ])))))));
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              OnceGhostTile(
+                                  seed: 'm1',
+                                  label: OnceLabel(
+                                      once: ViewOnce(kind: MediaKind.image),
+                                      mine: false,
+                                      group: false,
+                                      ink: Colors.white)),
+                              SizedBox(height: 16),
+                              ClipRRect(
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(20)),
+                                  child: OpenedOnceBlur(
+                                      seed: 'm1',
+                                      tones: [
+                                        Color(0xff5090b0),
+                                        Color(0xffd0b090),
+                                        Color(0xff90b0d0),
+                                        Color(0xff103050),
+                                        Color(0xffb07050),
+                                        Color(0xff305030)
+                                      ],
+                                      child: OnceLabel(
+                                          once: ViewOnce(
+                                              kind: MediaKind.image,
+                                              opened: true),
+                                          mine: false,
+                                          group: false,
+                                          ink: Colors.white))),
+                            ])))))));
     await shoot('blur');
     await tester.pumpWidget(const SizedBox.shrink());
 
