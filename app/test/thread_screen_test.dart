@@ -27,6 +27,7 @@ import 'package:kyron_app/services/message_vault.dart';
 import 'package:kyron_app/services/link_card_reader.dart';
 import 'package:kyron_app/models/message_link_card.dart';
 import 'package:kyron_app/utils/emoji_only.dart';
+import 'package:kyron_app/widgets/kyron_toggle.dart';
 import 'package:kyron_app/widgets/media_grid.dart';
 import 'package:kyron_app/widgets/overlap_stack.dart';
 
@@ -940,6 +941,14 @@ void main() {
       expect(find.byType(ConversationInfoScreen), findsOneWidget);
       expect(find.text('Ada'), findsWidgets);
       expect(find.text('Mute notifications'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KyronToggle &&
+              widget.semanticsLabel == 'Mute notifications',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Wallpaper'), findsWidgets);
     });
 
