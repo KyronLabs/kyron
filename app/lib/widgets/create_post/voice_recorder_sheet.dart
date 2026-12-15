@@ -13,7 +13,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../../models/post_media.dart';
-import '../action_button.dart';
+import '../post_action_colors.dart';
+import 'package:just_audio/just_audio.dart' as audio;
 import '../view_once.dart';
 import '../voice_waveform.dart';
 import '../app_sheet.dart';
@@ -59,9 +60,72 @@ class _Sheet extends StatefulWidget {
   State<_Sheet> createState() => _SheetState();
 }
 
-enum _Stage { idle, recording, recorded }
+enum _Stage { idle, recording, paused, recorded }
 
 class _SheetState extends State<_Sheet> {
+  final _player = audio.AudioPlayer();
+  bool _busy = false;
+  bool _loaded = false;
+
+  Future<void> _run(Future<void> Function() task) async {
+    if (_busy || !mounted) return;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await task();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _failure = AppLocalizations.of(context)
+            .ui('voice_retry_action', 'Audio unavailable. Try again.'));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _togglePause() async {
+    final pause = _stage == _Stage.recording;
+    if (pause) {
+      await _recorder.pause();
+      _clockRun.stop();
+    } else {
+      await _recorder.resume();
+      _clockRun.start();
+    }
+    if (!mounted) return;
+    setState(() {
+      _elapsed = _clockRun.elapsed;
+      _stage = pause ? _Stage.paused : _Stage.recording;
+    });
+    unawaited(HapticFeedback.selectionClick());
+  }
+
+  Future<void> _loadPreview() async {
+    await _player.setFilePath(_path!);
+    _loaded = true;
+  }
+
+  Future<void> _preview() async {
+    if (!_loaded) await _loadPreview();
+    if (!mounted) return;
+    if (_player.processingState == audio.ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    } else if (_player.playing) {
+      await _player.pause();
+      return;
+    }
+    if (mounted) {
+      unawaited(_player.play().catchError((Object _) {
+        if (mounted) {
+          setState(() => _failure = AppLocalizations.of(context)
+              .ui('voice_retry_action', 'Audio unavailable. Try again.'));
+        }
+      }));
+    }
+  }
+
   final AudioRecorder _recorder = AudioRecorder();
 
   _Stage _stage = _Stage.idle;
@@ -101,7 +165,7 @@ class _SheetState extends State<_Sheet> {
     super.initState();
     if (widget.forMessage) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _stage == _Stage.idle) unawaited(_start());
+        if (mounted && _stage == _Stage.idle) unawaited(_run(_start));
       });
     }
   }
@@ -110,6 +174,7 @@ class _SheetState extends State<_Sheet> {
   void dispose() {
     _ticker?.cancel();
     unawaited(_amplitudes?.cancel());
+    unawaited(_player.dispose());
     unawaited(_recorder.dispose());
     super.dispose();
   }
@@ -117,7 +182,9 @@ class _SheetState extends State<_Sheet> {
   Future<void> _start() async {
     setState(() => _failure = null);
 
-    if (!await _recorder.hasPermission()) {
+    final allowed = await _recorder.hasPermission();
+    if (!mounted) return;
+    if (!allowed) {
       setState(
         () => _failure = AppLocalizations.of(context).ui(
           'ui_voice_no_mic',
@@ -128,6 +195,7 @@ class _SheetState extends State<_Sheet> {
     }
 
     final directory = await getTemporaryDirectory();
+    if (!mounted) return;
     final path =
         '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
@@ -144,6 +212,7 @@ class _SheetState extends State<_Sheet> {
         path: path,
       );
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => _failure = AppLocalizations.of(context)
             .ui('ui_voice_start_failed', 'Could not start recording: {error}')
@@ -152,6 +221,7 @@ class _SheetState extends State<_Sheet> {
       return;
     }
 
+    if (!mounted) return;
     _path = path;
     _samples.clear();
     _elapsed = Duration.zero;
@@ -162,9 +232,9 @@ class _SheetState extends State<_Sheet> {
     _amplitudes =
         _recorder.onAmplitudeChanged(_sampleEvery).listen(_onAmplitude);
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (!mounted) return;
+      if (!mounted || _stage != _Stage.recording) return;
       setState(() => _elapsed = _clockRun.elapsed);
-      if (_elapsed >= _limit) unawaited(_stop());
+      if (_elapsed >= _limit) unawaited(_run(_stop));
     });
 
     unawaited(HapticFeedback.heavyImpact());
@@ -172,6 +242,7 @@ class _SheetState extends State<_Sheet> {
   }
 
   void _onAmplitude(Amplitude amplitude) {
+    if (_stage != _Stage.recording) return;
     // `current` is decibels, roughly -60 (silence) to 0 (clipping). Mapped
     // onto 0-100 so the bars are a percentage of full height rather than a
     // negative number nobody can draw.
@@ -201,6 +272,7 @@ class _SheetState extends State<_Sheet> {
       final path = await _recorder.stop();
       _path = path ?? _path;
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => _failure = AppLocalizations.of(context)
             .ui(
@@ -213,10 +285,15 @@ class _SheetState extends State<_Sheet> {
     }
 
     unawaited(HapticFeedback.lightImpact());
-    if (mounted) setState(() => _stage = _Stage.recorded);
+    if (!mounted) return;
+    setState(() => _stage = _Stage.recorded);
+    await _loadPreview();
   }
 
   Future<void> _discard() async {
+    await _player.stop();
+    _loaded = false;
+    if (!mounted) return;
     final path = _path;
     _path = null;
     _clockRun
@@ -251,83 +328,144 @@ class _SheetState extends State<_Sheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final strings = AppLocalizations.of(context);
+    final chat = widget.forMessage;
+    final ready = _stage == _Stage.recorded;
+    final idle = _stage == _Stage.idle;
+    final live = _stage == _Stage.recording;
+    final title = switch (_stage) {
+      _Stage.idle => chat
+          ? strings.ui('ui_dm_voice', 'Record a voice note')
+          : strings.ui('voice_record_post', 'Record a voice post'),
+      _Stage.recording => strings.ui('voice_recording', 'Recording…'),
+      _Stage.paused => strings.ui('voice_paused', 'Paused'),
+      _Stage.recorded => chat
+          ? strings.ui('voice_ready_send', 'Ready to send')
+          : strings.ui('voice_ready_attach', 'Ready to attach'),
+    };
+    const red = PostActionColors.like;
+    final ink = chat ? scheme.onSurface : Colors.black;
+    final clock = TextStyle(
+      color: ink,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        SpacingTokens.space20,
-        0,
-        SpacingTokens.space20,
-        SpacingTokens.space24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                    switch (_stage) {
-                      _Stage.idle => widget.forMessage
-                          ? AppLocalizations.of(context)
-                              .ui('ui_dm_voice', 'Record a voice note')
-                          : AppLocalizations.of(context)
-                              .ui('voice_record_post', 'Record a voice post'),
-                      _Stage.recording => AppLocalizations.of(
-                          context,
-                        ).ui('voice_recording', 'Recording…'),
-                      _Stage.recorded => widget.forMessage
-                          ? AppLocalizations.of(context)
-                              .ui('voice_ready_send', 'Ready to send')
-                          : AppLocalizations.of(context)
-                              .ui('voice_ready_attach', 'Ready to attach'),
-                    },
-                    style: Theme.of(context).textTheme.titleMedium),
-              ),
-              if (_stage != _Stage.recording)
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(AppLocalizations.of(context).cancel),
-                ),
-            ],
-          ),
-          const SizedBox(height: SpacingTokens.space16),
-          Container(
-            height: 68,
-            padding: const EdgeInsets.symmetric(
-              horizontal: SpacingTokens.space16,
+    Widget wave(Duration position) {
+      final length = _player.duration ?? _elapsed;
+      final progress = length.inMilliseconds == 0
+          ? 0.0
+          : (position.inMilliseconds / length.inMilliseconds).clamp(0.0, 1.0);
+      return LayoutBuilder(builder: (context, bounds) {
+        void seek(double x) {
+          if (!_loaded || bounds.maxWidth <= 0) return;
+          unawaited(_player.seek(length * (x / bounds.maxWidth).clamp(0.0, 1.0)));
+        }
+
+        if (idle) {
+          return Center(child: Text(
+            strings.ui('ui_voice_limit', 'Up to ten minutes.'),
+            style: clock,
+          ));
+        }
+        if (live) {
+          return LiveWaveform(
+            levels: _samples,
+            sampleEvery: _sampleEvery,
+            color: ink,
+          );
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: ready ? (d) => seek(d.localPosition.dx) : null,
+          onHorizontalDragUpdate: ready ? (d) => seek(d.localPosition.dx) : null,
+          child: Stack(fit: StackFit.expand, children: [
+            VoiceWaveform(
+              levels: VoiceWaveform.downsample(_samples, VoiceWaveform.maxBars),
+              progress: ready ? progress : 1,
+              color: ink,
+              trackColor: ink.withValues(alpha: 0.32),
             ),
+            if (ready)
+              Align(
+                alignment: Alignment(progress * 2 - 1, 0),
+                child: Container(width: 2, color: red),
+              ),
+          ]),
+        );
+      });
+    }
+
+    final display = StreamBuilder<Duration>(
+      stream: _player.positionStream,
+      builder: (context, snapshot) {
+        final position = ready && _loaded
+            ? snapshot.data ?? Duration.zero
+            : Duration.zero;
+        if (chat) {
+          return SizedBox(height: 52, child: Row(children: [
+            Expanded(child: wave(position)),
+            const SizedBox(width: 12),
+            Text(_clock(_elapsed), style: clock),
+          ]));
+        }
+        return AspectRatio(
+          aspectRatio: 16 / 9,
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(RadiusTokens.radiusMd),
-            ),
-            child: Center(child: _waveformView(scheme)),
-          ),
-          const SizedBox(height: SpacingTokens.space12),
-          Text(
-            _clock(_elapsed),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: TypographyTokens.fontSize3,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              color: _stage == _Stage.recording
-                  ? scheme.error
-                  : scheme.onSurface.withValues(alpha: 0.7),
-            ),
-          ),
-          if (_failure != null) ...[
-            const SizedBox(height: SpacingTokens.space12),
-            Text(
-              _failure!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: TypographyTokens.fontSize2,
-                color: scheme.error,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFC398), Color(0xFFFFDCE1), Color(0xFFCDBBFA)],
               ),
             ),
-          ],
-          const SizedBox(height: SpacingTokens.space20),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                Expanded(child: wave(position)),
+                const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text(_clock(ready ? position : _elapsed), style: clock),
+                  Text(_clock(ready ? _elapsed : _limit), style: clock),
+                ]),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+
+    return PopScope(
+      canPop: idle && !_busy,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            if (idle || ready)
+              IconButton(
+                tooltip: strings.cancel,
+                icon: const Icon(Iconsax.close_circle_copy),
+                onPressed: _busy ? null : () => _run(() async {
+                  if (ready) await _discard();
+                  if (mounted) Navigator.pop(context);
+                }),
+              ),
+            Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+            if (ready && !chat)
+              FilledButton(
+                onPressed: _busy ? null : _use,
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.onSurface,
+                  foregroundColor: scheme.surface,
+                ),
+                child: Text(strings.ui('voice_attach', 'Attach')),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          display,
+          if (_failure != null) Text(_failure!, style: TextStyle(color: scheme.error)),
+          const SizedBox(height: 12),
           if (_stage == _Stage.recorded && widget.viewOnce != null) ...[
             ValueListenableBuilder<bool>(
               valueListenable: widget.viewOnce!,
@@ -350,88 +488,75 @@ class _SheetState extends State<_Sheet> {
             ),
             const SizedBox(height: SpacingTokens.space8),
           ],
-          switch (_stage) {
-            _Stage.idle => ActionButton(
-                label: AppLocalizations.of(context).literalstartRecording,
-                icon: Iconsax.microphone_copy,
-                expand: true,
-                onPressed: _start,
+          Wrap(alignment: WrapAlignment.spaceEvenly, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (!idle)
+              IconButton(
+                tooltip: strings.literalrecordAgain,
+                onPressed: _busy ? null : () => _run(() async {
+                  if (!ready) {
+                    await _recorder.cancel();
+                    _ticker?.cancel();
+                    await _amplitudes?.cancel();
+                    _amplitudes = null;
+                  }
+                  if (mounted) await _discard();
+                }),
+                icon: const Icon(Iconsax.trash_copy),
               ),
-            _Stage.recording => ActionButton(
-                label: AppLocalizations.of(context).ui('voice_stop', 'Stop'),
-                icon: Iconsax.stop,
-                expand: true,
-                destructive: true,
-                onPressed: _stop,
-              ),
-            _Stage.recorded => Row(
-                children: [
-                  Expanded(
-                    child: ActionButton(
-                      label: AppLocalizations.of(context).literalrecordAgain,
-                      icon: Iconsax.refresh_copy,
-                      kind: ActionButtonKind.outlined,
-                      expand: true,
-                      onPressed: _discard,
+            if (ready)
+              StreamBuilder<audio.PlayerState>(
+                stream: _player.playerStateStream,
+                builder: (context, state) {
+                  final playing = state.data?.playing == true &&
+                      state.data?.processingState != audio.ProcessingState.completed;
+                  return IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.onSurface,
+                      foregroundColor: scheme.surface,
+                      minimumSize: const Size.square(56),
                     ),
-                  ),
-                  const SizedBox(width: SpacingTokens.space12),
-                  Expanded(
-                    child: ActionButton(
-                      label: widget.forMessage
-                          ? AppLocalizations.of(context).send
-                          : AppLocalizations.of(context)
-                              .ui('voice_attach', 'Attach'),
-                      icon: widget.forMessage
-                          ? Iconsax.send_1
-                          : Iconsax.tick_circle_copy,
-                      expand: true,
-                      onPressed: _use,
-                    ),
-                  ),
-                ],
+                    tooltip: playing ? strings.ui('voice_pause', 'Pause')
+                        : strings.ui('voice_play', 'Play'),
+                    onPressed: _busy ? null : () => _run(_preview),
+                    icon: Icon(playing ? Iconsax.pause : Iconsax.play),
+                  );
+                },
+              )
+            else if (_stage == _Stage.paused)
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: red),
+                onPressed: _busy ? null : () => _run(_togglePause),
+                icon: const Icon(Iconsax.microphone_copy),
+                label: Text(strings.ui('voice_resume', 'Resume')),
+              )
+            else
+              IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: red,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.square(56),
+                ),
+                tooltip: idle ? strings.literalstartRecording
+                    : strings.ui('voice_pause', 'Pause'),
+                onPressed: _busy ? null : () => _run(idle ? _start : _togglePause),
+                icon: Icon(live ? Iconsax.pause : Iconsax.microphone_copy),
               ),
-          },
-        ],
+            if (!idle && !ready)
+              TextButton.icon(
+                onPressed: _busy ? null : () => _run(_stop),
+                icon: const Icon(Iconsax.stop),
+                label: Text(strings.ui('voice_stop', 'Stop')),
+              ),
+            if (ready && chat)
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
+                tooltip: strings.send,
+                onPressed: _busy ? null : _use,
+                icon: const Icon(Iconsax.send_1),
+              ),
+          ]),
+        ]),
       ),
-    );
-  }
-
-  /// The bars, or a line saying why there are none yet.
-  ///
-  /// While recording they scroll, newest at the right, so the row moves with
-  /// the voice. Once stopped they are the whole recording at rest, which is
-  /// what the post will carry.
-  Widget _waveformView(ColorScheme scheme) {
-    if (_samples.isEmpty) {
-      return Text(
-        _stage == _Stage.idle
-            ? AppLocalizations.of(context)
-                .ui('ui_voice_limit', 'Up to ten minutes.')
-            : AppLocalizations.of(context)
-                .ui('ui_voice_listening', 'Listening…'),
-        style: TextStyle(
-          fontSize: TypographyTokens.fontSize2,
-          color: scheme.onSurface.withValues(alpha: 0.55),
-        ),
-      );
-    }
-
-    if (_stage == _Stage.recording) {
-      return LiveWaveform(
-        levels: _samples,
-        sampleEvery: _sampleEvery,
-        color: scheme.primary,
-      );
-    }
-
-    return VoiceWaveform(
-      levels: VoiceWaveform.downsample(_samples, VoiceWaveform.maxBars),
-      // Nothing has played yet, so nothing is filled in.
-      progress: 0,
-      smoothing: Duration.zero,
-      color: scheme.primary,
-      trackColor: scheme.onSurface.withValues(alpha: 0.25),
     );
   }
 
