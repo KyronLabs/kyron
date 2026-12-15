@@ -174,6 +174,8 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     // enableEdgeToEdge() in MainActivity. It came in androidx.activity 1.8;
     // named here rather than left to whichever version the plugins happen to
     // pull in.
