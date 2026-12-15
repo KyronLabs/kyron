@@ -3,16 +3,45 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/post_note.dart';
+import 'package:kyron_app/widgets/action_button.dart';
 import 'package:kyron_app/widgets/note_text.dart';
 import 'package:kyron_app/widgets/post_note_card.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 void main() {
-  test('four solid papers and their default inks', () {
+  test('five solid papers and their default inks', () {
     expect(paperColors.values.map((c) => c.toARGB32()),
-        [0xff5e6166, 0xff303c3c, 0xfffcdf2c, 0xfffeeedf]);
+        [0xfff2f3f6, 0xff5e6166, 0xff303c3c, 0xfffcdf2c, 0xfffeeedf]);
     expect(PostNote.papers.map((k) => noteStyle(k, 0).color?.toARGB32()),
-        [0xffee2162, 0xffee2162, 0xff000000, 0xffff0000]);
+        [0xff201d32, 0xffee2162, 0xffee2162, 0xff000000, 0xffff0000]);
+  });
+
+  testWidgets('Done aligns with the paper in both directions', (tester) async {
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(MaterialApp(
+        theme: KyronTheme.lightTheme,
+        home: Directionality(
+          textDirection: direction,
+          child: NoteEditor(
+            initial: const PostNote(body: 'Text', paper: 'classic'),
+            onChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final screen = tester.getRect(find.byType(Scaffold));
+      final done = tester.getRect(find.byType(ActionButton));
+      final sheet = tester.getRect(find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == const Color(0xfff2f3f6),
+      ));
+      expect(sheet.left - screen.left, 16);
+      expect(screen.right - sheet.right, 16);
+      if (direction == TextDirection.ltr) {
+        expect(done.right, sheet.right);
+      } else {
+        expect(done.left, sheet.left);
+      }
+    }
   });
 
   test('reversed selections layer marks and edits shift UTF-16 ranges', () {

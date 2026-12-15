@@ -109,7 +109,7 @@ void main() {
       await tester.tap(find.byType(PostNoteCard));
       await tester.pumpAndSettle();
       await shoot('note-$paper-editor');
-      if (paper == 'cream' || paper == 'pine') {
+      if (paper == 'cream' || paper == 'pine' || paper == 'classic') {
         await tester
             .tap(find.byTooltip(paper == 'cream' ? 'Typeface' : 'Colours'));
         await tester.pumpAndSettle();

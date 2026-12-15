@@ -19,7 +19,7 @@ class _Paper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = solidPaper(paper);
-    final ink = inks[defaultInk(key) - 1];
+    final ink = noteInk(key, 0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(
@@ -109,7 +109,7 @@ class _Reader extends StatelessWidget {
       appBar: KyronAppBar(title: Text(noteLabel(context))),
       body: SafeArea(
           child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(SpacingTokens.space16),
         child: _Paper(
             note.paper,
             SelectionArea(
@@ -388,8 +388,7 @@ class _NoteEditorState extends State<NoteEditor> {
                   child: Text('A',
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color:
-                              inks[(ink == 0 ? defaultInk(paper) : ink) - 1]))),
+                          color: noteInk(paper, ink)))),
               panel == 2,
               () => setState(() => panel = panel == 2 ? 0 : 2)),
         ]),
@@ -413,16 +412,20 @@ class _NoteEditorState extends State<NoteEditor> {
         contentPadding: EdgeInsets.zero);
     return Scaffold(
       appBar: KyronAppBar(title: Text(noteLabel(context)), actions: [
-        ActionButton(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: SpacingTokens.space16),
+          child: ActionButton(
             label: labels.done,
             compact: true,
-            onPressed: () => Navigator.pop(context)),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
       ]),
       body: SafeArea(
           child: Column(children: [
         Expanded(
             child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(SpacingTokens.space16),
           child: _Paper(
               paper,
               Padding(

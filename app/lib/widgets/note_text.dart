@@ -18,6 +18,7 @@ const inks = [
   Color(0xff303c3c)
 ];
 const paperColors = {
+  'classic': Color(0xfff2f3f6),
   'graphite': Color(0xff5e6166),
   'pine': Color(0xff303c3c),
   'lemon': Color(0xfffcdf2c),
@@ -30,10 +31,15 @@ String solidPaper(String value) => switch (value) {
       _ => paperColors.containsKey(value) ? value : 'graphite',
     };
 int defaultInk(String paper) => switch (solidPaper(paper)) {
-      'lemon' => 3,
+      'classic' || 'lemon' => 3,
       'cream' => 4,
       _ => 1,
     };
+
+Color noteInk(String paper, int ink) {
+  if (paper == 'classic' && ink == 0) return const Color(0xff201d32);
+  return inks[(ink == 0 ? defaultInk(paper) : ink) - 1];
+}
 
 int mergeStyle(int base, int extra) {
   var result = base | (extra & 31);
@@ -48,9 +54,7 @@ TextStyle noteStyle(String paper, int bits, {bool title = false}) {
   final size = (bits & sizeMask) >> 8;
   final ink = (bits & inkMask) >> 11;
   final highlighted = bits & 16 != 0;
-  final color = highlighted
-      ? Colors.black
-      : inks[(ink == 0 ? defaultInk(paper) : ink) - 1];
+  final color = highlighted ? Colors.black : noteInk(paper, ink);
   return TextStyle(
     fontFamily: noteFonts[face > 0 && face <= 4 ? face - 1 : 0],
     fontSize: noteSizes[size > 0 && size <= 5 ? size - 1 : (title ? 3 : 1)],

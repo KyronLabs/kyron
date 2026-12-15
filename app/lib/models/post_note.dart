@@ -1,9 +1,8 @@
 /// A note belongs to its post, including in the draft and retry queue.
 class PostNote {
-  static const papers = ['graphite', 'pine', 'lemon', 'cream'];
+  static const papers = ['classic', 'graphite', 'pine', 'lemon', 'cream'];
   static const supported = [
     ...papers,
-    'classic',
     'sticky',
     'stationery',
     'aurora',
