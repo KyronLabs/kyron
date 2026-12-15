@@ -8,6 +8,8 @@ import 'package:kyron_app/providers/gifts_provider.dart';
 import 'package:kyron_app/providers/payouts_provider.dart';
 import 'package:kyron_app/repositories/gifts_repository.dart';
 import 'package:kyron_app/repositories/payouts_repository.dart';
+import 'package:kyron_app/screens/browser/browser_engine.dart';
+import 'package:kyron_app/screens/browser/browser_route.dart';
 import 'package:kyron_app/screens/payouts_screen.dart';
 import 'package:kyron_app/screens/wallet_withdrawal_detail_screen.dart';
 import 'package:kyron_app/widgets/action_button.dart';
@@ -21,14 +23,19 @@ class _Payouts extends Fake implements PayoutsRepository {
     this.withdrawalList,
     this.onRequest,
     this.quoteFor,
+    this.countries = const ['GH'],
+    this.onSetup,
   });
 
   final List<PayoutDestination>? destinationList;
   final List<CreatorWithdrawal>? withdrawalList;
   final CreatorWithdrawal? Function(String, int)? onRequest;
   final WithdrawalQuote? Function(String, int)? quoteFor;
+  final List<String> countries;
+  final PayoutMethodSetup? Function(String)? onSetup;
 
   final List<({String destinationId, int coinAmount})> requested = [];
+  final List<String> setupCountries = [];
 
   Object _refusal() => DioException(
         requestOptions: RequestOptions(path: '/payouts/withdrawals'),
@@ -63,6 +70,21 @@ class _Payouts extends Fake implements PayoutsRepository {
   @override
   Future<List<CreatorWithdrawal>> withdrawals() async =>
       withdrawalList ?? const [];
+
+  @override
+  Future<List<String>> supportedPayoutCountries() async => countries;
+
+  @override
+  Future<PayoutMethodSetup> startPayoutMethodSetup({
+    required String countryCode,
+  }) async {
+    setupCountries.add(countryCode);
+    final made = onSetup?.call(countryCode);
+    if (made == null) {
+      throw _refusal();
+    }
+    return made;
+  }
 
   @override
   Future<CreatorWithdrawal> request({
@@ -117,6 +139,45 @@ GiftWallet _wallet({int? available}) => GiftWallet(
       earned: 200,
       withdrawableEarned: 200,
       availableEarned: available,
+    );
+
+/// A browser engine that draws nothing, so tapping "Add payout method" can
+/// open the hosted page without a real web view, which asserts on
+/// construction in a test.
+class _NoEngine implements BrowserEngine {
+  @override
+  Widget view() => const SizedBox.expand();
+
+  @override
+  Future<void> load(Uri url) async {}
+
+  @override
+  Future<void> reload() async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> goBack() async {}
+
+  @override
+  Future<void> goForward() async {}
+
+  @override
+  void dispose() {}
+}
+
+void _useNoBrowserEngine() {
+  BrowserRoute.engineFactory = (tab, host) => _NoEngine();
+  addTearDown(() {
+    BrowserRoute.engineFactory = WebViewEngine.new;
+  });
+}
+
+PayoutMethodSetup _setup() => PayoutMethodSetup(
+      url: 'https://connect.bachs.io/setup/example',
+      expiresAt: DateTime(2026, 12, 20, 12, 0),
+      accountStatus: 'PENDING',
     );
 
 Future<void> _pump(
@@ -175,6 +236,46 @@ void main() {
       find.widgetWithText(ActionButton, 'Request a withdrawal'),
     );
     expect(button.onPressed, isNull);
+  });
+
+  testWidgets('adds a payout method in the one supported country', (
+    tester,
+  ) async {
+    _useNoBrowserEngine();
+    final payouts = _Payouts(onSetup: (_) => _setup());
+    await _pump(
+      tester,
+      wallet: _wallet(available: 0),
+      payouts: payouts,
+    );
+
+    await tester.tap(find.text('Add payout method'));
+    await tester.pumpAndSettle();
+
+    expect(payouts.setupCountries, ['GH']);
+    expect(find.text('Choose your payout country'), findsNothing);
+  });
+
+  testWidgets('asks which country when several are supported', (tester) async {
+    _useNoBrowserEngine();
+    final payouts = _Payouts(
+      countries: ['GH', 'NG', 'US'],
+      onSetup: (_) => _setup(),
+    );
+    await _pump(
+      tester,
+      wallet: _wallet(available: 0),
+      payouts: payouts,
+    );
+
+    await tester.tap(find.text('Add payout method'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose your payout country'), findsOneWidget);
+
+    await tester.tap(find.text('NG'));
+    await tester.pumpAndSettle();
+
+    expect(payouts.setupCountries, ['NG']);
   });
 
   testWidgets('re-recorded destinations collapse into one choice', (

@@ -10,7 +10,10 @@ import {
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { CreatorConnectService } from './creator-connect.service';
-import { CreatorWithdrawalsService } from './creator-withdrawals.service';
+import {
+  CreatorWithdrawalsService,
+  readPayoutSupportedCountries,
+} from './creator-withdrawals.service';
 import {
   QuoteWithdrawalDto,
   RequestWithdrawalDto,
@@ -34,6 +37,16 @@ export class PayoutsController {
   @Get('destinations')
   destinations(@Req() request: AuthRequest) {
     return this.withdrawals.listDestinations(request.user.id);
+  }
+
+  /**
+   * The countries a payout method can be recorded in, asked for rather than
+   * guessed from the device: a creator in Ghana whose phone is set to en_US
+   * must still reach the hosted setup page.
+   */
+  @Get('payout-methods/supported-countries')
+  supportedPayoutCountries() {
+    return { countries: readPayoutSupportedCountries() ?? [] };
   }
 
   /**

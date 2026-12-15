@@ -118,7 +118,11 @@ in the target environment. What is built so far:
 - `CreatorConnectedAccount` (one per creator per provider, marketplace
   shape: `dashboard: none`, losses on the platform, payouts capability
   requested), opened idempotently when the creator taps "add payout
-  method" (`POST /payouts/payout-methods/setup`, creator-facing).
+  method" (`POST /payouts/payout-methods/setup`, creator-facing). The
+  payout country is asked, not guessed: the app reads
+  `GET /payouts/payout-methods/supported-countries` and uses the single
+  supported country outright or offers the choice in a sheet, with the
+  device's region only prefilling it.
 - The hosted `payout_destination` account link, minted per request with an
   idempotency key and opened immediately from the app's in-app browser.
   Kyron stores the account reference and nothing else.
