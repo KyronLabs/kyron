@@ -76,9 +76,20 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
   /// refreshed so an approved destination appears without a restart.
   Future<void> _addPayoutMethod(BuildContext context) async {
     try {
-      final setup = await ref
-          .read(payoutsRepositoryProvider)
-          .startPayoutMethodSetup(countryCode: _deviceCountry());
+      final repository = ref.read(payoutsRepositoryProvider);
+      final countries = await repository.supportedPayoutCountries();
+      if (!context.mounted) return;
+      // One corridor answers itself; several are the creator's choice, with
+      // the device's region only prefilling it. An empty list is left to the
+      // server, which refuses with the reason it knows.
+      final country = countries.length == 1
+          ? countries.single
+          : countries.isEmpty
+              ? _deviceCountry()
+              : await _chooseCountry(context, countries);
+      if (country == null || !context.mounted) return;
+      final setup =
+          await repository.startPayoutMethodSetup(countryCode: country);
       if (!context.mounted) return;
       // The link runs out in minutes, so it is followed the moment it is
       // minted; when the hosted page is left, the list is refreshed so an
@@ -89,6 +100,22 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
       if (!context.mounted) return;
       Toast.show(context, describeApiError(error, sessionIsLive: true));
     }
+  }
+
+  /// Asks which country the payout method will live in. The device's region
+  /// only preselects; the choice stays the creator's.
+  Future<String?> _chooseCountry(
+    BuildContext context,
+    List<String> countries,
+  ) {
+    final prefill = _deviceCountry();
+    return showAppSheet<String>(
+      context: context,
+      builder: (context) => _PayoutCountrySheet(
+        countries: countries,
+        preselected: countries.contains(prefill) ? prefill : countries.first,
+      ),
+    );
   }
 
   /// The country the hosted page asks about, from the device locale; a
@@ -340,6 +367,54 @@ String _coins(BuildContext context, int count) {
   return strings
       .ui('ui_gift_coins', r'$count coins')
       .replaceAll(r'$count', numbers.format(count));
+}
+
+/// Which country the payout method will live in. A short list today; the
+/// point is that the answer is given, not read off the device.
+class _PayoutCountrySheet extends StatelessWidget {
+  const _PayoutCountrySheet({
+    required this.countries,
+    required this.preselected,
+  });
+
+  final List<String> countries;
+  final String preselected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SpacingTokens.space16,
+            SpacingTokens.space16,
+            SpacingTokens.space16,
+            SpacingTokens.space4,
+          ),
+          child: Text(
+            strings.ui(
+              'ui_payouts_country_title',
+              'Choose your payout country',
+            ),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        for (final country in countries)
+          ListTile(
+            title: Text(country),
+            trailing: country == preselected
+                ? Icon(Iconsax.tick_circle_copy,
+                    color: Theme.of(context).colorScheme.primary)
+                : null,
+            onTap: () => Navigator.of(context).pop(country),
+          ),
+        const SizedBox(height: SpacingTokens.space8),
+      ],
+    );
+  }
 }
 
 class _RequestWithdrawalSheet extends ConsumerStatefulWidget {

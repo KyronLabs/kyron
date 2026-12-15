@@ -34,6 +34,18 @@ class PayoutsRepository {
         .toList();
   }
 
+  /// The countries a payout method can be recorded in, asked from the server
+  /// rather than read off the device: a creator in Ghana whose phone is set
+  /// to en_US must still reach the hosted setup page.
+  Future<List<String>> supportedPayoutCountries() async {
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      '/payouts/payout-methods/supported-countries',
+    );
+    final rows = res.data?['countries'];
+    if (rows is! List<dynamic>) return const [];
+    return rows.whereType<String>().toList();
+  }
+
   /// Asks for a short-lived link to the provider's hosted payout destination
   /// page. [requestId] makes a retried ask answer with the same link instead
   /// of minting a second one. The details the creator gives on that page
