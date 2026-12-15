@@ -807,6 +807,8 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> képernyő"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("Új e-mail-cím"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Új jelszó"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Tovább olvasom"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Jegyzet"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Cím (nem kötelező)"),

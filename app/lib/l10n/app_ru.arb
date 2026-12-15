@@ -379,6 +379,7 @@
   "nameScreen": "Экран <name>",
   "newEmailAddress": "Новый адрес почты",
   "newPassword": "Новый пароль",
+  "ui_note_read_more": "Читать дальше",
   "ui_post_note": "Заметка",
   "ui_post_note_title": "Заголовок (необязательно)",
   "ui_post_note_body": "Начните писать…",

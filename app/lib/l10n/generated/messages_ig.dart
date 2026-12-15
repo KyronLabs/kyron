@@ -776,6 +776,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Adreesị email ọhụrụ"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Paswọọdụ ọhụrụ"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Gụkwuo"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Ihe odide"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Aha (ọ bụrụ na ịchọrọ)"),

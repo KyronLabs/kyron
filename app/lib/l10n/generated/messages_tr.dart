@@ -799,6 +799,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Yeni e-posta adresi"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Yeni şifre"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Devamını oku"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Not"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Başlık (isteğe bağlı)"),

@@ -44,7 +44,7 @@ const notBanned = {
 
 /** A post as the feed returns it, with just enough of its author to render. */
 export interface FeedPost {
-  note?: { title: string; body: string; paper: string };
+  note?: { title: string; body: string; paper: string; format?: number[] };
   id: string;
   content: string;
   createdAt: Date;
@@ -404,6 +404,9 @@ export class FeedService {
     ) {
       throw new BadRequestException('Invalid note length.');
     }
+    if (input.note?.format?.length) {
+      validateNoteFormat(input.note);
+    }
     if (!content && media.length === 0 && !poll && !input.note) {
       throw new BadRequestException('A post needs text or an attachment.');
     }
@@ -437,7 +440,8 @@ export class FeedService {
           authorId,
           content,
           ...(input.note && {
-            noteTitle: input.note.title.trim(),
+            noteTitle: input.note.title,
+            noteFormat: input.note.format ?? [],
             noteBody: input.note.body,
             notePaper: input.note.paper,
           }),
@@ -3152,6 +3156,7 @@ export class FeedService {
    */
   private shapeFor(viewerId: string) {
     return {
+      noteFormat: true,
       noteTitle: true,
       noteBody: true,
       notePaper: true,
@@ -3288,6 +3293,7 @@ export class FeedService {
           title: row.noteTitle ?? '',
           body: row.noteBody,
           paper: row.notePaper ?? 'classic',
+          ...(row.noteFormat?.length ? { format: row.noteFormat } : {}),
         },
       }),
       createdAt: row.createdAt,
@@ -3384,6 +3390,7 @@ interface PollRow {
 }
 
 interface PostRow {
+  noteFormat?: number[];
   noteTitle?: string | null;
   noteBody?: string | null;
   notePaper?: string | null;
@@ -3525,4 +3532,43 @@ function normalisePoll(
   }
 
   return { options, durationMinutes: minutes };
+}
+
+// First value stores document defaults. Sorted triples use UTF-16 offsets
+// within the title (0..160) or body (starting at 161) and a style bitmask.
+export function validateNoteFormat(note: NonNullable<FeedPost['note']>) {
+  const values = note.format ?? [];
+  if (!values.length) return;
+  const fail = () => {
+    throw new BadRequestException('Invalid note formatting.');
+  };
+  const valid = (style: number) =>
+    Number.isInteger(style) &&
+    style >= 0 &&
+    style <= 16383 &&
+    ((style >> 5) & 7) <= 5 &&
+    ((style >> 8) & 7) <= 5;
+  if (values.length % 3 !== 1 || values.length > 12289 || !valid(values[0])) {
+    fail();
+  }
+  let last = 0;
+  for (let i = 1; i < values.length; i += 3) {
+    const start = values[i];
+    const end = values[i + 1];
+    const base = start >= 161 ? 161 : 0;
+    const text = base ? note.body : note.title;
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < last ||
+      start >= end ||
+      end > base + text.length ||
+      !valid(values[i + 2]) ||
+      /[\uDC00-\uDFFF]/.test(text.charAt(start - base)) ||
+      /[\uDC00-\uDFFF]/.test(text.charAt(end - base))
+    ) {
+      fail();
+    }
+    last = end;
+  }
 }

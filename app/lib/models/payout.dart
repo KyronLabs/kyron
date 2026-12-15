@@ -1,7 +1,10 @@
 // lib/models/payout.dart
 
-/// A payout destination staff recorded with the provider. Creators cannot
-/// create these themselves; they only appear here as verified facts.
+/// A payout destination on the provider. Staff record some against the
+/// platform balance; a creator can also add one themselves through the
+/// provider's hosted page, and those arrive here once the provider's own
+/// verdict approves them. Creators only ever see verified facts, never raw
+/// account details.
 class PayoutDestination {
   static const _carrierNames = {
     'MTN': 'MTN MoMo',
@@ -16,6 +19,13 @@ class PayoutDestination {
   final String? bankCode;
   final String? accountLast4;
   final String status;
+  final bool providerUsable;
+
+  /// True when the creator recorded this destination themselves through the
+  /// provider's hosted page. Such a destination is verified by the provider,
+  /// but payouts to it are not available yet, so it never offers itself as a
+  /// withdrawal target.
+  final bool selfRecorded;
   final DateTime createdAt;
 
   const PayoutDestination({
@@ -26,6 +36,8 @@ class PayoutDestination {
     this.bankCode,
     this.accountLast4,
     required this.status,
+    this.providerUsable = false,
+    this.selfRecorded = false,
     required this.createdAt,
   });
 
@@ -54,6 +66,10 @@ class PayoutDestination {
       bankCode: bankCode is String ? bankCode : null,
       accountLast4: accountLast4 is String ? accountLast4 : null,
       status: status,
+      providerUsable: json['providerUsable'] is bool
+          ? json['providerUsable'] as bool
+          : false,
+      selfRecorded: json['connectedAccountId'] is String,
       createdAt: DateTime.parse(createdAt),
     );
   }
@@ -72,6 +88,35 @@ class PayoutDestination {
       return tail == null ? carrier : '$carrier ••$tail';
     }
     return tail == null ? countryCode : '$countryCode ••$tail';
+  }
+}
+
+/// A short-lived link to the provider's hosted payout destination page. The
+/// creator gives their bank or wallet details on that page, never to Kyron;
+/// the verdict travels back through the provider's own event.
+class PayoutMethodSetup {
+  final String url;
+  final DateTime expiresAt;
+  final String accountStatus;
+
+  const PayoutMethodSetup({
+    required this.url,
+    required this.expiresAt,
+    required this.accountStatus,
+  });
+
+  factory PayoutMethodSetup.fromJson(Map<String, dynamic> json) {
+    final url = json['url'];
+    final expiresAt = json['expiresAt'];
+    final accountStatus = json['accountStatus'];
+    if (url is! String || expiresAt is! String || accountStatus is! String) {
+      throw const FormatException('Incomplete payout method setup');
+    }
+    return PayoutMethodSetup(
+      url: url,
+      expiresAt: DateTime.parse(expiresAt),
+      accountStatus: accountStatus,
+    );
   }
 }
 

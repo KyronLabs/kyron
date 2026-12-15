@@ -54,6 +54,8 @@ void main() {
     'ui_wallet_bank_withdrawals',
     'ui_wallet_withdrawal_availability',
     'ui_payouts_title',
+    'ui_payouts_add_method',
+    'ui_payouts_country_title',
     'ui_payouts_available',
     'ui_payouts_balance_unavailable',
     'ui_payouts_balance_preliminary',

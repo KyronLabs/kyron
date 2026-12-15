@@ -940,6 +940,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "عنوان بريد إلكتروني جديد",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("كلمة مرور جديدة"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("اقرأ المزيد"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("ملاحظة"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("العنوان (اختياري)"),

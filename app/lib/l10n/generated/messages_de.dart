@@ -1008,6 +1008,7 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "Neue E-Mail-Adresse",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("Neues Passwort"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Weiterlesen"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Notiz"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Titel (optional)"),

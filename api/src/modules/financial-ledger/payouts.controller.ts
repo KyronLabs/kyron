@@ -9,8 +9,16 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
-import { CreatorWithdrawalsService } from './creator-withdrawals.service';
-import { QuoteWithdrawalDto, RequestWithdrawalDto } from './payouts.dto';
+import { CreatorConnectService } from './creator-connect.service';
+import {
+  CreatorWithdrawalsService,
+  readPayoutSupportedCountries,
+} from './creator-withdrawals.service';
+import {
+  QuoteWithdrawalDto,
+  RequestWithdrawalDto,
+  StartPayoutMethodSetupDto,
+} from './payouts.dto';
 
 /**
  * The creator's own payout surface. Authentication is verified by AuthGuard;
@@ -21,11 +29,42 @@ import { QuoteWithdrawalDto, RequestWithdrawalDto } from './payouts.dto';
 @Controller('payouts')
 @UseGuards(AuthGuard)
 export class PayoutsController {
-  constructor(private readonly withdrawals: CreatorWithdrawalsService) {}
+  constructor(
+    private readonly withdrawals: CreatorWithdrawalsService,
+    private readonly connect: CreatorConnectService,
+  ) {}
 
   @Get('destinations')
   destinations(@Req() request: AuthRequest) {
     return this.withdrawals.listDestinations(request.user.id);
+  }
+
+  /**
+   * The countries a payout method can be recorded in, asked for rather than
+   * guessed from the device: a creator in Ghana whose phone is set to en_US
+   * must still reach the hosted setup page.
+   */
+  @Get('payout-methods/supported-countries')
+  supportedPayoutCountries() {
+    return { countries: readPayoutSupportedCountries() ?? [] };
+  }
+
+  /**
+   * Mints a short-lived link to the provider's hosted payout destination
+   * page. The creator gives their bank or wallet details there, never to
+   * Kyron; the verdict arrives as a provider event and the destination
+   * appears in the destinations list once it is approved.
+   */
+  @Post('payout-methods/setup')
+  setupPayoutMethod(
+    @Req() request: AuthRequest,
+    @Body() dto: StartPayoutMethodSetupDto,
+  ) {
+    return this.connect.startPayoutMethodSetup({
+      creatorId: request.user.id,
+      requestId: dto.requestId,
+      countryCode: dto.countryCode,
+    });
   }
 
   /** What a withdrawal would pay out, priced but nothing reserved. */

@@ -35,6 +35,15 @@ void main() {
           loader.addFont(rootBundle.load(font['asset'] as String));
         }
         await loader.load();
+        // Flutter tests replace unknown platform faces with square glyphs.
+        // Preview the bundled fallback on runners without Times New Roman.
+        if (entry['family'] == 'LiberationSerif') {
+          final fallback = FontLoader('Times New Roman');
+          for (final font in entry['fonts']) {
+            fallback.addFont(rootBundle.load(font['asset'] as String));
+          }
+          await fallback.load();
+        }
       }
     });
     final api = ApiClient()..dio.interceptors.clear();
@@ -63,6 +72,23 @@ void main() {
         body:
             'I borrowed a second phone, opened the Play Store and searched for Kyron.\n\nThere it was. For a minute I just sat there looking at that little icon.\n\nFour years of work, right there on the screen.',
         paper: paper,
+        format: [
+          0,
+          if (paper == 'cream') ...[0, 20, 128],
+          if (paper == 'lemon') ...[0, 20, 96],
+          174,
+          186,
+          1,
+          199,
+          209,
+          4,
+          235,
+          248,
+          16,
+          309,
+          327,
+          2,
+        ],
       );
       await tester.pumpWidget(
         RepaintBoundary(
@@ -74,7 +100,7 @@ void main() {
             ],
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: paper == 'midnight'
+              theme: paper == 'pine'
                   ? KyronTheme.darkTheme
                   : KyronTheme.lightTheme,
               home: const ComposerScreen(),
@@ -92,7 +118,36 @@ void main() {
       await tester.tap(find.byType(PostNoteCard));
       await tester.pumpAndSettle();
       await shoot('note-$paper-editor');
+      if (paper == 'cream' || paper == 'pine' || paper == 'classic') {
+        await tester
+            .tap(find.byTooltip(paper == 'cream' ? 'Typeface' : 'Colours'));
+        await tester.pumpAndSettle();
+        await shoot('note-$paper-tools');
+      }
       await tester.pumpWidget(const SizedBox.shrink());
+      if (paper == 'classic') {
+        await tester.pumpWidget(RepaintBoundary(
+            key: root,
+            child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: KyronTheme.lightTheme,
+                home: Scaffold(
+                    body: SafeArea(
+                        child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(children: [
+                              const PostNoteCard(PostNote(
+                                  body: 'Some moments stay with you.')),
+                              PostNoteCard(note),
+                            ])))))));
+        await tester.pumpAndSettle();
+        await shoot('published');
+        await tester.tap(find.text('Read more'));
+        await tester.pumpAndSettle();
+        await shoot('reader');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
       await tester.pumpAndSettle();
     }
   });

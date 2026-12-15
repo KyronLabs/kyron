@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { PayoutDestinationStatus } from '@prisma/client';
 import { CreatorWithdrawalsService } from './creator-withdrawals.service';
+import { PayoutsController } from './payouts.controller';
 import {
   RecordPayoutDestinationDto,
   RequestWithdrawalDto,
@@ -280,5 +281,37 @@ describe('payout DTO validation', () => {
     expect(failed).toContain('creatorId');
     expect(failed).toContain('countryCode');
     expect(failed).toContain('currency');
+  });
+});
+
+describe('GET payouts/payout-methods/supported-countries', () => {
+  const previousSupportedCountries = process.env.PAYOUT_SUPPORTED_COUNTRIES;
+  const controller = new PayoutsController({} as never, {} as never);
+
+  afterAll(() => {
+    if (previousSupportedCountries === undefined) {
+      delete process.env.PAYOUT_SUPPORTED_COUNTRIES;
+    } else {
+      process.env.PAYOUT_SUPPORTED_COUNTRIES = previousSupportedCountries;
+    }
+  });
+
+  it('answers with the configured countries', () => {
+    process.env.PAYOUT_SUPPORTED_COUNTRIES = 'GH,US';
+    expect(controller.supportedPayoutCountries()).toEqual({
+      countries: ['GH', 'US'],
+    });
+  });
+
+  it('falls back to the home corridor when nothing is configured', () => {
+    delete process.env.PAYOUT_SUPPORTED_COUNTRIES;
+    expect(controller.supportedPayoutCountries()).toEqual({
+      countries: ['GH'],
+    });
+  });
+
+  it('answers with no countries when nothing configurable remains', () => {
+    process.env.PAYOUT_SUPPORTED_COUNTRIES = 'usa';
+    expect(controller.supportedPayoutCountries()).toEqual({ countries: [] });
   });
 });

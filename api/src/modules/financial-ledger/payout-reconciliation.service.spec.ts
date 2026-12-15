@@ -209,6 +209,9 @@ describe('payout terminal reconciliation locking', () => {
       $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
         callback(tx),
       ),
+      payoutProviderEvent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
     };
     const service = new PayoutReconciliationService(
       prisma as never,
@@ -400,6 +403,9 @@ describe('lost submission response correlation', () => {
       $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
         callback(tx),
       ),
+      payoutProviderEvent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
     };
     const service = new PayoutReconciliationService(
       prisma as never,

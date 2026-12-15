@@ -630,6 +630,17 @@ export class CreatorWithdrawalsService {
         'An active payout destination was not found.',
       );
     }
+    // A destination captured through the provider's hosted payout
+    // destination flow lives on the creator's connected account, and paying
+    // it means transferring the creator's share to that account first —
+    // the Connect payout leg, which is not built. Refusing here keeps the
+    // reservation, attempt and ledger semantics exactly as they are until
+    // that leg exists.
+    if (destination.connectedAccountId) {
+      throw new BadRequestException(
+        'Payouts to self-recorded payout methods are not available yet.',
+      );
+    }
 
     const quote = await this.fxProvider.quote({
       creatorId: input.creatorId,
@@ -736,6 +747,17 @@ export class CreatorWithdrawalsService {
     if (!destination) {
       throw new NotFoundException(
         'An active payout destination was not found.',
+      );
+    }
+    // A destination captured through the provider's hosted payout
+    // destination flow lives on the creator's connected account, and paying
+    // it means transferring the creator's share to that account first —
+    // the Connect payout leg, which is not built. Refusing here keeps the
+    // reservation, attempt and ledger semantics exactly as they are until
+    // that leg exists.
+    if (destination.connectedAccountId) {
+      throw new BadRequestException(
+        'Payouts to self-recorded payout methods are not available yet.',
       );
     }
 
@@ -2026,6 +2048,8 @@ export class CreatorWithdrawalsService {
         currency: true,
         bankCode: true,
         accountLast4: true,
+        providerUsable: true,
+        connectedAccountId: true,
         status: true,
         createdAt: true,
       },

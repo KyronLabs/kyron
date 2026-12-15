@@ -114,6 +114,40 @@ function bachsWebhookSecret(): string | null {
     : null;
 }
 
+/**
+ * Connect self-service payout destinations are separately switched on, on
+ * top of the Bachs payout mode: a connected account is a long-lived piece of
+ * provider state per creator, so it must never come alive merely because a
+ * key exists. Every environment that has not explicitly opted in fails
+ * closed, exactly like the payout mode itself.
+ */
+export function bachsConnectEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return (
+    bachsPayoutMode() &&
+    bachsSecretKey() !== null &&
+    env.PAYOUT_CONNECT_ENABLED?.trim() === 'true'
+  );
+}
+
+/**
+ * The URLs the hosted payout destination page sends the creator's browser
+ * to. Bachs requires both; the return lands the creator back in the app and
+ * confirms nothing, and an expired link re-mints a fresh one from the
+ * refresh page. They name Kyron's own surfaces, so they are configuration,
+ * not constants — and an unconfigured or non-HTTPS pair disables the flow.
+ */
+export function bachsConnectFlowUrls(
+  env: NodeJS.ProcessEnv = process.env,
+): { returnUrl: string; refreshUrl: string } | null {
+  const returnUrl = env.PAYOUT_CONNECT_RETURN_URL?.trim() ?? '';
+  const refreshUrl = env.PAYOUT_CONNECT_REFRESH_URL?.trim() ?? '';
+  if (!/^https:\/\/[^\s]+$/.test(returnUrl)) return null;
+  if (!/^https:\/\/[^\s]+$/.test(refreshUrl)) return null;
+  return { returnUrl, refreshUrl };
+}
+
 /** The one currency whose payout corridor the business has opened. */
 import {
   bachsBalanceCurrency,
@@ -262,6 +296,7 @@ async function bachsRequest(input: {
   key: string;
   body?: unknown;
   idempotencyKey?: string;
+  accountRef?: string;
 }): Promise<{ status: number; payload: Record<string, unknown> | null }> {
   let response: Response;
   try {
@@ -270,6 +305,7 @@ async function bachsRequest(input: {
       headers: {
         Authorization: `Bearer ${input.key}`,
         Accept: 'application/json',
+        ...(input.accountRef ? { 'X-Account-Id': input.accountRef } : {}),
         ...(input.body !== undefined
           ? { 'Content-Type': 'application/json' }
           : {}),
@@ -1049,6 +1085,223 @@ export function verifyBachsSignature(
   });
 }
 
+export interface BachsConnectedAccount {
+  providerAccountRef: string;
+  countryCode: string;
+  capabilities: Record<string, unknown> | null;
+}
+
+export interface BachsAccountLink {
+  providerLinkRef: string;
+  url: string;
+  expiresAt: Date;
+}
+
+/**
+ * The Connect side of the Bachs integration: opening one connected account
+ * per creator (the documented marketplace setup — the account only receives
+ * money from the platform) and minting the hosted `payout_destination`
+ * account link the creator follows to give their bank or wallet details
+ * themselves. Every account-scoped call is sent with `X-Account-Id` and the
+ * response's identity fields are validated against the intended account
+ * before anything is persisted, because a misspelled `X-Account-Id` is not
+ * an error: it silently acts as the platform.
+ */
+@Injectable()
+export class BachsConnectProvider {
+  readonly providerCode = BACHS_PROVIDER_CODE;
+
+  isConfigured(): boolean {
+    return bachsConnectEnabled();
+  }
+
+  /**
+   * Opens the connected account. The marketplace shape is fixed: payouts
+   * capability only, the platform carries the losses, nobody logs in — and
+   * `contact_email` must be the creator's own address, which the caller
+   * verifies; Bachs refuses platform-domain aliases. The idempotency key
+   * makes a retried open answer with the same account instead of a second
+   * one.
+   */
+  async createAccount(input: {
+    contactEmail: string;
+    countryCode: string;
+    idempotencyKey: string;
+  }): Promise<BachsConnectedAccount> {
+    const key = bachsSecretKey();
+    if (!bachsConnectEnabled() || !key) {
+      throw new Error('The Bachs connect provider is not configured.');
+    }
+    const { status, payload } = await bachsRequest({
+      method: 'POST',
+      path: '/v1/accounts',
+      key,
+      idempotencyKey: input.idempotencyKey,
+      body: {
+        contact_email: input.contactEmail,
+        country: input.countryCode.toUpperCase(),
+        entity_type: 'individual',
+        capabilities: { payouts: { requested: true } },
+        responsibilities: { losses: { collector: 'platform' } },
+        dashboard: 'none',
+      },
+    });
+    if (status < 200 || status >= 300) {
+      throw this.refusal('connected account creation', status, payload);
+    }
+    const ref = typeof payload?.['id'] === 'string' ? payload['id'] : null;
+    if (!ref || !ref.startsWith('acct_') || ref.length > 255) {
+      throw new Error('Bachs returned no connected account id.');
+    }
+    const country =
+      typeof payload?.['country'] === 'string' &&
+      payload['country'].length === 2
+        ? payload['country'].toUpperCase()
+        : input.countryCode.toUpperCase();
+    const capabilities =
+      payload?.['capabilities'] &&
+      typeof payload['capabilities'] === 'object' &&
+      !Array.isArray(payload['capabilities'])
+        ? (payload['capabilities'] as Record<string, unknown>)
+        : null;
+    return { providerAccountRef: ref, countryCode: country, capabilities };
+  }
+
+  /**
+   * Mints the hosted payout destination link. The `url` is returned only on
+   * this response and cannot be read back, the link opens once and runs out
+   * minutes later; the creator's browser is sent straight there. The
+   * response must name the exact account the link was asked for.
+   */
+  async createAccountLink(input: {
+    accountRef: string;
+    returnUrl: string;
+    refreshUrl: string;
+    idempotencyKey?: string;
+  }): Promise<BachsAccountLink> {
+    const key = bachsSecretKey();
+    if (!bachsConnectEnabled() || !key) {
+      throw new Error('The Bachs connect provider is not configured.');
+    }
+    const { status, payload } = await bachsRequest({
+      method: 'POST',
+      path: `/v1/accounts/${encodeURIComponent(input.accountRef)}/account-links`,
+      key,
+      idempotencyKey: input.idempotencyKey,
+      body: {
+        type: 'payout_destination',
+        return_url: input.returnUrl,
+        refresh_url: input.refreshUrl,
+      },
+    });
+    if (status < 200 || status >= 300) {
+      throw this.refusal('account link creation', status, payload);
+    }
+    const url = typeof payload?.['url'] === 'string' ? payload['url'] : null;
+    const account =
+      typeof payload?.['account'] === 'string' ? payload['account'] : null;
+    const linkRef = typeof payload?.['id'] === 'string' ? payload['id'] : null;
+    const expiresRaw =
+      typeof payload?.['expires_at'] === 'string'
+        ? payload['expires_at']
+        : null;
+    if (!url || !linkRef || !account || !expiresRaw) {
+      throw new Error('Bachs returned an incomplete account link.');
+    }
+    if (account !== input.accountRef) {
+      throw new Error(
+        'Bachs returned an account link for a different connected account.',
+      );
+    }
+    const expiresAt = new Date(expiresRaw);
+    if (Number.isNaN(expiresAt.getTime())) {
+      throw new Error('Bachs returned an unparsable account link expiry.');
+    }
+    return { providerLinkRef: linkRef, url, expiresAt };
+  }
+
+  /**
+   * Reads one connected account. The stored reference is the only thing
+   * Kyron keeps, so before any verdict is attributed to a creator the
+   * account is fetched and its identity checked against the reference the
+   * platform holds.
+   */
+  async fetchAccount(input: {
+    accountRef: string;
+  }): Promise<BachsConnectedAccount | null> {
+    const key = bachsSecretKey();
+    if (!bachsConnectEnabled() || !key) return null;
+    try {
+      const { status, payload } = await bachsRequest({
+        method: 'GET',
+        path: `/v1/accounts/${encodeURIComponent(input.accountRef)}`,
+        key,
+      });
+      if (status < 200 || status >= 300) return null;
+      const ref = typeof payload?.['id'] === 'string' ? payload['id'] : null;
+      if (ref !== input.accountRef) return null;
+      const country =
+        typeof payload?.['country'] === 'string' &&
+        payload['country'].length === 2
+          ? payload['country'].toUpperCase()
+          : null;
+      if (!country) return null;
+      const capabilities =
+        payload?.['capabilities'] &&
+        typeof payload['capabilities'] === 'object' &&
+        !Array.isArray(payload['capabilities'])
+          ? (payload['capabilities'] as Record<string, unknown>)
+          : null;
+      return { providerAccountRef: ref, countryCode: country, capabilities };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Reads one payout destination as the connected account, to enrich a
+   * verdict event with the destination's recorded shape (rail, currency,
+   * last four). The account reference always comes from Kyron's own stored
+   * row, never from anything the provider event or a caller supplied.
+   */
+  async fetchDestination(input: {
+    accountRef: string;
+    destinationRef: string;
+  }): Promise<Record<string, unknown> | null> {
+    const key = bachsSecretKey();
+    if (!bachsConnectEnabled() || !key) return null;
+    try {
+      const { status, payload } = await bachsRequest({
+        method: 'GET',
+        path: `/v1/payouts/destinations/${encodeURIComponent(input.destinationRef)}`,
+        key,
+        accountRef: input.accountRef,
+      });
+      if (status < 200 || status >= 300) return null;
+      const ref = typeof payload?.['id'] === 'string' ? payload['id'] : null;
+      if (ref !== input.destinationRef) return null;
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
+  private refusal(
+    what: string,
+    status: number,
+    payload: Record<string, unknown> | null,
+  ): Error {
+    if (status === 408 || status === 429 || status === 409) {
+      return new Error(`Bachs ${what} outcome is unknown (HTTP ${status}).`);
+    }
+    if (status >= 400 && status < 500) {
+      const code = bachsErrorCode(payload);
+      return new Error(`Bachs refused ${what}: ${code}`);
+    }
+    return new Error(`Bachs ${what} outcome is unknown (HTTP ${status}).`);
+  }
+}
+
 @Injectable()
 export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
   readonly providerCode = BACHS_PROVIDER_CODE;
@@ -1082,6 +1335,7 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
       id?: unknown;
       type?: unknown;
       created_at?: unknown;
+      account?: unknown;
       data?: Record<string, unknown> | null;
     };
     try {
@@ -1097,6 +1351,19 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
     const withdrawalId =
       typeof data['withdrawal_id'] === 'string'
         ? data['withdrawal_id']
+        : undefined;
+    // Connect events name the account they happened on in the envelope, and
+    // destination verdicts name the destination in their data. Both are
+    // kept on the stored event so a verdict can be correlated to the
+    // connected account — and therefore the creator — without the payload,
+    // which the durable inbox deliberately does not retain.
+    const accountRef =
+      typeof body.account === 'string' && body.account.startsWith('acct_')
+        ? body.account
+        : undefined;
+    const destinationRef =
+      typeof data['destination_id'] === 'string'
+        ? data['destination_id']
         : undefined;
     if (!eventType || !eventId) {
       return Promise.reject(
@@ -1145,6 +1412,8 @@ export class BachsPayoutWebhookProvider extends PayoutWebhookProvider {
         BACHS_TERMINAL_OUTCOMES[eventType] ??
         PayoutProviderEventOutcome.PENDING,
       ...(withdrawalId ? { providerTransferRef: withdrawalId } : {}),
+      ...(accountRef ? { providerAccountRef: accountRef } : {}),
+      ...(destinationRef ? { providerDestinationRef: destinationRef } : {}),
       ...(reference
         ? { idempotencyKey: referenceToIdempotencyKey(reference) }
         : {}),

@@ -1,5 +1,6 @@
 // lib/screens/payouts_screen.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,8 @@ import '../widgets/action_button.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import '../services/app_browser.dart';
+import '../widgets/toast.dart';
 import 'wallet_withdrawal_detail_screen.dart';
 
 /// The creator's payout surface: what is available to withdraw, asking for a
@@ -68,6 +71,67 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
     await _load;
   }
 
+  /// Opens the provider's hosted payout destination page. The creator gives
+  /// their bank or wallet details there; when the page closes, the list is
+  /// refreshed so an approved destination appears without a restart.
+  Future<void> _addPayoutMethod(BuildContext context) async {
+    try {
+      final repository = ref.read(payoutsRepositoryProvider);
+      final countries = await repository.supportedPayoutCountries();
+      if (!context.mounted) return;
+      // One corridor answers itself; several are the creator's choice, with
+      // the device's region only prefilling it. An empty list is left to the
+      // server, which refuses with the reason it knows.
+      final country = countries.length == 1
+          ? countries.single
+          : countries.isEmpty
+              ? _deviceCountry()
+              : await _chooseCountry(context, countries);
+      if (country == null || !context.mounted) return;
+      final setup =
+          await repository.startPayoutMethodSetup(countryCode: country);
+      if (!context.mounted) return;
+      // The link runs out in minutes, so it is followed the moment it is
+      // minted; when the hosted page is left, the list is refreshed so an
+      // approved destination appears without a restart.
+      await AppBrowser.openHostedFlow(context, setup.url);
+      if (mounted) await _refresh();
+    } catch (error) {
+      if (!context.mounted) return;
+      Toast.show(context, describeApiError(error, sessionIsLive: true));
+    }
+  }
+
+  /// Asks which country the payout method will live in. The device's region
+  /// only preselects; the choice stays the creator's.
+  Future<String?> _chooseCountry(
+    BuildContext context,
+    List<String> countries,
+  ) {
+    final prefill = _deviceCountry();
+    return showAppSheet<String>(
+      context: context,
+      // A list long enough to need scrolling cannot be shown under the
+      // sheet's default height cap.
+      isScrollControlled: true,
+      builder: (context) => _PayoutCountrySheet(
+        countries: countries,
+        preselected: countries.contains(prefill) ? prefill : countries.first,
+      ),
+    );
+  }
+
+  /// The country the hosted page asks about, from the device locale; a
+  /// locale that names none falls back to the corridor Kyron actually
+  /// serves.
+  String _deviceCountry() {
+    final parts = Platform.localeName.split('_');
+    final country = parts.length > 1 ? parts.last.trim() : '';
+    return RegExp(r'^[A-Za-z]{2}$').hasMatch(country)
+        ? country.toUpperCase()
+        : 'GH';
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -107,6 +171,7 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
               balance: data.balance,
               destinations: data.destinations,
               onRefresh: _refresh,
+              onAddPayoutMethod: () => _addPayoutMethod(context),
             ),
           );
         },
@@ -139,17 +204,23 @@ class _PayoutsList extends StatelessWidget {
     required this.balance,
     required this.destinations,
     required this.onRefresh,
+    required this.onAddPayoutMethod,
   });
 
   final _WithdrawalBalance? balance;
   final List<PayoutDestination> destinations;
   final Future<void> Function() onRefresh;
+  final VoidCallback onAddPayoutMethod;
 
   /// The distinct places a payout can go: one per provider and currency,
   /// the newest active destination winning, so re-recorded accounts do not
-  /// stack up as identical rows.
+  /// stack up as identical rows. Destinations the creator recorded through
+  /// the provider's hosted page are verified by the provider but cannot be
+  /// paid yet, so they never offer themselves as withdrawal targets.
   List<PayoutDestination> _activeDestinations() {
-    final active = destinations.where((d) => d.status == 'ACTIVE').toList();
+    final active = destinations
+        .where((d) => d.status == 'ACTIVE' && !d.selfRecorded)
+        .toList();
     active.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final chosen = <String, PayoutDestination>{};
     for (final destination in active) {
@@ -221,6 +292,16 @@ class _PayoutsList extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
+              const SizedBox(height: SpacingTokens.space8),
+              ActionButton(
+                label: strings.ui(
+                  'ui_payouts_add_method',
+                  'Add payout method',
+                ),
+                icon: Iconsax.add_circle_copy,
+                kind: ActionButtonKind.tonal,
+                onPressed: onAddPayoutMethod,
+              ),
             ],
           ),
         ),
@@ -289,6 +370,63 @@ String _coins(BuildContext context, int count) {
   return strings
       .ui('ui_gift_coins', r'$count coins')
       .replaceAll(r'$count', numbers.format(count));
+}
+
+/// Which country the payout method will live in. A short list today; the
+/// point is that the answer is given, not read off the device.
+class _PayoutCountrySheet extends StatelessWidget {
+  const _PayoutCountrySheet({
+    required this.countries,
+    required this.preselected,
+  });
+
+  final List<String> countries;
+  final String preselected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SpacingTokens.space16,
+            SpacingTokens.space16,
+            SpacingTokens.space16,
+            SpacingTokens.space4,
+          ),
+          child: Text(
+            strings.ui(
+              'ui_payouts_country_title',
+              'Choose your payout country',
+            ),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final country in countries)
+                ListTile(
+                  title: Text(country),
+                  trailing: country == preselected
+                      ? Icon(
+                          Iconsax.tick_circle_copy,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(context).pop(country),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: SpacingTokens.space8),
+      ],
+    );
+  }
 }
 
 class _RequestWithdrawalSheet extends ConsumerStatefulWidget {

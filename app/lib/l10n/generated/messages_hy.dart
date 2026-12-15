@@ -808,6 +808,8 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> էկրան"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("Նոր էլ. հասցե"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Նոր գաղտնաբառ"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Կարդալ ավելին"),
       "ui_post_note": MessageLookupByLibrary.simpleMessage("Գրառում"),
       "ui_post_note_title":
           MessageLookupByLibrary.simpleMessage("Վերնագիր (ըստ ցանկության)"),

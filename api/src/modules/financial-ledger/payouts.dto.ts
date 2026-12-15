@@ -112,3 +112,20 @@ export class QuoteWithdrawalDto {
   @Max(2_147_483_647)
   coinAmount!: number;
 }
+
+/**
+ * A creator's request to add a payout method themselves. Answering it mints
+ * a short-lived link to the provider's hosted payout destination page; the
+ * details are given there, never to Kyron.
+ */
+export class StartPayoutMethodSetupDto {
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/)
+  requestId!: string;
+
+  @IsString()
+  @Transform(trimmed)
+  @Matches(/^[A-Za-z]{2}$/)
+  countryCode!: string;
+}
