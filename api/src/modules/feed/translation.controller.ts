@@ -86,7 +86,9 @@ export class TranslationController {
     key: string,
     region: string,
   ): Promise<string> {
-    const url = new URL('https://api.cognitive.microsofttranslator.com/translate');
+    const url = new URL(
+      'https://api.cognitive.microsofttranslator.com/translate',
+    );
     url.searchParams.set('api-version', '3.0');
     url.searchParams.set('to', target === 'zh' ? 'zh-Hans' : target);
     const response = await fetch(url, {

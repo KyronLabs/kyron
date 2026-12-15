@@ -74,6 +74,8 @@ class _SheetState extends State<_Sheet> {
     final translated = result?.isNotEmpty ?? false;
     final showResult = translated && !original;
     final displayed = showResult ? result! : widget.content;
+    final credit = cloud ? 'Translated by Microsoft' : 'Translated by Google';
+    final showOriginal = l.ui('show_original', 'Show original');
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(SpacingTokens.space20),
@@ -85,13 +87,10 @@ class _SheetState extends State<_Sheet> {
             if (busy)
               const LinearProgressIndicator()
             else if (translated) ...[
-              if (showResult)
-                Text(cloud ? 'Translated by Microsoft' : 'Translated by Google'),
+              if (showResult) Text(credit),
               TextButton(
                 onPressed: () => setState(() => original = !original),
-                child: Text(
-                  original ? l.translate : l.ui('show_original', 'Show original'),
-                ),
+                child: Text(original ? l.translate : showOriginal),
               ),
             ] else if (result == '')
               Text(l.ui('same_language', 'Already in your language.'))
@@ -124,7 +123,9 @@ class _SheetState extends State<_Sheet> {
             const SizedBox(height: SpacingTokens.space8),
             SelectableText(displayed),
             TextButton(
-              onPressed: () => Clipboard.setData(ClipboardData(text: displayed)),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: displayed));
+              },
               child: Text(l.copy),
             ),
           ],
