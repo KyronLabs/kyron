@@ -114,8 +114,27 @@ export class PostNoteDto {
   @MaxLength(100000)
   body!: string;
 
-  @IsIn(['classic', 'sticky', 'stationery', 'aurora', 'sunset', 'midnight'])
+  @IsIn([
+    'classic',
+    'sticky',
+    'stationery',
+    'aurora',
+    'sunset',
+    'midnight',
+    'graphite',
+    'pine',
+    'lemon',
+    'cream',
+  ])
   paper!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12289)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(100161, { each: true })
+  format?: number[];
 }
 
 export class CreatePostDto {
