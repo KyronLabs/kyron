@@ -18,7 +18,7 @@ class PostNote {
   const PostNote({
     this.title = '',
     required this.body,
-    this.paper = 'graphite',
+    this.paper = 'classic',
     this.format = const [],
   });
 

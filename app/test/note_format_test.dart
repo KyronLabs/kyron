@@ -23,7 +23,6 @@ void main() {
         home: Directionality(
           textDirection: direction,
           child: NoteEditor(
-            initial: const PostNote(body: 'Text', paper: 'classic'),
             onChanged: (_) {},
           ),
         ),

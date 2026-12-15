@@ -26,9 +26,10 @@ const paperColors = {
 };
 String solidPaper(String value) => switch (value) {
       'midnight' => 'pine',
+      'aurora' => 'graphite',
       'sticky' => 'lemon',
       'stationery' || 'sunset' => 'cream',
-      _ => paperColors.containsKey(value) ? value : 'graphite',
+      _ => paperColors.containsKey(value) ? value : 'classic',
     };
 int defaultInk(String paper) => switch (solidPaper(paper)) {
       'classic' || 'lemon' => 3,
