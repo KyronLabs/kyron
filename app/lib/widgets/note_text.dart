@@ -254,7 +254,12 @@ class NoteTextController extends TextEditingController {
       var a = 0;
       var b = before.length;
       var c = after.length;
-      final limit = old.selection.isValid ? old.selection.start : b;
+      var limit = old.selection.isValid ? old.selection.start : b;
+      // Backspace can remove the first of two identically spelled runs.
+      final caret = next.selection;
+      if (c < b && caret.isValid && caret.isCollapsed && caret.start < limit) {
+        limit = caret.start;
+      }
       while (
           a < limit && a < c && before.codeUnitAt(a) == after.codeUnitAt(a)) {
         a++;

@@ -43,6 +43,23 @@ void main() {
     }
   });
 
+  test('deleting either repeated letter keeps the surviving style', () {
+    for (final backspace in [true, false]) {
+      final c = NoteTextController(const PostNote(body: 'hello'));
+      addTearDown(c.dispose);
+      c.selection = const TextSelection(baseOffset: 2, extentOffset: 3);
+      c.apply(1, 1);
+      c.selection = const TextSelection(baseOffset: 3, extentOffset: 4);
+      c.apply(2, 2);
+      c.selection = const TextSelection.collapsed(offset: 3);
+      c.value = TextEditingValue(
+        text: 'helo',
+        selection: TextSelection.collapsed(offset: backspace ? 2 : 3),
+      );
+      expect(c.encoded, [163, 164, backspace ? 2 : 1]);
+    }
+  });
+
   test('reversed selections layer marks and edits shift UTF-16 ranges', () {
     final c = NoteTextController(const PostNote(body: 'a🌊xyz'));
     addTearDown(c.dispose);
