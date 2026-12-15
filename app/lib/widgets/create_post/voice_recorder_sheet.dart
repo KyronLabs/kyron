@@ -8,13 +8,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:just_audio/just_audio.dart' as audio;
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../../models/post_media.dart';
+import '../action_button.dart';
+import '../kyron_toggle.dart';
 import '../post_action_colors.dart';
-import 'package:just_audio/just_audio.dart' as audio;
 import '../view_once.dart';
 import '../voice_waveform.dart';
 import '../app_sheet.dart';
@@ -43,6 +45,7 @@ class VoiceRecorderSheet {
     return showAppSheet<PendingMedia>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       isDismissible: false,
       enableDrag: false,
       builder: (_) => _Sheet(forMessage: forMessage, viewOnce: viewOnce),
@@ -344,7 +347,7 @@ class _SheetState extends State<_Sheet> {
           : strings.ui('voice_ready_attach', 'Ready to attach'),
     };
     const red = PostActionColors.like;
-    final ink = chat ? scheme.onSurface : Colors.black;
+    final ink = scheme.onSurface;
     final clock = TextStyle(
       color: ink,
       fontWeight: FontWeight.w600,
@@ -389,7 +392,7 @@ class _SheetState extends State<_Sheet> {
             if (ready)
               Align(
                 alignment: Alignment(progress * 2 - 1, 0),
-                child: Container(width: 2, color: red),
+                child: Container(width: SpacingTokens.space2, color: red),
               ),
           ]),
         );
@@ -403,28 +406,31 @@ class _SheetState extends State<_Sheet> {
             ? snapshot.data ?? Duration.zero
             : Duration.zero;
         if (chat) {
-          return SizedBox(height: 52, child: Row(children: [
-            Expanded(child: wave(position)),
-            const SizedBox(width: 12),
-            Text(_clock(_elapsed), style: clock),
-          ]));
+          return Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: kMinInteractiveDimension,
+                  child: wave(position),
+                ),
+              ),
+              const SizedBox(width: SpacingTokens.space12),
+              Text(_clock(_elapsed), style: clock),
+            ],
+          );
         }
         return AspectRatio(
           aspectRatio: 16 / 9,
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(RadiusTokens.radiusMd),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFFFC398), Color(0xFFFFDCE1), Color(0xFFCDBBFA)],
-              ),
+              color: scheme.surfaceContainerLow,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(SpacingTokens.space16),
               child: Column(children: [
                 Expanded(child: wave(position)),
-                const SizedBox(height: 12),
+                const SizedBox(height: SpacingTokens.space12),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text(_clock(ready ? position : _elapsed), style: clock),
                   Text(_clock(ready ? _elapsed : _limit), style: clock),
@@ -436,126 +442,150 @@ class _SheetState extends State<_Sheet> {
       },
     );
 
+    final onceLabel = strings.ui('ui_once_label', 'View once');
+    final pauseLabel = strings.ui('voice_pause', 'Pause');
+
+    Future<void> discardTake() async {
+      if (!ready) {
+        await _recorder.cancel();
+        _ticker?.cancel();
+        await _amplitudes?.cancel();
+        _amplitudes = null;
+      }
+      if (mounted) await _discard();
+    }
+
+    final controls = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: SpacingTokens.space8,
+      runSpacing: SpacingTokens.space8,
+      children: [
+        if (!idle)
+          ActionIconButton(
+            tooltip: strings.literalrecordAgain,
+            size: kMinInteractiveDimension,
+            outlined: false,
+            onPressed: _busy ? null : () => _run(discardTake),
+            icon: Iconsax.trash_copy,
+          ),
+        if (ready)
+          StreamBuilder<audio.PlayerState>(
+            stream: _player.playerStateStream,
+            builder: (context, state) {
+              final playing = state.data?.playing == true &&
+                  state.data?.processingState != audio.ProcessingState.completed;
+              return ActionIconButton(
+                size: kMinInteractiveDimension,
+                filled: true,
+                tooltip: playing ? pauseLabel : strings.ui('voice_play', 'Play'),
+                onPressed: _busy ? null : () => _run(_preview),
+                icon: playing ? Iconsax.pause : Iconsax.play,
+              );
+            },
+          )
+        else if (!idle)
+          ActionButton(
+            paddedTarget: true,
+            label: live ? pauseLabel : strings.ui('voice_resume', 'Resume'),
+            icon: live ? Iconsax.pause : Iconsax.microphone_copy,
+            kind: ActionButtonKind.outlined,
+            onPressed: _busy ? null : () => _run(_togglePause),
+          ),
+        if (!idle && !ready)
+          ActionButton(
+            paddedTarget: true,
+            label: strings.ui('voice_stop', 'Stop'),
+            icon: Iconsax.stop,
+            destructive: true,
+            onPressed: _busy ? null : () => _run(_stop),
+          ),
+        if (ready)
+          ActionButton(
+            paddedTarget: true,
+            label: chat ? strings.send : strings.ui('voice_attach', 'Attach'),
+            icon: chat ? Iconsax.send_1 : Iconsax.tick_circle_copy,
+            onPressed: _busy ? null : _use,
+          ),
+      ],
+    );
+
     return PopScope(
       canPop: idle && !_busy,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            if (idle || ready)
-              IconButton(
-                tooltip: strings.cancel,
-                icon: const Icon(Iconsax.close_circle_copy),
-                onPressed: _busy ? null : () => _run(() async {
-                  if (ready) await _discard();
-                  if (mounted) Navigator.pop(context);
-                }),
-              ),
-            Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-            if (ready && !chat)
-              FilledButton(
-                onPressed: _busy ? null : _use,
-                style: FilledButton.styleFrom(
-                  backgroundColor: scheme.onSurface,
-                  foregroundColor: scheme.surface,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            SpacingTokens.space20,
+            0,
+            SpacingTokens.space20,
+            SpacingTokens.space24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: kMinInteractiveDimension,
                 ),
-                child: Text(strings.ui('voice_attach', 'Attach')),
-              ),
-          ]),
-          const SizedBox(height: 12),
-          display,
-          if (_failure != null) Text(_failure!, style: TextStyle(color: scheme.error)),
-          const SizedBox(height: 12),
-          if (_stage == _Stage.recorded && widget.viewOnce != null) ...[
-            ValueListenableBuilder<bool>(
-              valueListenable: widget.viewOnce!,
-              builder: (context, once, _) => SwitchListTile.adaptive(
-                key: const ValueKey('voice-view-once'),
-                contentPadding: EdgeInsets.zero,
-                value: once,
-                onChanged: (on) => widget.viewOnce!.value = on,
-                secondary: ViewOnceGlyph(spent: !once, color: scheme.primary),
-                title: Text(
-                  AppLocalizations.of(context).ui('ui_once_label', 'View once'),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    if (idle || ready)
+                      ActionIconButton(
+                        tooltip: strings.cancel,
+                        icon: Iconsax.close_circle_copy,
+                        size: kMinInteractiveDimension,
+                        outlined: false,
+                        onPressed: _busy ? null : () => _run(() async {
+                          if (ready) await _discard();
+                          if (context.mounted) Navigator.pop(context);
+                        }),
+                      ),
+                  ],
                 ),
-                subtitle: Text(
-                  AppLocalizations.of(context).ui(
-                    'ui_once_hint',
-                    'Opens once, then it is deleted from Kyron.',
+              ),
+              const SizedBox(height: SpacingTokens.space16),
+              display,
+              if (_failure != null) ...[
+                const SizedBox(height: SpacingTokens.space12),
+                Text(_failure!, style: TextStyle(color: scheme.error)),
+              ],
+              if (ready && widget.viewOnce != null) ...[
+                const SizedBox(height: SpacingTokens.space12),
+                ValueListenableBuilder<bool>(
+                  valueListenable: widget.viewOnce!,
+                  builder: (context, once, _) => KyronSwitchTile(
+                    tileKey: const ValueKey('voice-view-once'),
+                    value: once,
+                    onChanged: (on) => widget.viewOnce!.value = on,
+                    secondary: ViewOnceGlyph(spent: !once, color: scheme.primary),
+                    title: onceLabel,
+                    semanticsLabel: onceLabel,
+                    subtitle: strings.ui(
+                      'ui_once_hint',
+                      'Opens once, then it is deleted from Kyron.',
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: SpacingTokens.space8),
-          ],
-          Wrap(alignment: WrapAlignment.spaceEvenly, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (!idle)
-              IconButton(
-                tooltip: strings.literalrecordAgain,
-                onPressed: _busy ? null : () => _run(() async {
-                  if (!ready) {
-                    await _recorder.cancel();
-                    _ticker?.cancel();
-                    await _amplitudes?.cancel();
-                    _amplitudes = null;
-                  }
-                  if (mounted) await _discard();
-                }),
-                icon: const Icon(Iconsax.trash_copy),
-              ),
-            if (ready)
-              StreamBuilder<audio.PlayerState>(
-                stream: _player.playerStateStream,
-                builder: (context, state) {
-                  final playing = state.data?.playing == true &&
-                      state.data?.processingState != audio.ProcessingState.completed;
-                  return IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: scheme.onSurface,
-                      foregroundColor: scheme.surface,
-                      minimumSize: const Size.square(56),
-                    ),
-                    tooltip: playing ? strings.ui('voice_pause', 'Pause')
-                        : strings.ui('voice_play', 'Play'),
-                    onPressed: _busy ? null : () => _run(_preview),
-                    icon: Icon(playing ? Iconsax.pause : Iconsax.play),
-                  );
-                },
-              )
-            else if (_stage == _Stage.paused)
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: red),
-                onPressed: _busy ? null : () => _run(_togglePause),
-                icon: const Icon(Iconsax.microphone_copy),
-                label: Text(strings.ui('voice_resume', 'Resume')),
-              )
-            else
-              IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: red,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.square(56),
-                ),
-                tooltip: idle ? strings.literalstartRecording
-                    : strings.ui('voice_pause', 'Pause'),
-                onPressed: _busy ? null : () => _run(idle ? _start : _togglePause),
-                icon: Icon(live ? Iconsax.pause : Iconsax.microphone_copy),
-              ),
-            if (!idle && !ready)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _run(_stop),
-                icon: const Icon(Iconsax.stop),
-                label: Text(strings.ui('voice_stop', 'Stop')),
-              ),
-            if (ready && chat)
-              IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
-                tooltip: strings.send,
-                onPressed: _busy ? null : _use,
-                icon: const Icon(Iconsax.send_1),
-              ),
-          ]),
-        ]),
+              ],
+              const SizedBox(height: SpacingTokens.space20),
+              if (idle)
+                ActionButton(
+                  paddedTarget: true,
+                  expand: true,
+                  label: strings.literalstartRecording,
+                  icon: Iconsax.microphone_copy,
+                  onPressed: _busy ? null : () => _run(_start),
+                )
+              else
+                controls,
+            ],
+          ),
+        ),
       ),
     );
   }
