@@ -9,7 +9,11 @@ import '../widgets/app_sheet.dart';
 class TranslationSheet {
   const TranslationSheet._();
 
-  static Future<void> show(BuildContext context, String content, String postId) {
+  static Future<void> show(
+    BuildContext context,
+    String content,
+    String postId,
+  ) {
     return showAppSheet<void>(
       context: context,
       isScrollControlled: true,
