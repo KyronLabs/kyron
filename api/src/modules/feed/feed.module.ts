@@ -1,3 +1,4 @@
+import { TranslationController } from './translation.controller';
 import { Module } from '@nestjs/common';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
@@ -12,7 +13,7 @@ import { DeletedMediaService } from './deleted-media.service';
   // MediaModule is not global: it is here for MediaScanQueue, which new
   // posts and comments are queued into.
   imports: [SupabaseTokenModule, SupabaseModule, MediaModule],
-  controllers: [FeedController],
+  controllers: [FeedController, TranslationController],
   providers: [FeedService, RankingService, DeletedMediaService],
   exports: [FeedService],
 })
