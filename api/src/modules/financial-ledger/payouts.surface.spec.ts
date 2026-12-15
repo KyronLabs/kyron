@@ -296,21 +296,21 @@ describe('GET payouts/payout-methods/supported-countries', () => {
     }
   });
 
-  it('answers with the configured countries', async () => {
+  it('answers with the configured countries', () => {
     process.env.PAYOUT_SUPPORTED_COUNTRIES = 'GH,US';
     expect(controller.supportedPayoutCountries()).toEqual({
       countries: ['GH', 'US'],
     });
   });
 
-  it('falls back to the home corridor when nothing is configured', async () => {
+  it('falls back to the home corridor when nothing is configured', () => {
     delete process.env.PAYOUT_SUPPORTED_COUNTRIES;
     expect(controller.supportedPayoutCountries()).toEqual({
       countries: ['GH'],
     });
   });
 
-  it('answers with no countries when nothing configurable remains', async () => {
+  it('answers with no countries when nothing configurable remains', () => {
     process.env.PAYOUT_SUPPORTED_COUNTRIES = 'usa';
     expect(controller.supportedPayoutCountries()).toEqual({ countries: [] });
   });

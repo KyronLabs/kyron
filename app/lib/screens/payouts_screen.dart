@@ -88,8 +88,8 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
               ? _deviceCountry()
               : await _chooseCountry(context, countries);
       if (country == null || !context.mounted) return;
-      final setup = await repository
-          .startPayoutMethodSetup(countryCode: country);
+      final setup =
+          await repository.startPayoutMethodSetup(countryCode: country);
       if (!context.mounted) return;
       // The link runs out in minutes, so it is followed the moment it is
       // minted; when the hosted page is left, the list is refreshed so an
@@ -405,9 +405,7 @@ class _PayoutCountrySheet extends StatelessWidget {
         for (final country in countries)
           ListTile(
             title: Text(country),
-            trailing: country == preselected
-                ? const Icon(Icons.check)
-                : null,
+            trailing: country == preselected ? const Icon(Icons.check) : null,
             onTap: () => Navigator.of(context).pop(country),
           ),
         const SizedBox(height: SpacingTokens.space8),
