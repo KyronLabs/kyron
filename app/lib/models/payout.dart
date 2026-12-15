@@ -91,7 +91,6 @@ class PayoutDestination {
   }
 }
 
-/// One provider submission of a withdrawal.
 /// A short-lived link to the provider's hosted payout destination page. The
 /// creator gives their bank or wallet details on that page, never to Kyron;
 /// the verdict travels back through the provider's own event.
@@ -110,9 +109,7 @@ class PayoutMethodSetup {
     final url = json['url'];
     final expiresAt = json['expiresAt'];
     final accountStatus = json['accountStatus'];
-    if (url is! String ||
-        expiresAt is! String ||
-        accountStatus is! String) {
+    if (url is! String || expiresAt is! String || accountStatus is! String) {
       throw const FormatException('Incomplete payout method setup');
     }
     return PayoutMethodSetup(
@@ -123,6 +120,7 @@ class PayoutMethodSetup {
   }
 }
 
+/// One provider submission of a withdrawal.
 class PayoutAttempt {
   final String id;
   final String status;
