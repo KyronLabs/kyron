@@ -111,7 +111,6 @@ void main() {
     expect(tester.getTopLeft(country).dy, tester.getTopLeft(stamp).dy);
   });
 
-
   group("somebody else's post", () {
     testWidgets('offers Follow, red with white words, beside the author', (
       tester,
