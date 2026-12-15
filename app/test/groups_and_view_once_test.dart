@@ -593,7 +593,9 @@ void main() {
       final ghost = find.byType(OnceGhostTile);
       expect(tester.getSize(ghost), tile);
       expect(tester.widget<OnceGhostTile>(ghost).spent, isTrue);
-      expect(find.descendant(of: ghost, matching: find.byType(SwirlingSpeckles)), findsNothing);
+      expect(
+          find.descendant(of: ghost, matching: find.byType(SwirlingSpeckles)),
+          findsNothing);
       expect(tester.widget<Text>(opened).textSpan!.style!.fontStyle,
           FontStyle.italic);
       await tester.tap(ghost);

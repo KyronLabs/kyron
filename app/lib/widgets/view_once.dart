@@ -286,7 +286,8 @@ class _GhostPainter extends CustomPainter {
   final bool spent;
 
   final List<Color>? tones;
-  const _GhostPainter({required this.seed, required this.spent, required this.tones});
+  const _GhostPainter(
+      {required this.seed, required this.spent, required this.tones});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -295,13 +296,19 @@ class _GhostPainter extends CustomPainter {
       final bounds = Offset.zero & size;
       canvas.save();
       canvas.clipRect(bounds);
-      canvas.saveLayer(bounds, Paint()..imageFilter = ui.ImageFilter.blur(
-        sigmaX: size.width * .18, sigmaY: size.height * .22,
-        tileMode: TileMode.clamp,
-      ));
+      canvas.saveLayer(
+          bounds,
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: size.width * .18,
+              sigmaY: size.height * .22,
+              tileMode: TileMode.clamp,
+            ));
       for (int i = 0; i < 6; i++) {
-        canvas.drawRect(Rect.fromLTWH(i % 3 * size.width / 3, i ~/ 3 * size.height / 2,
-          size.width / 3 + 1, size.height / 2 + 1), Paint()..color = palette[i]);
+        canvas.drawRect(
+            Rect.fromLTWH(i % 3 * size.width / 3, i ~/ 3 * size.height / 2,
+                size.width / 3 + 1, size.height / 2 + 1),
+            Paint()..color = palette[i]);
       }
       canvas.restore();
       canvas.restore();
@@ -599,20 +606,22 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
     _stream = null;
     final recorder = ui.PictureRecorder();
     final image = info.image;
-    Canvas(recorder).drawImageRect(image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      const Rect.fromLTWH(0, 0, 3, 2), Paint()..filterQuality = FilterQuality.medium);
+    Canvas(recorder).drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        const Rect.fromLTWH(0, 0, 3, 2),
+        Paint()..filterQuality = FilterQuality.medium);
     final picture = recorder.endRecording();
     info.dispose();
     try {
-      final small = await picture.toImage(3,2);
+      final small = await picture.toImage(3, 2);
       try {
         final data = await small.toByteData();
         if (!mounted || data == null) return;
         int channel(int i) => (data.getUint8(i) & 0xe0) + 16;
         widget.onTones?.call([
           for (int i = 0; i < 24; i += 4)
-            Color.fromARGB(255, channel(i), channel(i+1), channel(i+2)),
+            Color.fromARGB(255, channel(i), channel(i + 1), channel(i + 2)),
         ]);
       } finally {
         small.dispose();
@@ -623,6 +632,7 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
       picture.dispose();
     }
   }
+
   VideoPlayerController? _clip;
 
   /// Why it would not open: the server's status, or 0 for anything else.

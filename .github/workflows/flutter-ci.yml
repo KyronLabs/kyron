@@ -68,21 +68,6 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Check new widgets
-        run: |
-          mkdir -p shots
-          dart format lib/widgets/{note_marker,note_text,post_note_card,view_once}.dart lib/screens/thread_screen.dart test/{groups_and_view_once,drawer_speckles,note_format}_test.dart test/render_notes.dart
-          git diff --relative -- lib test > shots/format.patch
-          flutter test test/note_format_test.dart test/groups_and_view_once_test.dart test/drawer_speckles_test.dart
-      - name: Render marker
-        if: always()
-        run: flutter test test/render_notes.dart --dart-define=shots=shots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: marker-review
-          path: app/shots/
-          retention-days: 1
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

@@ -11,9 +11,11 @@ class NoteMarker extends SingleChildRenderObjectWidget {
   final List<TextSelection> ranges;
   final bool editing;
 
-  const NoteMarker._(this.ranges, this.editing, Widget child) : super(child: child);
+  const NoteMarker._(this.ranges, this.editing, Widget child)
+      : super(child: child);
 
-  static Widget wrap(Widget child, List<NoteRun> runs, int defaults, int length, {bool editing = false}) {
+  static Widget wrap(Widget child, List<NoteRun> runs, int defaults, int length,
+      {bool editing = false}) {
     final ranges = <TextSelection>[];
     if (defaults & 16 != 0) {
       ranges.add(TextSelection(baseOffset: 0, extentOffset: length));
@@ -22,8 +24,10 @@ class NoteMarker extends SingleChildRenderObjectWidget {
         if (run.start >= length) break;
         if (run.bits & 16 == 0) continue;
         final start = ranges.isNotEmpty && ranges.last.end == run.start
-            ? ranges.removeLast().start : run.start;
-        ranges.add(TextSelection(baseOffset: start, extentOffset: math.min(length,run.end)));
+            ? ranges.removeLast().start
+            : run.start;
+        ranges.add(TextSelection(
+            baseOffset: start, extentOffset: math.min(length, run.end)));
       }
     }
     if (ranges.isEmpty && !editing) return child;
@@ -31,10 +35,12 @@ class NoteMarker extends SingleChildRenderObjectWidget {
   }
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _MarkerBox(ranges,editing);
+  RenderObject createRenderObject(BuildContext context) =>
+      _MarkerBox(ranges, editing);
 
   @override
-  void updateRenderObject(BuildContext context, covariant _MarkerBox renderObject) {
+  void updateRenderObject(
+      BuildContext context, covariant _MarkerBox renderObject) {
     renderObject
       ..ranges = ranges
       ..editing = editing
@@ -43,7 +49,7 @@ class NoteMarker extends SingleChildRenderObjectWidget {
 }
 
 class _MarkerBox extends RenderProxyBox {
-  _MarkerBox(this.ranges,this.editing);
+  _MarkerBox(this.ranges, this.editing);
   List<TextSelection> ranges;
   bool editing;
   ViewportOffset? _scroll;
@@ -52,7 +58,9 @@ class _MarkerBox extends RenderProxyBox {
     if (editing && node is RenderEditable) return node;
     if (!editing && node is RenderParagraph) return node;
     RenderBox? result;
-    node.visitChildren((c) { result ??= _layout(c); });
+    node.visitChildren((c) {
+      result ??= _layout(c);
+    });
     return result;
   }
 
@@ -88,21 +96,23 @@ class _MarkerBox extends RenderProxyBox {
         for (final box in boxes) {
           final rect = box.toRect();
           if (rect.isEmpty) continue;
-          if (line != null && (!line.overlaps(rect.inflate(.5)) ||
-              (rect.center.dy-line.center.dy).abs() > line.height * .45)) {
-            _stroke(canvas,line,ink);
+          if (line != null &&
+              (!line.overlaps(rect.inflate(.5)) ||
+                  (rect.center.dy - line.center.dy).abs() >
+                      line.height * .45)) {
+            _stroke(canvas, line, ink);
             line = null;
           }
           line = line?.expandToInclude(rect) ?? rect;
         }
-        if (line != null) _stroke(canvas,line,ink);
+        if (line != null) _stroke(canvas, line, ink);
       }
       canvas.restore();
     }
-    super.paint(context,offset);
+    super.paint(context, offset);
   }
 
-  void _stroke(Canvas canvas,Rect rect,Paint ink) {
+  void _stroke(Canvas canvas, Rect rect, Paint ink) {
     if (!rect.overlaps((Offset.zero & size).inflate(4))) return;
     final h = rect.height;
     final slant = math.min(h * .23, rect.width * .45);
@@ -110,7 +120,9 @@ class _MarkerBox extends RenderProxyBox {
     canvas.save();
     canvas.translate(rect.left - 2 + slant / 2, rect.top);
     canvas.skew(-slant / h, 0);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, rect.width + 4, h),radius),ink);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, rect.width + 4, h), radius),
+        ink);
     canvas.restore();
   }
 }

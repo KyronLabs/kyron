@@ -66,13 +66,39 @@ void main() {
       });
       File('$out/$name.png').writeAsBytesSync(bytes!);
     }
-    await tester.pumpWidget(RepaintBoundary(key: root,child: MaterialApp(
-      debugShowCheckedModeBanner: false,theme: KyronTheme.lightTheme,
-      home: const Scaffold(body: Center(child:SizedBox(width:258,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        OnceGhostTile(seed:'m1',label:Text('Photo',style:TextStyle(color:Colors.white))),
-        SizedBox(height:16),
-        OnceGhostTile(seed:'m1',spent:true,tones:[Color(0xff5090b0),Color(0xffd0b090),Color(0xff90b0d0),Color(0xff103050),Color(0xffb07050),Color(0xff305030)],label:Text('Opened',style:TextStyle(color:Colors.white,fontStyle:FontStyle.italic))),
-      ])))))));
+
+    await tester.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: KyronTheme.lightTheme,
+            home: const Scaffold(
+                body: Center(
+                    child: SizedBox(
+                        width: 258,
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          OnceGhostTile(
+                              seed: 'm1',
+                              label: Text('Photo',
+                                  style: TextStyle(color: Colors.white))),
+                          SizedBox(height: 16),
+                          OnceGhostTile(
+                              seed: 'm1',
+                              spent: true,
+                              tones: [
+                                Color(0xff5090b0),
+                                Color(0xffd0b090),
+                                Color(0xff90b0d0),
+                                Color(0xff103050),
+                                Color(0xffb07050),
+                                Color(0xff305030)
+                              ],
+                              label: Text('Opened',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontStyle: FontStyle.italic))),
+                        ])))))));
     await shoot('blur');
     await tester.pumpWidget(const SizedBox.shrink());
 

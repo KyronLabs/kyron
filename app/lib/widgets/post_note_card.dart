@@ -37,10 +37,14 @@ class _Paper extends StatelessWidget {
   }
 }
 
-Widget _markedText(PostNote note, TextSpan span, {bool title = false, int? maxLines, TextStyle? style}) {
+Widget _markedText(PostNote note, TextSpan span,
+    {bool title = false, int? maxLines, TextStyle? style}) {
   final length = title ? note.title.length : note.body.length;
   return NoteMarker.wrap(
-    Text.rich(span, style: style, maxLines: maxLines, overflow: maxLines == null ? null : TextOverflow.ellipsis),
+    Text.rich(span,
+        style: style,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis),
     decodeRuns(note.format, title ? 0 : bodyBase, length),
     note.format.firstOrNull ?? 0,
     maxLines == null ? length : span.toPlainText().length,
@@ -48,7 +52,9 @@ Widget _markedText(PostNote note, TextSpan span, {bool title = false, int? maxLi
 }
 
 Widget _markedField(NoteTextController controller, TextField field) =>
-    NoteMarker.wrap(field, controller.runs, controller.defaults, controller.text.length, editing: true);
+    NoteMarker.wrap(
+        field, controller.runs, controller.defaults, controller.text.length,
+        editing: true);
 
 class PostNoteCard extends StatelessWidget {
   final PostNote note;
@@ -103,8 +109,8 @@ class PostNoteCard extends StatelessWidget {
                       if (hasTitle || remove != null)
                         Row(children: [
                           Expanded(
-                              child: _markedText(note, hasTitle ? title : body, title: hasTitle,
-                                  maxLines: hasTitle ? 2 : 4)),
+                              child: _markedText(note, hasTitle ? title : body,
+                                  title: hasTitle, maxLines: hasTitle ? 2 : 4)),
                           if (remove != null)
                             IconButton(
                               tooltip: AppLocalizations.of(context).remove,
@@ -158,7 +164,8 @@ class _Reader extends StatelessWidget {
                 if (note.title.isNotEmpty)
                   Padding(
                       padding: const EdgeInsets.only(bottom: 18),
-                      child: _markedText(note, displayNote(note, title: true), title: true,
+                      child: _markedText(note, displayNote(note, title: true),
+                          title: true,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: TypographyTokens.fontSize5))),
@@ -484,30 +491,35 @@ class _NoteEditorState extends State<NoteEditor> {
                       ConstrainedBox(
                           constraints:
                               BoxConstraints(maxHeight: space.maxHeight * .55),
-                          child: _markedField(title, TextField(
-                              controller: title,
-                              focusNode: titleFocus,
-                              maxLength: 160,
-                              cursorColor: ink,
-                              style:
-                                  noteStyle(paper, title.defaults, title: true),
-                              decoration: decoration(labels.ui(
-                                  'ui_post_note_title', 'Title (optional)')),
-                              textInputAction: TextInputAction.next,
-                              onChanged: (_) => _publish()))),
+                          child: _markedField(
+                              title,
+                              TextField(
+                                  controller: title,
+                                  focusNode: titleFocus,
+                                  maxLength: 160,
+                                  cursorColor: ink,
+                                  style: noteStyle(paper, title.defaults,
+                                      title: true),
+                                  decoration: decoration(labels.ui(
+                                      'ui_post_note_title',
+                                      'Title (optional)')),
+                                  textInputAction: TextInputAction.next,
+                                  onChanged: (_) => _publish()))),
                     Expanded(
-                        child: _markedField(body, TextField(
-                            controller: body,
-                            focusNode: bodyFocus,
-                            maxLines: null,
-                            expands: true,
-                            textAlignVertical: TextAlignVertical.top,
-                            maxLength: 100000,
-                            cursorColor: ink,
-                            style: noteStyle(paper, body.defaults),
-                            decoration: decoration(labels.ui(
-                                'ui_post_note_body', 'Start writing…')),
-                            onChanged: (_) => _publish()))),
+                        child: _markedField(
+                            body,
+                            TextField(
+                                controller: body,
+                                focusNode: bodyFocus,
+                                maxLines: null,
+                                expands: true,
+                                textAlignVertical: TextAlignVertical.top,
+                                maxLength: 100000,
+                                cursorColor: ink,
+                                style: noteStyle(paper, body.defaults),
+                                decoration: decoration(labels.ui(
+                                    'ui_post_note_body', 'Start writing…')),
+                                onChanged: (_) => _publish()))),
                   ]);
                 }),
               )),

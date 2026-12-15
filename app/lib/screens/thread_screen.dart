@@ -1028,7 +1028,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
               : null,
           group: state.isGroup,
           onceTones: _onceTones[message.id],
-          onOpenOnce: message.once == null || (mine ? message.once!.spent : message.once!.opened || message.once!.gone)
+          onOpenOnce: message.once == null ||
+                  (mine
+                      ? message.once!.spent
+                      : message.once!.opened || message.once!.gone)
               ? null
               : () => _openOnce(
                     message,
