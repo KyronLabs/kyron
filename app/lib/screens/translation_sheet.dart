@@ -79,7 +79,8 @@ class _SheetState extends State<_Sheet> {
     final showResult = translated && !original;
     final displayed = showResult ? result! : widget.content;
     final credit = cloud ? 'Translated by Microsoft' : 'Translated by Google';
-    final showOriginal = l.ui('show_original', 'Show original');
+    final showOriginal = MaterialLocalizations.of(context).backButtonTooltip;
+    final language = Localizations.localeOf(context).toLanguageTag();
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(SpacingTokens.space20),
@@ -97,30 +98,17 @@ class _SheetState extends State<_Sheet> {
                 child: Text(original ? l.translate : showOriginal),
               ),
             ] else if (result == '')
-              Text(l.ui('same_language', 'Already in your language.'))
+              Text('${l.post} · $language ✓')
             else ...[
-              Text(
-                tried
-                    ? l.ui('translation_failed', 'Translation unavailable.')
-                    : l.ui(
-                        'translation_model',
-                        'Translate on this device. Language packs may download using mobile data.',
-                      ),
-              ),
+              if (!tried) Text('${l.languages} · ↓ Wi-Fi'),
               TextButton(
                 onPressed: () => run(),
                 child: Text(tried ? l.retry : l.translate),
               ),
               if (tried && !cloud) ...[
-                Text(
-                  l.ui(
-                    'translation_consent',
-                    'For public posts, you can send the text to Microsoft Translator.',
-                  ),
-                ),
                 TextButton(
                   onPressed: () => run(online: true),
-                  child: const Text('Microsoft Translator'),
+                  child: Text('${l.send} · ${l.post} → Microsoft Translator'),
                 ),
               ],
             ],

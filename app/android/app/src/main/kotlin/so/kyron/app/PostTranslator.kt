@@ -1,5 +1,6 @@
 package so.kyron.app
 
+import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -31,7 +32,8 @@ internal object PostTranslator {
                             .setTargetLanguage(target)
                             .build()
                         val translator = Translation.getClient(options)
-                        translator.downloadModelIfNeeded()
+                        val wifi = DownloadConditions.Builder().requireWifi().build()
+                        translator.downloadModelIfNeeded(wifi)
                             .onSuccessTask { translator.translate(text) }
                             .addOnCompleteListener { task ->
                                 translator.close()
