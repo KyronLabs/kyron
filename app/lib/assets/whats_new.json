@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.1.74",
+    "items": [
+      {
+        "title": "Read Notes more easily.",
+        "detail": "Short Notes fit their text."
+      },
+      {
+        "title": "See where authors are from.",
+        "detail": "Post details show the country and flag beside the timestamp when the author shares a country."
+      },
+      {
+        "title": "View once.",
+        "detail": "Opened photos and videos shrink into a small blurred message bubble."
+      },
+      {
+        "title": "Smoother animation.",
+        "detail": "The swirls on Get verified now loop seamlessly."
+      }
+    ]
+  },
+  {
     "version": "0.1.73",
     "items": [
       {
@@ -44,23 +65,6 @@
       {
         "title": "Behind-the-scenes internal build: the creator payout system's ledger, withdrawal approvals and payout reconciliation had a full security-audit pass.",
         "detail": "Nothing moves differently on your screen yet."
-      }
-    ]
-  },
-  {
-    "version": "0.1.69",
-    "items": [
-      {
-        "title": "The sidebar retries when your profile is offline, and Settings uses the blue-grey Dim palette.",
-        "detail": ""
-      },
-      {
-        "title": "Get verified opens a separate eligibility checklist and application.",
-        "detail": ""
-      },
-      {
-        "title": "Opened view-once photos and videos collapse into a small italic receipt.",
-        "detail": ""
       }
     ]
   }
