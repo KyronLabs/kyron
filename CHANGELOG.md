@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.76] - 2026-12-15
+- **Voice posts and messages.** Pause and continue a recording, then tap Stop to listen before you share it.
+- **Simpler controls.** Wallet and gifts are turned off in this build. Tap the heart to like a post or comment.
+
 ## [0.1.75] - 2026-12-15
 - **Pause and resume voice recordings.** Take a break while recording a post or message, then pick up where you left off.
 - **Listen before sharing.** Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat.

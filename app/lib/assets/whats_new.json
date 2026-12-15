@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.76",
+    "items": [
+      {
+        "title": "Voice posts and messages.",
+        "detail": "Pause and continue a recording, then tap Stop to listen before you share it."
+      },
+      {
+        "title": "Simpler controls.",
+        "detail": "Wallet and gifts are turned off in this build."
+      }
+    ]
+  },
+  {
     "version": "0.1.75",
     "items": [
       {
@@ -60,19 +73,6 @@
       {
         "title": "Find drafts beside Post.",
         "detail": "The document icon opens your saved drafts."
-      }
-    ]
-  },
-  {
-    "version": "0.1.71",
-    "items": [
-      {
-        "title": "Wallet receipts put the amount first.",
-        "detail": "Tap the copy icon in the black and red footer to copy the transaction reference."
-      },
-      {
-        "title": "The Get verified button keeps shimmering while the sidebar is open.",
-        "detail": ""
       }
     ]
   }
