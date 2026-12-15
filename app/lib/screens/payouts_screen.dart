@@ -256,8 +256,8 @@ class _PayoutsList extends StatelessWidget {
                 Text(
                   strings.ui(
                     'ui_payouts_no_destination',
-                    'Add a payout method yourself, or set one up with our '
-                        'team, before withdrawals can be requested.',
+                    'A payout destination is set up with our team before '
+                        'withdrawals can be requested.',
                   ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
