@@ -145,12 +145,6 @@ flutter:
   # look -- and the files it named were never added -- so every screen fell
   # back to the platform's own font. 800 is used once and settles on Bold.
   fonts:
-    - family: Newsreader
-      fonts:
-        - asset: assets/fonts/Newsreader.ttf
-    - family: UnifrakturMaguntia
-      fonts:
-        - asset: assets/fonts/UnifrakturMaguntia.ttf
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf
@@ -161,3 +155,9 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader.ttf
+    - family: UnifrakturMaguntia
+      fonts:
+        - asset: assets/fonts/UnifrakturMaguntia.ttf
