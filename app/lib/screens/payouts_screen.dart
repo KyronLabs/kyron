@@ -111,6 +111,9 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
     final prefill = _deviceCountry();
     return showAppSheet<String>(
       context: context,
+      // A list long enough to need scrolling cannot be shown under the
+      // sheet's default height cap.
+      isScrollControlled: true,
       builder: (context) => _PayoutCountrySheet(
         countries: countries,
         preselected: countries.contains(prefill) ? prefill : countries.first,
@@ -402,15 +405,24 @@ class _PayoutCountrySheet extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
-        for (final country in countries)
-          ListTile(
-            title: Text(country),
-            trailing: country == preselected
-                ? Icon(Iconsax.tick_circle_copy,
-                    color: Theme.of(context).colorScheme.primary)
-                : null,
-            onTap: () => Navigator.of(context).pop(country),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final country in countries)
+                ListTile(
+                  title: Text(country),
+                  trailing: country == preselected
+                      ? Icon(
+                          Iconsax.tick_circle_copy,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(context).pop(country),
+                ),
+            ],
           ),
+        ),
         const SizedBox(height: SpacingTokens.space8),
       ],
     );
