@@ -207,9 +207,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
       },
       child: Scaffold(
         appBar: KyronAppBar(
-          // Tight against the close button. The default leading width leaves a
-          // gap wide enough to read as an indent.
-          leadingWidth: 40,
           titleSpacing: 0,
           leading: IconButton(
             icon: const Icon(Iconsax.close_circle_copy),
@@ -225,7 +222,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             _DraftsButton(count: _draftCount, onTap: _openDrafts),
             const SizedBox(width: SpacingTokens.space4),
             Padding(
-              padding: const EdgeInsets.only(right: SpacingTokens.space8),
+              padding: const EdgeInsetsDirectional.only(
+                end: SpacingTokens.space16,
+              ),
               // ActionButton rather than a bare FilledButton, and the
               // difference is not cosmetic: the design system's button themes
               // set `minimumSize: Size.fromHeight(40)`, which is Flutter's way
