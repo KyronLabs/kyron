@@ -278,6 +278,46 @@ void main() {
     expect(payouts.setupCountries, ['NG']);
   });
 
+  testWidgets('reaches every country in a long list', (tester) async {
+    _useNoBrowserEngine();
+    final payouts = _Payouts(
+      countries: [
+        'GH',
+        'NG',
+        'KE',
+        'ZA',
+        'US',
+        'GB',
+        'FR',
+        'DE',
+        'ES',
+        'IT',
+        'PT',
+        'BR',
+      ],
+      onSetup: (_) => _setup(),
+    );
+    await _pump(
+      tester,
+      wallet: _wallet(available: 0),
+      payouts: payouts,
+    );
+
+    await tester.tap(find.text('Add payout method'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('BR'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BR'));
+    await tester.pumpAndSettle();
+
+    expect(payouts.setupCountries, ['BR']);
+  });
+
   testWidgets('re-recorded destinations collapse into one choice', (
     tester,
   ) async {
