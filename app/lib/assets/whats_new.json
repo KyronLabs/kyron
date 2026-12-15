@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.73",
+    "items": [
+      {
+        "title": "Format your Notes.",
+        "detail": "Select text to change its font, size or colour."
+      },
+      {
+        "title": "Choose from five solid papers.",
+        "detail": "New Notes start on Classic Grey."
+      }
+    ]
+  },
+  {
     "version": "0.1.72",
     "items": [
       {
@@ -47,19 +60,6 @@
       },
       {
         "title": "Opened view-once photos and videos collapse into a small italic receipt.",
-        "detail": ""
-      }
-    ]
-  },
-  {
-    "version": "0.1.68",
-    "items": [
-      {
-        "title": "An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it — the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.",
-        "detail": ""
-      },
-      {
-        "title": "The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.",
         "detail": ""
       }
     ]
