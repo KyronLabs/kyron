@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/post_note.dart';
+import 'package:kyron_app/models/conversation.dart';
+import 'package:kyron_app/models/post_media.dart';
+import 'package:kyron_app/screens/thread_screen.dart' show OnceLabel;
 import 'package:kyron_app/widgets/post_note_card.dart';
 import 'package:kyron_app/widgets/view_once.dart';
 import 'package:kyron_app/providers/api_client_provider.dart';
@@ -77,27 +80,18 @@ void main() {
                     child: SizedBox(
                         width: 258,
                         child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
+                            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           OnceGhostTile(
                               seed: 'm1',
-                              label: Text('Photo',
-                                  style: TextStyle(color: Colors.white))),
+                              label: OnceLabel(once: ViewOnce(kind: MediaKind.image), mine:false, group:false, ink:Colors.white)),
                           SizedBox(height: 16),
-                          OnceGhostTile(
+                          ClipRRect(borderRadius:BorderRadius.all(Radius.circular(20)),child:OpenedOnceBlur(
                               seed: 'm1',
-                              spent: true,
                               tones: [
-                                Color(0xff5090b0),
-                                Color(0xffd0b090),
-                                Color(0xff90b0d0),
-                                Color(0xff103050),
-                                Color(0xffb07050),
-                                Color(0xff305030)
+                                Color(0xff5090b0), Color(0xffd0b090), Color(0xff90b0d0),
+                                Color(0xff103050), Color(0xffb07050), Color(0xff305030)
                               ],
-                              label: Text('Opened',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontStyle: FontStyle.italic))),
+                              child: OnceLabel(once: ViewOnce(kind: MediaKind.image, opened:true),mine:false,group:false,ink:Colors.white))),
                         ])))))));
     await shoot('blur');
     await tester.pumpWidget(const SizedBox.shrink());

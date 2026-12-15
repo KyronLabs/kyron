@@ -133,6 +133,28 @@ class _SeedRandom {
   double range(double max) => next() * max;
 }
 
+/// The message container clips this background to its usual joined corners.
+/// Its label and normal text padding alone determine the size.
+class OpenedOnceBlur extends StatelessWidget {
+  final String seed;
+  final List<Color>? tones;
+  final Widget child;
+
+  const OpenedOnceBlur({super.key, required this.seed, this.tones, required this.child});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _GhostPainter(seed: seed, spent: true, tones: tones),
+    child: ColoredBox(
+      color: const Color(0x66000000),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// A view-once picture or clip before it is opened, as its bubble holds it:
 /// a tile the shape of a photo, a heavy blur where the picture would be, and
 /// speckles drifting over the blur.
@@ -140,8 +162,7 @@ class _SeedRandom {
 /// The blur is drawn, not sent: a view-once attachment carries no address and
 /// no thumbnail, so whoever receives it sees a blur standing in for the
 /// picture rather than the picture itself. Whoever sent it still holds the
-/// file. Once opened the tile becomes still. The recipient can use six
-/// coarse colours from this viewing session, never a cached photo.
+/// file. Once opened, the tile gives way to a compact status bubble.
 class OnceGhostTile extends StatelessWidget {
   /// What the blur and the speckles are drawn from: the message's id, so the
   /// same message always blurs the same way.
@@ -149,11 +170,6 @@ class OnceGhostTile extends StatelessWidget {
 
   /// The sender's own file, while it is still on the device.
   final String? localPath;
-
-  final List<Color>? tones;
-
-  /// Nothing more to open: keep the blur still.
-  final bool spent;
 
   /// The line along the bottom: what it is, and where it stands.
   final Widget label;
@@ -163,8 +179,6 @@ class OnceGhostTile extends StatelessWidget {
     required this.seed,
     required this.label,
     this.localPath,
-    this.spent = false,
-    this.tones,
   });
 
   @override
@@ -181,7 +195,7 @@ class OnceGhostTile extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               _ghost(),
-              if (!spent) SwirlingSpeckles(seed: seed),
+              SwirlingSpeckles(seed: seed),
               // The line sits on a scrim, so it reads over any blur.
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -210,7 +224,7 @@ class OnceGhostTile extends StatelessWidget {
   }
 
   Widget _ghost() {
-    final path = spent ? null : localPath;
+    final path = localPath;
     if (path != null) {
       // The sender's own file, blurred out of recognition. Scaled up under
       // the blur so its edges do not fade to nothing at the tile's border.
@@ -231,7 +245,7 @@ class OnceGhostTile extends StatelessWidget {
 
   Widget _drawn() {
     return CustomPaint(
-      painter: _GhostPainter(seed: seed, spent: spent, tones: tones),
+      painter: _GhostPainter(seed: seed, spent: false, tones: null),
     );
   }
 }

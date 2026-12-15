@@ -590,15 +590,22 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       final opened = find.text('Opened');
-      final ghost = find.byType(OnceGhostTile);
-      expect(tester.getSize(ghost), tile);
-      expect(tester.widget<OnceGhostTile>(ghost).spent, isTrue);
-      expect(
-          find.descendant(of: ghost, matching: find.byType(SwirlingSpeckles)),
-          findsNothing);
+      expect(find.byType(OnceGhostTile), findsNothing);
       expect(tester.widget<Text>(opened).textSpan!.style!.fontStyle,
           FontStyle.italic);
-      await tester.tap(ghost);
+      final bubble =
+          find.ancestor(of: opened, matching: find.byType(Container)).first;
+      final size = tester.getSize(bubble);
+      expect(
+          size.width,
+          closeTo(
+              tester.getSize(find.byKey(const ValueKey("once-label"))).width +
+                  28,
+              1));
+      expect(size.height, lessThan(tile.height / 2));
+      expect(find.byType(OpenedOnceBlur), findsOneWidget);
+      expect(find.byType(SwirlingSpeckles), findsNothing);
+      await tester.tap(opened);
       await tester.pumpAndSettle();
       expect(repo.opened, ['m1']);
       expect(find.byType(ViewOnceViewer), findsNothing);

@@ -1465,7 +1465,8 @@ class _Bubble extends StatelessWidget {
   /// Whether a view-once attachment is a picture or a clip -- the kinds the
   /// blurred tile stands in for. A voice note keeps its player in a bubble.
   bool _showsOnceTile(ViewOnce once) =>
-      once.kind == MediaKind.image || once.kind == MediaKind.video;
+      (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
+      !(mine ? once.spent : once.opened || once.gone);
 
   /// The blurred tile a view-once picture or clip is drawn as.
   Widget _onceTile(
@@ -1479,9 +1480,7 @@ class _Bubble extends StatelessWidget {
       child: OnceGhostTile(
         seed: message.id,
         localPath: once.localPath,
-        tones: onceTones,
-        spent: mine ? once.spent : once.opened || once.gone,
-        label: _OnceLabel(
+        label: OnceLabel(
           once: once,
           mine: mine,
           group: group,
@@ -1535,7 +1534,12 @@ class _Bubble extends StatelessWidget {
     final above = joinsAbove ? _tucked : _round;
     final below = joinsBelow ? _tucked : _round;
     final hasText = message.unreadable || message.body.trim().isNotEmpty;
-    final ink = message.failed
+    final once = message.once;
+    final blurred = once != null &&
+        (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
+        !_showsOnceTile(once) &&
+        (mine ? once.openedCount > 0 : once.opened);
+    final ink = blurred ? Colors.white : message.failed
         ? scheme.onSurface
         : mine
             ? scheme.onPrimary
@@ -1547,54 +1551,7 @@ class _Bubble extends StatelessWidget {
     final onlyTheCard = card != null && message.body.trim() == card.url;
     final width = MediaQuery.sizeOf(context).width;
 
-    return Container(
-      constraints: BoxConstraints(maxWidth: width * 0.75),
-      // A card sets the bubble's width -- the share of the screen a message's
-      // pictures take -- rather than the words under it, which would squeeze
-      // its picture to the width of "look".
-      width: card == null ? null : width * 0.66,
-      // At this padding one line of body text makes a bubble exactly as tall
-      // as its corners are round, which is what draws it as a pill. A voice
-      // note alone is held tighter: its play button is already a full
-      // target, and the text bubble's padding round that made it half as
-      // tall again as a line of text. A card runs to the bubble's edges:
-      // inset, it was framed in the bubble's colour, the thick blue frame
-      // the pictures were taken out of the bubble to be rid of.
-      padding: card != null
-          ? EdgeInsets.zero
-          : !hasText && message.media.any((m) => m.isVoice)
-              ? const EdgeInsets.fromLTRB(4, 4, 14, 4)
-              : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      clipBehavior: card != null ? Clip.antiAlias : Clip.none,
-      decoration: BoxDecoration(
-        color: message.failed
-            ? scheme.error.withValues(alpha: 0.12)
-            : mine
-                ? scheme.primary
-                // `surfaceContainer`, not the top of the ramp. A bubble is
-                // the most repeated shape in the app -- a hundred down one
-                // screen -- so it takes the quietest step that still gives it
-                // an edge: 2.47 L* off the page, which is what the messaging
-                // apps this was measured against use. `Highest` is for
-                // something there is one of.
-                : scheme.surfaceContainer,
-        // The page's colour round a reply that rides over its quote, so the
-        // two read as stacked. Not on a wallpaper: there the page's colour
-        // is not what is behind it, and the ring showed as a white circle.
-        border: overlapping && !_WallpaperScope.of(context)
-            ? Border.all(color: scheme.surface, width: 2)
-            : null,
-        // Round all round, except where it meets the message above or below
-        // from the same person: there, on the sender's side, the corners
-        // tuck in.
-        borderRadius: BorderRadius.only(
-          topLeft: mine ? _round : above,
-          bottomLeft: mine ? _round : below,
-          topRight: mine ? above : _round,
-          bottomRight: mine ? below : _round,
-        ),
-      ),
-      child: Column(
+    final content = Column(
         // A card spans the bubble, whatever the length of its title.
         crossAxisAlignment: card != null
             ? CrossAxisAlignment.stretch
@@ -1602,7 +1559,7 @@ class _Bubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (message.once != null && !_showsOnceTile(message.once!))
-            _OnceLabel(
+            OnceLabel(
               once: message.once!,
               mine: mine,
               group: group,
@@ -1664,7 +1621,55 @@ class _Bubble extends StatelessWidget {
               ),
             ),
         ],
+      );
+    return Container(
+      constraints: BoxConstraints(maxWidth: width * 0.75),
+      // A card sets the bubble's width -- the share of the screen a message's
+      // pictures take -- rather than the words under it, which would squeeze
+      // its picture to the width of "look".
+      width: card == null ? null : width * 0.66,
+      // At this padding one line of body text makes a bubble exactly as tall
+      // as its corners are round, which is what draws it as a pill. A voice
+      // note alone is held tighter: its play button is already a full
+      // target, and the text bubble's padding round that made it half as
+      // tall again as a line of text. A card runs to the bubble's edges:
+      // inset, it was framed in the bubble's colour, the thick blue frame
+      // the pictures were taken out of the bubble to be rid of.
+      padding: card != null || blurred
+          ? EdgeInsets.zero
+          : !hasText && message.media.any((m) => m.isVoice)
+              ? const EdgeInsets.fromLTRB(4, 4, 14, 4)
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      clipBehavior: card != null || blurred ? Clip.antiAlias : Clip.none,
+      decoration: BoxDecoration(
+        color: message.failed
+            ? scheme.error.withValues(alpha: 0.12)
+            : mine
+                ? scheme.primary
+                // `surfaceContainer`, not the top of the ramp. A bubble is
+                // the most repeated shape in the app -- a hundred down one
+                // screen -- so it takes the quietest step that still gives it
+                // an edge: 2.47 L* off the page, which is what the messaging
+                // apps this was measured against use. `Highest` is for
+                // something there is one of.
+                : scheme.surfaceContainer,
+        // The page's colour round a reply that rides over its quote, so the
+        // two read as stacked. Not on a wallpaper: there the page's colour
+        // is not what is behind it, and the ring showed as a white circle.
+        border: overlapping && !_WallpaperScope.of(context)
+            ? Border.all(color: scheme.surface, width: 2)
+            : null,
+        // Round all round, except where it meets the message above or below
+        // from the same person: there, on the sender's side, the corners
+        // tuck in.
+        borderRadius: BorderRadius.only(
+          topLeft: mine ? _round : above,
+          bottomLeft: mine ? _round : below,
+          topRight: mine ? above : _round,
+          bottomRight: mine ? below : _round,
+        ),
       ),
+      child: blurred ? OpenedOnceBlur(seed: message.id, tones: onceTones, child: content) : content,
     );
   }
 
@@ -3231,13 +3236,13 @@ class _EventLine extends StatelessWidget {
 /// One line, the height of a line of text, so a view-once message is a pill
 /// like any other. The ring already says "view once"; a second line saying
 /// it again made the bubble half as tall again as a message.
-class _OnceLabel extends StatelessWidget {
+class OnceLabel extends StatelessWidget {
   final ViewOnce once;
   final bool mine;
   final bool group;
   final Color ink;
 
-  const _OnceLabel({
+  const OnceLabel({
     required this.once,
     required this.mine,
     required this.group,
