@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/widgets/comment_tile.dart
@@ -83,6 +84,7 @@ class CommentTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final showGifts = financialFeaturesEnabled;
     final visual = comment.media.where((m) => m.isVisual).toList();
     // Drawn from the device's own state, before the server has the reply:
     // only its author ever sees it, and nothing on it can be interacted with
@@ -173,11 +175,11 @@ class CommentTile extends ConsumerWidget {
                       tooltip: l10n.ui('ui_like', 'Like'),
                       burst: true,
                       onTap: onLike,
-                      onLongPress: onGift,
-                      longPressHint: onGift == null
+                      onLongPress: showGifts ? onGift : null,
+                      longPressHint: !showGifts || onGift == null
                           ? null
                           : l10n.ui('ui_gift_title', 'Send a gift'),
-                      topper: comment.topGifts.isEmpty
+                      topper: !showGifts || comment.topGifts.isEmpty
                           ? null
                           : GiftStack(comment.topGifts),
                     ),

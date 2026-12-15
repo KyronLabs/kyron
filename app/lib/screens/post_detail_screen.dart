@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import 'dart:async';
 
 import '../l10n/app_localizations.dart';
@@ -672,7 +673,7 @@ class _Post extends ConsumerWidget {
     final tallied = post.likes > 0 ||
         post.reposts > 0 ||
         post.comments > 0 ||
-        post.gifts > 0;
+        (financialFeaturesEnabled && post.gifts > 0);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -862,7 +863,7 @@ class _Post extends ConsumerWidget {
                           text: countLabel(post.comments, 'reply',
                               plural: 'replies'),
                         ),
-                      if (post.gifts > 0)
+                      if (financialFeaturesEnabled && post.gifts > 0)
                         _Tally(text: countLabel(post.gifts, 'gift')),
                     ],
                   ),

@@ -1,4 +1,5 @@
 // lib/services/push_tap.dart
+import '../config/financial_features.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -61,6 +62,7 @@ PushDestination? pushDestination(Map<String, dynamic> data) {
       if (chat == null) return null;
       return (route: Routes.communityChat, arguments: chat);
     case 'notification':
+      if (!financialFeaturesEnabled && text('kind') == 'gift') return null;
       final post = text('postId');
       if (post != null) return (route: Routes.postDetail, arguments: post);
       final actor = text('actorId');
@@ -79,6 +81,7 @@ PushDestination? pushDestination(Map<String, dynamic> data) {
     case 'verification':
       return (route: Routes.verification, arguments: null);
     case 'wallet':
+      if (!financialFeaturesEnabled) return null;
       return (
         route: Routes.walletTransactions,
         arguments: WalletTransactionFocus(

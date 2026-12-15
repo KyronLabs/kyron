@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/widgets/post_actions_row.dart
@@ -101,9 +102,10 @@ class PostActionsRow extends StatelessWidget {
           tooltip: post.liked ? 'Unlike' : 'Like',
           burst: true,
           onTap: onLike,
-          onLongPress: onGift,
-          longPressHint:
-              AppLocalizations.of(context).ui('ui_gift_title', 'Send a gift'),
+          onLongPress: financialFeaturesEnabled ? onGift : null,
+          longPressHint: financialFeaturesEnabled && onGift != null
+              ? AppLocalizations.of(context).ui('ui_gift_title', 'Send a gift')
+              : null,
         ),
         const Spacer(),
         PostAction(

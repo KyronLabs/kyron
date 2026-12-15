@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,7 +22,6 @@ import 'dart:async';
 
 import '../widgets/kyron_app_bar.dart';
 
-import '../config/supabase_config.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/localized_settings.dart';
 
@@ -475,8 +475,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'Who you have muted or blocked',
               ),
             ),
-            if (SupabaseConfig.apiOrigin ==
-                'https://kyron-play-test-api.onrender.com')
+            if (financialFeaturesEnabled)
               _settingsRow(
                 icon: Iconsax.wallet_copy,
                 label: AppLocalizations.of(context)

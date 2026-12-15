@@ -7,6 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { WalletGuard } from '../../common/guards/wallet.guard';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { CreatorConnectService } from './creator-connect.service';
@@ -27,7 +28,7 @@ import {
  * provider inside the withdrawal service.
  */
 @Controller('payouts')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, WalletGuard)
 export class PayoutsController {
   constructor(
     private readonly withdrawals: CreatorWithdrawalsService,
