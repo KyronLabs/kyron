@@ -60,38 +60,57 @@ class PostNoteCard extends StatelessWidget {
           child: _Paper(
               note.paper,
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 12, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text.rich(
-                              note.title.isEmpty
-                                  ? TextSpan(
-                                      text: label,
-                                      style: noteStyle(note.paper,
-                                          note.format.firstOrNull ?? 0,
-                                          title: true))
-                                  : displayNote(note, title: true),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold))),
-                      if (remove != null)
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).remove,
-                          onPressed: remove,
-                          icon: const Icon(Iconsax.close_circle_copy),
-                        )
-                      else
-                        const Icon(Iconsax.note_text_copy, size: 18),
-                    ]),
-                    const SizedBox(height: 8),
-                    Text.rich(displayNote(note, preview: true),
-                        maxLines: 4, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
+                padding: const EdgeInsets.all(18),
+                child: LayoutBuilder(builder: (context, box) {
+                  final title = displayNote(note, title: true);
+                  final body = displayNote(note, preview: true);
+                  bool overflow(TextSpan span, int lines, double width) {
+                    final painter = TextPainter(
+                      text: TextSpan(style: DefaultTextStyle.of(context).style, children: [span]),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      maxLines: lines,
+                      ellipsis: '…',
+                    )..layout(maxWidth: width);
+                    final clipped = painter.didExceedMaxLines;
+                    painter.dispose();
+                    return clipped;
+                  }
+                  final hasTitle = note.title.isNotEmpty;
+                  final showMore = edit == null && (
+                    body.toPlainText().length < note.body.length ||
+                    overflow(body, 4, box.maxWidth) ||
+                    (hasTitle && overflow(title, 2, box.maxWidth)));
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasTitle || remove != null)
+                        Row(children: [
+                          Expanded(child: Text.rich(hasTitle ? title : body,
+                            maxLines: hasTitle ? 2 : 4, overflow: TextOverflow.ellipsis)),
+                          if (remove != null)
+                            IconButton(
+                              tooltip: AppLocalizations.of(context).remove,
+                              onPressed: remove,
+                              icon: const Icon(Iconsax.close_circle_copy),
+                            ),
+                        ]),
+                      if (hasTitle && note.body.isNotEmpty)
+                        const SizedBox(height: 8),
+                      if ((hasTitle || remove == null) && note.body.isNotEmpty)
+                        Text.rich(body, maxLines: 4, overflow: TextOverflow.ellipsis),
+                      if (showMore) ...[
+                        const SizedBox(height: 8),
+                        Text(AppLocalizations.of(context).ui('ui_note_read_more', 'Read more'),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: const ['pine', 'graphite'].contains(solidPaper(note.paper))
+                              ? const Color(0xffb6dcff) : const Color(0xff004fc4))),
+                      ],
+                    ],
+                  );
+                }),
               )),
         ),
       ),
@@ -114,6 +133,7 @@ class _Reader extends StatelessWidget {
             note.paper,
             SelectionArea(
                 child: ListView(
+              shrinkWrap: true,
               padding: const EdgeInsets.all(22),
               children: [
                 if (note.title.isNotEmpty)
@@ -123,7 +143,7 @@ class _Reader extends StatelessWidget {
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: TypographyTokens.fontSize5))),
-                Text.rich(displayNote(note),
+                if (note.body.isNotEmpty) Text.rich(displayNote(note),
                     style:
                         const TextStyle(fontSize: TypographyTokens.fontSize3)),
               ],
@@ -179,7 +199,7 @@ class _NoteEditorState extends State<NoteEditor> {
             body: body.text,
             paper: paper,
             format: format.length == 1 && format.first == 0 ? const [] : format,
-          ));
+          ).trimmed());
   }
 
   void _apply(int mask, int value) {
@@ -277,7 +297,7 @@ class _NoteEditorState extends State<NoteEditor> {
     final size = (bits & sizeMask) >> 8;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       _strip([
-        for (int i = 0; i < noteFonts.length; i++)
+        for (final i in const [4, 0, 1, 2, 3])
           InkWell(
               canRequestFocus: false,
               onTap: () => _apply(fontMask, (i + 1) << 5),
@@ -286,15 +306,16 @@ class _NoteEditorState extends State<NoteEditor> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      color: (family == 0 ? 1 : family) == i + 1
+                      color: (family == 0 ? 5 : family) == i + 1
                           ? Theme.of(context)
                               .colorScheme
                               .primary
                               .withValues(alpha: .12)
                           : null),
                   child: Text(
-                      ['Inter', 'Sans Serif', 'Newsreader', 'Fraktur'][i],
+                      ['Inter', 'Sans Serif', 'Newsreader', 'Fraktur', 'Times New Roman'][i],
                       style: TextStyle(
+                          fontFamilyFallback: i == 4 ? const ['LiberationSerif', 'serif'] : null,
                           fontFamily: i == 1 ? 'Inter' : noteFonts[i],
                           fontSize: TypographyTokens.fontSize3)))),
       ]),

@@ -116,6 +116,22 @@ void main() {
         await shoot('note-$paper-tools');
       }
       await tester.pumpWidget(const SizedBox.shrink());
+      if (paper == 'classic') {
+        await tester.pumpWidget(RepaintBoundary(key: root, child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: KyronTheme.lightTheme,
+          home: Scaffold(body: SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+            const PostNoteCard(PostNote(body: 'Some moments stay with you.')),
+            PostNoteCard(note),
+          ])))))));
+        await tester.pumpAndSettle();
+        await shoot('published');
+        await tester.tap(find.text('Read more'));
+        await tester.pumpAndSettle();
+        await shoot('reader');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
       await tester.pumpAndSettle();
     }
   });

@@ -3546,7 +3546,7 @@ export function validateNoteFormat(note: NonNullable<FeedPost['note']>) {
     Number.isInteger(style) &&
     style >= 0 &&
     style <= 16383 &&
-    ((style >> 5) & 7) <= 4 &&
+    ((style >> 5) & 7) <= 5 &&
     ((style >> 8) & 7) <= 5;
   if (values.length % 3 !== 1 || values.length > 12289 || !valid(values[0])) {
     fail();
