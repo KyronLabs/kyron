@@ -41,6 +41,9 @@ class VoiceRecorderSheet {
     BuildContext context, {
     bool forMessage = false,
     ValueNotifier<bool>? viewOnce,
+    AudioRecorder? recorder,
+    audio.AudioPlayer? player,
+    Future<Directory> Function()? temporaryDirectory,
   }) {
     return showAppSheet<PendingMedia>(
       context: context,
@@ -48,7 +51,13 @@ class VoiceRecorderSheet {
       useSafeArea: true,
       isDismissible: false,
       enableDrag: false,
-      builder: (_) => _Sheet(forMessage: forMessage, viewOnce: viewOnce),
+      builder: (_) => _Sheet(
+        forMessage: forMessage,
+        viewOnce: viewOnce,
+        recorder: recorder,
+        player: player,
+        temporaryDirectory: temporaryDirectory ?? getTemporaryDirectory,
+      ),
     );
   }
 }
@@ -57,7 +66,17 @@ class _Sheet extends StatefulWidget {
   final bool forMessage;
   final ValueNotifier<bool>? viewOnce;
 
-  const _Sheet({required this.forMessage, this.viewOnce});
+  final AudioRecorder? recorder;
+  final audio.AudioPlayer? player;
+  final Future<Directory> Function() temporaryDirectory;
+
+  const _Sheet({
+    required this.forMessage,
+    required this.temporaryDirectory,
+    this.viewOnce,
+    this.recorder,
+    this.player,
+  });
 
   @override
   State<_Sheet> createState() => _SheetState();
@@ -66,7 +85,7 @@ class _Sheet extends StatefulWidget {
 enum _Stage { idle, recording, paused, recorded }
 
 class _SheetState extends State<_Sheet> {
-  final _player = audio.AudioPlayer();
+  late final _player = widget.player ?? audio.AudioPlayer();
   bool _busy = false;
   bool _loaded = false;
 
@@ -129,7 +148,7 @@ class _SheetState extends State<_Sheet> {
     }
   }
 
-  final AudioRecorder _recorder = AudioRecorder();
+  late final _recorder = widget.recorder ?? AudioRecorder();
 
   _Stage _stage = _Stage.idle;
   String? _path;
@@ -197,7 +216,7 @@ class _SheetState extends State<_Sheet> {
       return;
     }
 
-    final directory = await getTemporaryDirectory();
+    final directory = await widget.temporaryDirectory();
     if (!mounted) return;
     final path =
         '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
@@ -532,7 +551,7 @@ class _SheetState extends State<_Sheet> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+                      child: SheetTitle(title),
                     ),
                     if (idle || ready)
                       ActionIconButton(
