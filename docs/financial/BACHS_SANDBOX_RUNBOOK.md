@@ -246,3 +246,33 @@ delete the ones Kyron's database does not reference
 corridor. On the Kyron side, retired destinations are set `DISABLED` with a
 `FinancialAuditEvent` — never deleted — so the audit trail stays complete.
 
+
+## 9. Creator self-service payout methods (Connect capture, sandbox)
+
+The app's "Add payout method" path is built on the Connect capture flow and
+is off until play-test opts in. To switch it on there (sandbox key only):
+
+- `PAYOUT_CONNECT_ENABLED=true`
+- `PAYOUT_CONNECT_RETURN_URL` / `PAYOUT_CONNECT_REFRESH_URL` — HTTPS URLs
+  the hosted page hands the creator's browser back to; the return confirms
+  nothing and the refresh page re-mints an expired link.
+
+The flow: the app asks `POST /payouts/payout-methods/setup` (creator's own
+auth), Kyron opens or reuses the creator's connected account (marketplace
+shape: payouts capability, platform losses, no dashboard, the creator's
+verified email as `contact_email`), mints a `payout_destination` account
+link, and the app opens its `url` in the in-app browser. The creator gives
+their bank or wallet details on the hosted page; Kyron stores only the
+account reference. The verdict arrives as `payout_destination.approved` /
+`.rejected`, whose envelope names the account and whose `data` names the
+destination — the reconciliation records the destination row from the event,
+bound to the account, with an audit event. Destinations recorded this way
+appear in the app's destination list but are refused as withdrawal targets
+until the Connect payout leg (transfer to the account, then payout) is
+built; platform-balance destinations keep working exactly as before.
+
+Before enabling, re-verify the gate: `GET /v1/accounts/me` must list
+`connect` in `enabled_capabilities` for the sandbox key in use, and the
+endpoint secret in `BACHS_WEBHOOK_SECRET` must be the dashboard's current
+one (§3). Sandbox Connect is available to every account; live stays gated
+on the business upgrade per the activation gates in BACHS_PAYOUTS.md.

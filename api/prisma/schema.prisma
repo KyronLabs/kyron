@@ -2532,6 +2532,18 @@ enum PayoutDestinationStatus {
   DISABLED
 }
 
+/// Lifecycle of a provider connected account opened for one creator.
+/// PENDING: opened, the creator has not finished the hosted payout
+/// destination flow. ACTIVE: a destination on the account was approved.
+/// REJECTED: a destination on the account was rejected. CLOSED: the
+/// operator ended the account; it can never be used again.
+enum CreatorConnectedAccountStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CLOSED
+}
+
 enum PayoutAttemptStatus {
   CREATED
   SUBMITTED
@@ -2625,14 +2637,48 @@ model PayoutDestination {
   /// created from, so re-submitting identical details reuses the same
   /// provider destination instead of creating another one.
   recipientFingerprint  String?                  @db.VarChar(64)
+  /// The connected account this destination was captured on, when the
+  /// creator recorded it through the provider's own hosted payout
+  /// destination flow. Null for destinations staff captured directly
+  /// against the platform balance. Raw account details still live only at
+  /// the provider either way.
+  connectedAccountId    String?                  @db.Uuid
   status                PayoutDestinationStatus @default(ACTIVE)
   createdAt             DateTime                 @default(now()) @db.Timestamptz()
   updatedAt             DateTime                 @updatedAt @db.Timestamptz()
   withdrawals           CreatorWithdrawal[]
+  connectedAccount      CreatorConnectedAccount? @relation(fields: [connectedAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@unique([providerCode, providerRecipientRef])
   @@unique([recipientFingerprint])
   @@index([creatorId, status, createdAt])
+  @@index([connectedAccountId])
+}
+
+/// A provider connected account opened for one creator through the Bachs
+/// Connect marketplace setup. Kyron never stores the creator's bank details:
+/// they are given by the creator on the provider's own hosted payout
+/// destination page, and the verdict travels back as a provider event whose
+/// envelope names this account. The stored reference is the only handle.
+model CreatorConnectedAccount {
+  id                   String                        @id @default(uuid()) @db.Uuid
+  creatorId            String                        @db.Uuid
+  providerCode         String                        @db.VarChar(40)
+  providerAccountRef   String                        @db.VarChar(255)
+  countryCode          String                        @db.Char(2)
+  status               CreatorConnectedAccountStatus @default(PENDING)
+  /// Fixed at creation by the provider: nobody logs in to this account.
+  dashboardMode        String                        @db.VarChar(20)
+  /// Fixed at creation: the platform carries the account's losses.
+  lossesCollector      String                        @db.VarChar(20)
+  capabilitiesSnapshot Json?
+  createdAt            DateTime                      @default(now()) @db.Timestamptz()
+  updatedAt            DateTime                      @updatedAt @db.Timestamptz()
+  destinations         PayoutDestination[]
+
+  @@unique([providerCode, providerAccountRef])
+  @@unique([creatorId, providerCode])
+  @@index([status, createdAt])
 }
 
 /// One provider recipient-creation side effect, persisted before the external
@@ -2739,6 +2785,12 @@ model PayoutProviderEvent {
   outcome                PayoutProviderEventOutcome?
   providerTransferRef    String?                     @db.VarChar(255)
   providerIdempotencyKey String?                     @db.VarChar(200)
+  /// The connected account an event names in its envelope, when it came
+  /// from one (destination verdicts, account changes). Null for the
+  /// platform's own events.
+  providerAccountRef     String?                     @db.VarChar(255)
+  /// The destination a destination-verdict event names.
+  providerDestinationRef String?                     @db.VarChar(255)
   amountMinor            BigInt?
   currency               String?                     @db.Char(3)
   providerOccurredAt     DateTime?                   @db.Timestamptz()
@@ -2751,6 +2803,7 @@ model PayoutProviderEvent {
   @@index([processedAt, receivedAt])
   @@index([providerCode, providerTransferRef])
   @@index([providerCode, providerIdempotencyKey])
+  @@index([providerCode, providerDestinationRef])
   @@index([outcome, processedAt, receivedAt])
 }
 

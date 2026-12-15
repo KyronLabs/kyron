@@ -34,6 +34,24 @@ class PayoutsRepository {
         .toList();
   }
 
+  /// Asks for a short-lived link to the provider's hosted payout destination
+  /// page. [requestId] makes a retried ask answer with the same link instead
+  /// of minting a second one. The details the creator gives on that page
+  /// never pass through Kyron; the destination appears in the list once the
+  /// provider's own verdict approves it.
+  Future<PayoutMethodSetup> startPayoutMethodSetup({
+    required String countryCode,
+  }) async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/payouts/payout-methods/setup',
+      data: {
+        'requestId': newIdempotencyKey(),
+        'countryCode': countryCode,
+      },
+    );
+    return PayoutMethodSetup.fromJson(res.data ?? const {});
+  }
+
   /// What [coinAmount] coins would pay out to [destinationId], priced by the
   /// server without reserving anything. Nothing is committed: the request
   /// itself is priced again at submission.

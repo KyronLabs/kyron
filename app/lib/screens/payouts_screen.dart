@@ -1,5 +1,6 @@
 // lib/screens/payouts_screen.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,8 @@ import '../widgets/action_button.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import '../services/app_browser.dart';
+import '../widgets/toast.dart';
 import 'wallet_withdrawal_detail_screen.dart';
 
 /// The creator's payout surface: what is available to withdraw, asking for a
@@ -68,6 +71,37 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
     await _load;
   }
 
+  /// Opens the provider's hosted payout destination page. The creator gives
+  /// their bank or wallet details there; when the page closes, the list is
+  /// refreshed so an approved destination appears without a restart.
+  Future<void> _addPayoutMethod(BuildContext context) async {
+    try {
+      final setup = await ref
+          .read(payoutsRepositoryProvider)
+          .startPayoutMethodSetup(countryCode: _deviceCountry());
+      if (!context.mounted) return;
+      // The link runs out in minutes, so it is followed the moment it is
+      // minted; when the hosted page is left, the list is refreshed so an
+      // approved destination appears without a restart.
+      await AppBrowser.openHostedFlow(context, setup.url);
+      if (mounted) await _refresh();
+    } catch (error) {
+      if (!context.mounted) return;
+      Toast.show(context, describeApiError(error, sessionIsLive: true));
+    }
+  }
+
+  /// The country the hosted page asks about, from the device locale; a
+  /// locale that names none falls back to the corridor Kyron actually
+  /// serves.
+  String _deviceCountry() {
+    final parts = Platform.localeName.split('_');
+    final country = parts.length > 1 ? parts.last.trim() : '';
+    return RegExp(r'^[A-Za-z]{2}$').hasMatch(country)
+        ? country.toUpperCase()
+        : 'GH';
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -107,6 +141,7 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
               balance: data.balance,
               destinations: data.destinations,
               onRefresh: _refresh,
+              onAddPayoutMethod: () => _addPayoutMethod(context),
             ),
           );
         },
@@ -139,17 +174,23 @@ class _PayoutsList extends StatelessWidget {
     required this.balance,
     required this.destinations,
     required this.onRefresh,
+    required this.onAddPayoutMethod,
   });
 
   final _WithdrawalBalance? balance;
   final List<PayoutDestination> destinations;
   final Future<void> Function() onRefresh;
+  final VoidCallback onAddPayoutMethod;
 
   /// The distinct places a payout can go: one per provider and currency,
   /// the newest active destination winning, so re-recorded accounts do not
-  /// stack up as identical rows.
+  /// stack up as identical rows. Destinations the creator recorded through
+  /// the provider's hosted page are verified by the provider but cannot be
+  /// paid yet, so they never offer themselves as withdrawal targets.
   List<PayoutDestination> _activeDestinations() {
-    final active = destinations.where((d) => d.status == 'ACTIVE').toList();
+    final active = destinations
+        .where((d) => d.status == 'ACTIVE' && !d.selfRecorded)
+        .toList();
     active.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final chosen = <String, PayoutDestination>{};
     for (final destination in active) {
@@ -221,6 +262,16 @@ class _PayoutsList extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
+              const SizedBox(height: SpacingTokens.space8),
+              ActionButton(
+                label: strings.ui(
+                  'ui_payouts_add_method',
+                  'Add payout method',
+                ),
+                icon: Iconsax.add_circle_copy,
+                kind: ActionButtonKind.tonal,
+                onPressed: onAddPayoutMethod,
+              ),
             ],
           ),
         ),
