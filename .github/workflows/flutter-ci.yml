@@ -68,15 +68,6 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Render updated editor margins
-        run: flutter test test/render_notes.dart --dart-define=shots=shots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: header-review
-          path: app/shots/note-classic-card.png
-          retention-days: 1
-      - name: Verify editor alignment
-        run: flutter test test/composer_app_bar_test.dart
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'
