@@ -5,10 +5,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/widgets/action_button.dart';
 import 'package:kyron_app/widgets/note_text.dart';
+import 'package:kyron_app/widgets/note_marker.dart';
 import 'package:kyron_app/widgets/post_note_card.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 void main() {
+  testWidgets('one marker stroke crosses bold and wraps naturally',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+            body: SizedBox(
+                width: 210,
+                child: PostNoteCard(PostNote(
+                    body: 'one two three four five',
+                    format: [0, 161, 165, 16, 165, 168, 17, 168, 174, 16]))))));
+    final marker = tester.widget<NoteMarker>(find.byType(NoteMarker));
+    expect(
+        marker.ranges, [const TextSelection(baseOffset: 0, extentOffset: 13)]);
+    expect(tester.takeException(), isNull);
+  });
   test('legacy papers retain their tones and stay out of the picker', () {
     const saved = {
       'sticky': 0xffdbe3d6,

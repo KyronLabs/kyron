@@ -603,6 +603,12 @@ void main() {
                   28,
               1));
       expect(size.height, lessThan(tile.height / 2));
+      expect(find.byType(OpenedOnceBlur), findsOneWidget);
+      expect(find.byType(SwirlingSpeckles), findsNothing);
+      await tester.tap(opened);
+      await tester.pumpAndSettle();
+      expect(repo.opened, ['m1']);
+      expect(find.byType(ViewOnceViewer), findsNothing);
     });
 
     testWidgets('a voice note keeps its line in a bubble, not a tile', (
