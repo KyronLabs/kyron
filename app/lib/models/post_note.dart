@@ -40,7 +40,9 @@ class PostNote {
     return PostNote(
       title: value['title'] is String ? value['title'] as String : '',
       body: body,
-      format: value['format'] is List ? (value['format'] as List).whereType<int>().toList() : const [],
+      format: value['format'] is List
+          ? (value['format'] as List).whereType<int>().toList()
+          : const [],
       paper: supported.contains(value['paper'])
           ? value['paper'] as String
           : 'classic',

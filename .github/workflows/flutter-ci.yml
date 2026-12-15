@@ -85,6 +85,8 @@ jobs:
           name: editor-views
           path: app/shots/note-*.png
           retention-days: 1
+      - name: Check Notes selection and serialization
+        run: flutter test test/note_format_test.dart test/draft_recovery_test.dart
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

@@ -18,17 +18,22 @@ class _Paper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final key=solidPaper(paper);
-    final ink=inks[defaultInk(key)-1];
+    final key = solidPaper(paper);
+    final ink = inks[defaultInk(key) - 1];
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
-      child:ColoredBox(color:paperColors[key]!,child:DefaultTextStyle.merge(
-        style:TextStyle(color:ink,height:1.45),
-        child:IconTheme.merge(
-          data:IconThemeData(color:key=='pine'||key=='graphite'?Colors.white:Colors.black),
-          child:child,
-        ),
-      )),
+      child: ColoredBox(
+          color: paperColors[key]!,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: ink, height: 1.45),
+            child: IconTheme.merge(
+              data: IconThemeData(
+                  color: key == 'pine' || key == 'graphite'
+                      ? Colors.white
+                      : Colors.black),
+              child: child,
+            ),
+          )),
     );
   }
 }
@@ -61,7 +66,14 @@ class PostNoteCard extends StatelessWidget {
                   children: [
                     Row(children: [
                       Expanded(
-                          child: Text.rich(note.title.isEmpty ? TextSpan(text:label,style:noteStyle(note.paper,note.format.firstOrNull??0,title:true)) : displayNote(note,title:true),
+                          child: Text.rich(
+                              note.title.isEmpty
+                                  ? TextSpan(
+                                      text: label,
+                                      style: noteStyle(note.paper,
+                                          note.format.firstOrNull ?? 0,
+                                          title: true))
+                                  : displayNote(note, title: true),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -76,7 +88,7 @@ class PostNoteCard extends StatelessWidget {
                         const Icon(Iconsax.note_text_copy, size: 18),
                     ]),
                     const SizedBox(height: 8),
-                    Text.rich(displayNote(note,preview:true),
+                    Text.rich(displayNote(note, preview: true),
                         maxLines: 4, overflow: TextOverflow.ellipsis),
                   ],
                 ),
@@ -107,7 +119,7 @@ class _Reader extends StatelessWidget {
                 if (note.title.isNotEmpty)
                   Padding(
                       padding: const EdgeInsets.only(bottom: 18),
-                      child: Text.rich(displayNote(note,title:true),
+                      child: Text.rich(displayNote(note, title: true),
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: TypographyTokens.fontSize5))),
@@ -131,63 +143,71 @@ class NoteEditor extends StatefulWidget {
 }
 
 class _NoteEditorState extends State<NoteEditor> {
-  late final seed=widget.initial??const PostNote(body:'');
-  late final title=NoteTextController(seed,heading:true);
-  late final body=NoteTextController(seed);
-  final titleFocus=FocusNode();
-  final bodyFocus=FocusNode();
-  NoteTextController get active=>titleFocus.hasFocus?title:body;
-  String get paper=>body.paper;
-  int panel=0;
-  int get bits=>mergeStyle(body.defaults,active.current);
-  bool get selected=>active.selection.isValid&&!active.selection.isCollapsed;
+  late final seed = widget.initial ?? const PostNote(body: '');
+  late final title = NoteTextController(seed, heading: true);
+  late final body = NoteTextController(seed);
+  final titleFocus = FocusNode();
+  final bodyFocus = FocusNode();
+  NoteTextController get active => titleFocus.hasFocus ? title : body;
+  String get paper => body.paper;
+  int panel = 0;
+  int get bits => mergeStyle(body.defaults, active.current);
+  bool get selected =>
+      active.selection.isValid && !active.selection.isCollapsed;
 
   @override
-  void initState(){
+  void initState() {
     super.initState();
-    for(final controller in [title,body]){
+    for (final controller in [title, body]) {
       controller.addListener(_refresh);
     }
     titleFocus.addListener(_refresh);
     bodyFocus.addListener(_refresh);
   }
-  void _refresh(){if(mounted)setState((){});}
 
-  void _publish(){
-    final blank=title.text.trim().isEmpty&&body.text.trim().isEmpty;
-    final format=[body.defaults,...title.encoded,...body.encoded];
-    widget.onChanged(blank?null:PostNote(
-      title:title.text,body:body.text,paper:paper,
-      format:format.length==1&&format.first==0?const []:format,
-    ));
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
-  void _apply(int mask,int value){
-    if(!selected&&mask>16){
-      final next=(body.defaults&~mask)|value;
-      for(final controller in [body,title]){
-        controller.defaults=next;
-        controller.pending=null;
+  void _publish() {
+    final blank = title.text.trim().isEmpty && body.text.trim().isEmpty;
+    final format = [body.defaults, ...title.encoded, ...body.encoded];
+    widget.onChanged(blank
+        ? null
+        : PostNote(
+            title: title.text,
+            body: body.text,
+            paper: paper,
+            format: format.length == 1 && format.first == 0 ? const [] : format,
+          ));
+  }
+
+  void _apply(int mask, int value) {
+    if (!selected && mask > 16) {
+      final next = (body.defaults & ~mask) | value;
+      for (final controller in [body, title]) {
+        controller.defaults = next;
+        controller.pending = null;
       }
-    }else{
-      active.apply(mask,value);
+    } else {
+      active.apply(mask, value);
     }
     _refresh();
     _publish();
   }
 
-  void _paper(String key){
-    for(final controller in [body,title]){
-      controller.paper=key;
-      controller.defaults&=~inkMask;
-      controller.pending=null;
+  void _paper(String key) {
+    for (final controller in [body, title]) {
+      controller.paper = key;
+      controller.defaults &= ~inkMask;
+      controller.pending = null;
     }
     _refresh();
     _publish();
   }
 
   @override
-  void dispose(){
+  void dispose() {
     titleFocus.dispose();
     bodyFocus.dispose();
     title.dispose();
@@ -195,140 +215,251 @@ class _NoteEditorState extends State<NoteEditor> {
     super.dispose();
   }
 
-  Widget _button(String label,Widget child,bool on,VoidCallback tap){
-    final scheme=Theme.of(context).colorScheme;
-    return Semantics(selected:on,button:true,child:Tooltip(message:label,
-      child:InkWell(onTap:tap,canRequestFocus:false,borderRadius:BorderRadius.circular(12),
-        child:Container(alignment:Alignment.center,width:44,height:48,
-          child:Container(width:36,height:36,alignment:Alignment.center,
-            decoration:BoxDecoration(
-              color:on?scheme.primary.withValues(alpha:.13):null,
-              borderRadius:BorderRadius.circular(10)),
-            child:child)))));
+  Widget _button(String label, Widget child, bool on, VoidCallback tap) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+        selected: on,
+        button: true,
+        child: Tooltip(
+            message: label,
+            child: InkWell(
+                onTap: tap,
+                canRequestFocus: false,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                    alignment: Alignment.center,
+                    width: 44,
+                    height: 48,
+                    child: Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            color: on
+                                ? scheme.primary.withValues(alpha: .13)
+                                : null,
+                            borderRadius: BorderRadius.circular(10)),
+                        child: child)))));
   }
 
-  Widget _mark(int flag,String label,Widget child){
-    final on=bits&flag!=0;
-    return _button(label,child,on,()=>_apply(flag,on?0:flag));
+  Widget _mark(int flag, String label, Widget child) {
+    final on = bits & flag != 0;
+    return _button(label, child, on, () => _apply(flag, on ? 0 : flag));
   }
 
-  Widget _circle(Color color,bool on){
-    final scheme=Theme.of(context).colorScheme;
-    return Container(width:28,height:28,decoration:BoxDecoration(
-      color:color,shape:BoxShape.circle,
-      border:Border.all(color:scheme.outline.withValues(alpha:.32))),
-      child:on?Icon(Iconsax.tick_circle_copy,size:18,
-        color:color.computeLuminance()>.38?Colors.black:Colors.white):null);
+  Widget _circle(Color color, bool on) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(color: scheme.outline.withValues(alpha: .32))),
+        child: on
+            ? Icon(Iconsax.tick_circle_copy,
+                size: 18,
+                color: color.computeLuminance() > .38
+                    ? Colors.black
+                    : Colors.white)
+            : null);
   }
 
-  Widget _strip(List<Widget> items){
-    return SizedBox(height:48,child:SingleChildScrollView(
-      scrollDirection:Axis.horizontal,
-      child:Row(children:items)));
+  Widget _strip(List<Widget> items) {
+    return SizedBox(
+        height: 48,
+        child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal, child: Row(children: items)));
   }
 
-  Widget _type(){
-    final family=(bits&fontMask)>>5;
-    final size=(bits&sizeMask)>>8;
-    return Column(mainAxisSize:MainAxisSize.min,children:[
+  Widget _type() {
+    final family = (bits & fontMask) >> 5;
+    final size = (bits & sizeMask) >> 8;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
       _strip([
-        for(int i=0;i<noteFonts.length;i++)
-          InkWell(canRequestFocus:false,onTap:()=>_apply(fontMask,(i+1)<<5),
-            child:Container(
-              padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),
-              decoration:BoxDecoration(
-                borderRadius:BorderRadius.circular(16),
-                color:(family==0?1:family)==i+1?Theme.of(context).colorScheme.primary.withValues(alpha:.12):null),
-              child:Text(['Inter','Sans Serif','Newsreader','Fraktur'][i],
-                style:TextStyle(fontFamily:noteFonts[i],fontSize:TypographyTokens.fontSize3)))),
+        for (int i = 0; i < noteFonts.length; i++)
+          InkWell(
+              canRequestFocus: false,
+              onTap: () => _apply(fontMask, (i + 1) << 5),
+              child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      color: (family == 0 ? 1 : family) == i + 1
+                          ? Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: .12)
+                          : null),
+                  child: Text(
+                      ['Inter', 'Sans Serif', 'Newsreader', 'Fraktur'][i],
+                      style: TextStyle(
+                          fontFamily: i == 1 ? 'Inter' : noteFonts[i],
+                          fontSize: TypographyTokens.fontSize3)))),
       ]),
       _strip([
         Text(AppLocalizations.of(context).literalfontSize),
-        const SizedBox(width:10),
-        for(int i=0;i<noteSizes.length;i++)
-          _button('${noteSizes[i].toInt()}',Text('${noteSizes[i].toInt()}'),
-            (size==0?(active==title?4:2):size)==i+1,()=>_apply(sizeMask,(i+1)<<8)),
+        const SizedBox(width: 10),
+        for (int i = 0; i < noteSizes.length; i++)
+          _button(
+              '${noteSizes[i].toInt()}',
+              Text('${noteSizes[i].toInt()}'),
+              (size == 0 ? (active == title ? 4 : 2) : size) == i + 1,
+              () => _apply(sizeMask, (i + 1) << 8)),
       ]),
     ]);
   }
 
-  Widget _colours(){
-    final ink=(bits&inkMask)>>11;
-    return Column(mainAxisSize:MainAxisSize.min,children:[
+  Widget _colours() {
+    final ink = (bits & inkMask) >> 11;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
       _strip([
-        const SizedBox(width:36,child:Icon(Iconsax.note_text_copy,size:19)),
-        for(final entry in paperColors.entries)
-          _button(entry.key,_circle(entry.value,paper==entry.key),false,()=>_paper(entry.key)),
+        const SizedBox(
+            width: 36, child: Icon(Iconsax.note_text_copy, size: 19)),
+        for (final entry in paperColors.entries)
+          _button(entry.key, _circle(entry.value, paper == entry.key), false,
+              () => _paper(entry.key)),
       ]),
       _strip([
-        const SizedBox(width:36,child:Center(child:Text('A',style:TextStyle(fontWeight:FontWeight.bold)))),
-        for(int i=0;i<inks.length;i++)
-          _button(['Rose','White','Black','Red','Yellow','Cream','Pine'][i],
-            _circle(inks[i],(ink==0?defaultInk(paper):ink)==i+1),false,
-            ()=>_apply(inkMask,(i+1)<<11)),
+        const SizedBox(
+            width: 36,
+            child: Center(
+                child:
+                    Text('A', style: TextStyle(fontWeight: FontWeight.bold)))),
+        for (int i = 0; i < inks.length; i++)
+          _button(
+              ['Rose', 'White', 'Black', 'Red', 'Yellow', 'Cream', 'Pine'][i],
+              _circle(inks[i], (ink == 0 ? defaultInk(paper) : ink) == i + 1),
+              false,
+              () => _apply(inkMask, (i + 1) << 11)),
       ]),
     ]);
   }
 
-  Widget _toolbar(){
-    final ink=(bits&inkMask)>>11;
-    return TextFieldTapRegion(child:Material(
-      color:Theme.of(context).scaffoldBackgroundColor,
-      child:Column(mainAxisSize:MainAxisSize.min,children:[
-        const Divider(height:1),
-        if(panel==1)_type(),
-        if(panel==2)_colours(),
-        if(panel!=0)const Divider(height:1),
+  Widget _toolbar() {
+    final ink = (bits & inkMask) >> 11;
+    return TextFieldTapRegion(
+        child: Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Divider(height: 1),
+        if (panel == 1) _type(),
+        if (panel == 2) _colours(),
+        if (panel != 0) const Divider(height: 1),
         _strip([
-          _button('Typeface',const Text('Aa',style:TextStyle(fontWeight:FontWeight.w600)),panel==1,
-            ()=>setState(()=>panel=panel==1?0:1)),
-          _mark(1,'Bold',const Text('B',style:TextStyle(fontWeight:FontWeight.w900))),
-          _mark(2,'Italic',const Text('I',style:TextStyle(fontFamily:'serif',fontStyle:FontStyle.italic,fontWeight:FontWeight.bold))),
-          _mark(4,'Underline',const Text('U',style:TextStyle(decoration:TextDecoration.underline))),
-          _mark(8,'Strikethrough',const Text('S',style:TextStyle(decoration:TextDecoration.lineThrough))),
-          _mark(16,'Highlight',const Icon(Iconsax.magicpen_copy,size:19)),
-          _button('Colours',Container(width:26,height:26,alignment:Alignment.center,
-            decoration:BoxDecoration(color:paperColors[paper],borderRadius:BorderRadius.circular(8),
-              border:Border.all(color:Theme.of(context).dividerColor)),
-            child:Text('A',style:TextStyle(fontWeight:FontWeight.bold,
-              color:inks[(ink==0?defaultInk(paper):ink)-1]))),
-            panel==2,()=>setState(()=>panel=panel==2?0:2)),
+          _button(
+              'Typeface',
+              const Text('Aa', style: TextStyle(fontWeight: FontWeight.w600)),
+              panel == 1,
+              () => setState(() => panel = panel == 1 ? 0 : 1)),
+          _mark(1, 'Bold',
+              const Text('B', style: TextStyle(fontWeight: FontWeight.w900))),
+          _mark(
+              2,
+              'Italic',
+              const Text('I',
+                  style: TextStyle(
+                      fontFamily: 'Newsreader',
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.bold))),
+          _mark(
+              4,
+              'Underline',
+              const Text('U',
+                  style: TextStyle(decoration: TextDecoration.underline))),
+          _mark(
+              8,
+              'Strikethrough',
+              const Text('S',
+                  style: TextStyle(decoration: TextDecoration.lineThrough))),
+          _mark(16, 'Highlight', const Icon(Iconsax.magicpen_copy, size: 19)),
+          _button(
+              'Colours',
+              Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: paperColors[paper],
+                      borderRadius: BorderRadius.circular(8),
+                      border:
+                          Border.all(color: Theme.of(context).dividerColor)),
+                  child: Text('A',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color:
+                              inks[(ink == 0 ? defaultInk(paper) : ink) - 1]))),
+              panel == 2,
+              () => setState(() => panel = panel == 2 ? 0 : 2)),
         ]),
       ]),
     ));
   }
 
   @override
-  Widget build(BuildContext context){
-    final labels=AppLocalizations.of(context);
-    final ink=paper=='graphite'||paper=='pine'?Colors.white:Colors.black;
-    InputDecoration decoration(String hint)=>InputDecoration(
-      hintText:hint,hintStyle:TextStyle(color:ink.withValues(alpha:.7)),
-      filled:false,border:InputBorder.none,enabledBorder:InputBorder.none,
-      focusedBorder:InputBorder.none,counterText:'',contentPadding:EdgeInsets.zero);
+  Widget build(BuildContext context) {
+    final labels = AppLocalizations.of(context);
+    final ink =
+        paper == 'graphite' || paper == 'pine' ? Colors.white : Colors.black;
+    InputDecoration decoration(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: ink.withValues(alpha: .7)),
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        counterText: '',
+        contentPadding: EdgeInsets.zero);
     return Scaffold(
-      appBar:KyronAppBar(title:Text(noteLabel(context)),actions:[
-        ActionButton(label:labels.done,compact:true,onPressed:()=>Navigator.pop(context)),
+      appBar: KyronAppBar(title: Text(noteLabel(context)), actions: [
+        ActionButton(
+            label: labels.done,
+            compact: true,
+            onPressed: () => Navigator.pop(context)),
       ]),
-      body:SafeArea(child:Column(children:[
-        Expanded(child:Padding(padding:const EdgeInsets.all(12),
-          child:_Paper(paper,Padding(padding:const EdgeInsets.all(20),
-            child:LayoutBuilder(builder:(context,space){
-              return Column(children:[
-                if(space.maxHeight>=120||titleFocus.hasFocus)
-                ConstrainedBox(constraints:BoxConstraints(maxHeight:space.maxHeight*.55),
-                  child:TextField(controller:title,focusNode:titleFocus,maxLength:160,
-                    cursorColor:ink,style:noteStyle(paper,title.defaults,title:true),
-                    decoration:decoration(labels.ui('ui_post_note_title','Title (optional)')),
-                    textInputAction:TextInputAction.next,onChanged:(_)=>_publish())),
-                Expanded(child:TextField(controller:body,focusNode:bodyFocus,maxLines:null,
-                  expands:true,textAlignVertical:TextAlignVertical.top,maxLength:100000,
-                  cursorColor:ink,style:noteStyle(paper,body.defaults),
-                  decoration:decoration(labels.ui('ui_post_note_body','Start writing…')),
-                  onChanged:(_)=>_publish())),
-              ]);
-            }),
-          )),
+      body: SafeArea(
+          child: Column(children: [
+        Expanded(
+            child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: _Paper(
+              paper,
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: LayoutBuilder(builder: (context, space) {
+                  return Column(children: [
+                    if (space.maxHeight >= 120 || titleFocus.hasFocus)
+                      ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxHeight: space.maxHeight * .55),
+                          child: TextField(
+                              controller: title,
+                              focusNode: titleFocus,
+                              maxLength: 160,
+                              cursorColor: ink,
+                              style:
+                                  noteStyle(paper, title.defaults, title: true),
+                              decoration: decoration(labels.ui(
+                                  'ui_post_note_title', 'Title (optional)')),
+                              textInputAction: TextInputAction.next,
+                              onChanged: (_) => _publish())),
+                    Expanded(
+                        child: TextField(
+                            controller: body,
+                            focusNode: bodyFocus,
+                            maxLines: null,
+                            expands: true,
+                            textAlignVertical: TextAlignVertical.top,
+                            maxLength: 100000,
+                            cursorColor: ink,
+                            style: noteStyle(paper, body.defaults),
+                            decoration: decoration(labels.ui(
+                                'ui_post_note_body', 'Start writing…')),
+                            onChanged: (_) => _publish())),
+                  ]);
+                }),
+              )),
         )),
         _toolbar(),
       ])),

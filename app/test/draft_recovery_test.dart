@@ -36,7 +36,12 @@ ComposerDraft _draft({
 
 void main() {
   test('notes survive draft storage without a caption', () {
-    const note = PostNote(title: 'A day', body: 'My story', paper: 'aurora');
+    const note = PostNote(
+      title: 'A day',
+      body: 'My story',
+      paper: 'pine',
+      format: [0, 161, 163, 3],
+    );
     final draft = ComposerDraft(
       content: '',
       note: note,
