@@ -23,7 +23,7 @@ class _Recorder extends Fake implements AudioRecorder {
 
   @override
   Stream<Amplitude> onAmplitudeChanged(Duration interval) =>
-      const Stream.empty();
+      Stream.value(Amplitude(current: -20, max: -10));
 
   @override
   Future<void> pause() async => calls.add('pause');
@@ -136,6 +136,7 @@ void main() {
       final media = await result;
       expect(media?.kind, MediaKind.voice);
       expect(media?.path, 'sample.m4a');
+      expect(media?.waveform, isNotEmpty);
       expect(tester.takeException(), isNull);
     });
   }

@@ -68,12 +68,6 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Check voice recording flows and report Dart formatting
-        run: |
-          dart format lib/widgets/create_post/voice_recorder_sheet.dart lib/widgets/action_button.dart lib/screens/conversation_info_screen.dart test/thread_screen_test.dart test/voice_recording_test.dart
-          git diff --relative -- lib test
-          git restore -- lib test
-          flutter test --reporter expanded test/voice_recording_test.dart
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

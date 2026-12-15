@@ -943,7 +943,8 @@ void main() {
       expect(find.text('Mute notifications'), findsOneWidget);
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is KyronToggle &&
+          (widget) =>
+              widget is KyronToggle &&
               widget.semanticsLabel == 'Mute notifications',
         ),
         findsOneWidget,

@@ -287,7 +287,8 @@ class _SheetState extends State<_Sheet> {
     _ticker?.cancel();
     _clockRun.stop();
     _elapsed = _clockRun.elapsed;
-    await _amplitudes?.cancel();
+    // Meter cleanup must not delay finalizing the microphone recording.
+    unawaited(_amplitudes?.cancel());
     _amplitudes = null;
 
     try {
@@ -381,11 +382,13 @@ class _SheetState extends State<_Sheet> {
       return LayoutBuilder(builder: (context, bounds) {
         void seek(double x) {
           if (!_loaded || bounds.maxWidth <= 0) return;
-          unawaited(_player.seek(length * (x / bounds.maxWidth).clamp(0.0, 1.0)));
+          unawaited(
+              _player.seek(length * (x / bounds.maxWidth).clamp(0.0, 1.0)));
         }
 
         if (idle) {
-          return Center(child: Text(
+          return Center(
+              child: Text(
             strings.ui('ui_voice_limit', 'Up to ten minutes.'),
             style: clock,
           ));
@@ -400,7 +403,8 @@ class _SheetState extends State<_Sheet> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: ready ? (d) => seek(d.localPosition.dx) : null,
-          onHorizontalDragUpdate: ready ? (d) => seek(d.localPosition.dx) : null,
+          onHorizontalDragUpdate:
+              ready ? (d) => seek(d.localPosition.dx) : null,
           child: Stack(fit: StackFit.expand, children: [
             VoiceWaveform(
               levels: VoiceWaveform.downsample(_samples, VoiceWaveform.maxBars),
@@ -421,9 +425,8 @@ class _SheetState extends State<_Sheet> {
     final display = StreamBuilder<Duration>(
       stream: _player.positionStream,
       builder: (context, snapshot) {
-        final position = ready && _loaded
-            ? snapshot.data ?? Duration.zero
-            : Duration.zero;
+        final position =
+            ready && _loaded ? snapshot.data ?? Duration.zero : Duration.zero;
         if (chat) {
           return Row(
             children: [
@@ -450,10 +453,12 @@ class _SheetState extends State<_Sheet> {
               child: Column(children: [
                 Expanded(child: wave(position)),
                 const SizedBox(height: SpacingTokens.space12),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(_clock(ready ? position : _elapsed), style: clock),
-                  Text(_clock(ready ? _elapsed : _limit), style: clock),
-                ]),
+                Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_clock(ready ? position : _elapsed), style: clock),
+                      Text(_clock(ready ? _elapsed : _limit), style: clock),
+                    ]),
               ]),
             ),
           ),
@@ -493,11 +498,13 @@ class _SheetState extends State<_Sheet> {
             stream: _player.playerStateStream,
             builder: (context, state) {
               final playing = state.data?.playing == true &&
-                  state.data?.processingState != audio.ProcessingState.completed;
+                  state.data?.processingState !=
+                      audio.ProcessingState.completed;
               return ActionIconButton(
                 size: kMinInteractiveDimension,
                 filled: true,
-                tooltip: playing ? pauseLabel : strings.ui('voice_play', 'Play'),
+                tooltip:
+                    playing ? pauseLabel : strings.ui('voice_play', 'Play'),
                 onPressed: _busy ? null : () => _run(_preview),
                 icon: playing ? Iconsax.pause : Iconsax.play,
               );
@@ -559,10 +566,12 @@ class _SheetState extends State<_Sheet> {
                         icon: Iconsax.close_circle_copy,
                         size: kMinInteractiveDimension,
                         outlined: false,
-                        onPressed: _busy ? null : () => _run(() async {
-                          if (ready) await _discard();
-                          if (context.mounted) Navigator.pop(context);
-                        }),
+                        onPressed: _busy
+                            ? null
+                            : () => _run(() async {
+                                  if (ready) await _discard();
+                                  if (context.mounted) Navigator.pop(context);
+                                }),
                       ),
                   ],
                 ),
@@ -581,7 +590,8 @@ class _SheetState extends State<_Sheet> {
                     tileKey: const ValueKey('voice-view-once'),
                     value: once,
                     onChanged: (on) => widget.viewOnce!.value = on,
-                    secondary: ViewOnceGlyph(spent: !once, color: scheme.primary),
+                    secondary:
+                        ViewOnceGlyph(spent: !once, color: scheme.primary),
                     title: onceLabel,
                     semanticsLabel: onceLabel,
                     subtitle: strings.ui(
