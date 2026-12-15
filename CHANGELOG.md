@@ -21,6 +21,11 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.75] - 2026-12-15
+- **Pause and resume voice recordings.** Take a break while recording a post or message, then pick up where you left off.
+- **Listen before sharing.** Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat.
+- **Consistent chat controls.** View once and Mute notifications now use the same switch as Settings.
+
 ## [0.1.74] - 2026-12-15
 - **Read Notes more easily.** Short Notes fit their text. Longer previews show Read more. The default typeface is now serif, and highlights have rounded, slanted ends.
 - **See where authors are from.** Post details show the country and flag beside the timestamp when the author shares a country.
