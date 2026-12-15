@@ -74,7 +74,7 @@ void main() {
         OnceGhostTile(seed:'m1',spent:true,tones:[Color(0xff5090b0),Color(0xffd0b090),Color(0xff90b0d0),Color(0xff103050),Color(0xffb07050),Color(0xff305030)],label:Text('Opened',style:TextStyle(color:Colors.white,fontStyle:FontStyle.italic))),
       ])))))));
     await shoot('blur');
-    }
+    await tester.pumpWidget(const SizedBox.shrink());
 
     for (final paper in PostNote.papers) {
       final note = PostNote(
