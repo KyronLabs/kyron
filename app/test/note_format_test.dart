@@ -9,6 +9,26 @@ import 'package:kyron_app/widgets/post_note_card.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 void main() {
+  test('legacy papers retain their tones and stay out of the picker', () {
+    const saved = {
+      'sticky': 0xffdbe3d6,
+      'stationery': 0xfff7f4eb,
+      'aurora': 0xffdce5eb,
+      'sunset': 0xffeedfd5,
+      'midnight': 0xff22262c,
+    };
+    for (final entry in saved.entries) {
+      final note = PostNote(body: 'Hello', paper: entry.key);
+      final controller = NoteTextController(note);
+      addTearDown(controller.dispose);
+      expect(controller.paper, entry.key);
+      expect(paperColor(controller.paper).toARGB32(), entry.value);
+      expect(paperColors.containsKey(entry.key), isFalse);
+    }
+    expect(noteInk('midnight', 0), Colors.white);
+    expect(noteInk('aurora', 0), const Color(0xff202326));
+  });
+
   test('leading whitespace is removed without moving styles across letters',
       () {
     final c = NoteTextController(const PostNote(body: ''));

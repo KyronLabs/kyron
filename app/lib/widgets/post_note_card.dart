@@ -23,14 +23,12 @@ class _Paper extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(
-          color: paperColors[key]!,
+          color: paperColor(key),
           child: DefaultTextStyle.merge(
             style: TextStyle(color: ink, height: 1.45),
             child: IconTheme.merge(
               data: IconThemeData(
-                  color: key == 'pine' || key == 'graphite'
-                      ? Colors.white
-                      : Colors.black),
+                  color: darkPaper(key) ? Colors.white : Colors.black),
               child: child,
             ),
           )),
@@ -113,8 +111,7 @@ class PostNoteCard extends StatelessWidget {
                                 .ui('ui_note_read_more', 'Read more'),
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: const ['pine', 'graphite']
-                                        .contains(solidPaper(note.paper))
+                                color: darkPaper(note.paper)
                                     ? const Color(0xffb6dcff)
                                     : const Color(0xff004fc4))),
                       ],
@@ -421,7 +418,7 @@ class _NoteEditorState extends State<NoteEditor> {
                   height: 26,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      color: paperColors[paper],
+                      color: paperColor(paper),
                       borderRadius: BorderRadius.circular(8),
                       border:
                           Border.all(color: Theme.of(context).dividerColor)),
@@ -439,8 +436,7 @@ class _NoteEditorState extends State<NoteEditor> {
   @override
   Widget build(BuildContext context) {
     final labels = AppLocalizations.of(context);
-    final ink =
-        paper == 'graphite' || paper == 'pine' ? Colors.white : Colors.black;
+    final ink = darkPaper(paper) ? Colors.white : Colors.black;
     InputDecoration decoration(String hint) => InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(color: ink.withValues(alpha: .7)),

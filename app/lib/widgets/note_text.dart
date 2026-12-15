@@ -30,21 +30,38 @@ const paperColors = {
   'lemon': Color(0xfffcdf2c),
   'cream': Color(0xfffeeedf),
 };
-String solidPaper(String value) => switch (value) {
-      'midnight' => 'pine',
-      'aurora' => 'graphite',
-      'sticky' => 'lemon',
-      'stationery' || 'sunset' => 'cream',
-      _ => paperColors.containsKey(value) ? value : 'classic',
-    };
+
+// Previously saved papers keep their own colours without adding swatches.
+const _legacyPapers = {
+  'sticky': Color(0xffdbe3d6),
+  'stationery': Color(0xfff7f4eb),
+  'aurora': Color(0xffdce5eb),
+  'sunset': Color(0xffeedfd5),
+  'midnight': Color(0xff22262c),
+};
+
+String solidPaper(String value) =>
+    PostNote.supported.contains(value) ? value : 'classic';
+
+Color paperColor(String key) =>
+    _legacyPapers[key] ?? paperColors[key] ?? paperColors['classic']!;
+
+bool darkPaper(String key) =>
+    key == 'pine' || key == 'graphite' || key == 'midnight';
+
 int defaultInk(String paper) => switch (solidPaper(paper)) {
       'classic' || 'lemon' => 3,
       'cream' => 4,
+      'midnight' => 2,
+      'sticky' || 'stationery' || 'aurora' || 'sunset' => 3,
       _ => 1,
     };
 
 Color noteInk(String paper, int ink) {
   if (paper == 'classic' && ink == 0) return const Color(0xff201d32);
+  if (ink == 0 && _legacyPapers.containsKey(paper)) {
+    return darkPaper(paper) ? Colors.white : const Color(0xff202326);
+  }
   return inks[(ink == 0 ? defaultInk(paper) : ink) - 1];
 }
 
