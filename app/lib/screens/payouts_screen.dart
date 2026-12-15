@@ -405,7 +405,10 @@ class _PayoutCountrySheet extends StatelessWidget {
         for (final country in countries)
           ListTile(
             title: Text(country),
-            trailing: country == preselected ? const Icon(Icons.check) : null,
+            trailing: country == preselected
+                ? Icon(Iconsax.tick_circle_copy,
+                    color: Theme.of(context).colorScheme.primary)
+                : null,
             onTap: () => Navigator.of(context).pop(country),
           ),
         const SizedBox(height: SpacingTokens.space8),
