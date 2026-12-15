@@ -20,8 +20,8 @@ import '../widgets/action_button.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import '../services/app_browser.dart';
 import '../widgets/toast.dart';
-import 'browser/browser_route.dart';
 import 'wallet_withdrawal_detail_screen.dart';
 
 /// The creator's payout surface: what is available to withdraw, asking for a
@@ -80,11 +80,10 @@ class _PayoutsScreenState extends ConsumerState<PayoutsScreen> {
           .read(payoutsRepositoryProvider)
           .startPayoutMethodSetup(countryCode: _deviceCountry());
       if (!context.mounted) return;
-      // The root navigator, the same way the in-app browser opens its pages, so
-      // the hosted flow covers the bottom bar. The link runs out in
-      // minutes, so it is followed the moment it is minted.
-      await Navigator.of(context, rootNavigator: true)
-          .push<void>(BrowserRoute.route(Uri.parse(setup.url)));
+      // The link runs out in minutes, so it is followed the moment it is
+      // minted; when the hosted page is left, the list is refreshed so an
+      // approved destination appears without a restart.
+      await AppBrowser.openHostedFlow(context, setup.url);
       if (mounted) await _refresh();
     } catch (error) {
       if (!context.mounted) return;
@@ -252,16 +251,6 @@ class _PayoutsList extends StatelessWidget {
                 onPressed:
                     activeDestinations.isEmpty ? null : () => _request(context),
               ),
-              const SizedBox(height: SpacingTokens.space8),
-              ActionButton(
-                label: strings.ui(
-                  'ui_payouts_add_method',
-                  'Add payout method',
-                ),
-                icon: Iconsax.add_circle_copy,
-                kind: ActionButtonKind.tonal,
-                onPressed: onAddPayoutMethod,
-              ),
               if (activeDestinations.isEmpty) ...[
                 const SizedBox(height: SpacingTokens.space8),
                 Text(
@@ -273,6 +262,16 @@ class _PayoutsList extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
+              const SizedBox(height: SpacingTokens.space8),
+              ActionButton(
+                label: strings.ui(
+                  'ui_payouts_add_method',
+                  'Add payout method',
+                ),
+                icon: Iconsax.add_circle_copy,
+                kind: ActionButtonKind.tonal,
+                onPressed: onAddPayoutMethod,
+              ),
             ],
           ),
         ),
