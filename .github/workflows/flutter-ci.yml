@@ -68,6 +68,13 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
+      - name: Render paper review
+        run: flutter test test/render_notes.dart --dart-define=shots=paper-review
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: paper-review
+          path: app/paper-review/note-*.png
+          retention-days: 1
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'
