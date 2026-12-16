@@ -115,7 +115,7 @@ void main() {
             overrides: [signedInAs(), apiClientProvider.overrideWithValue(api)],
             child: MaterialApp(
                 debugShowCheckedModeBanner: false,
-                theme: KyronTheme.lightTheme,
+                theme: const bool.fromEnvironment('dark') ? KyronTheme.darkTheme : KyronTheme.lightTheme,
                 home: const PostCollectionScreen.saved()))));
     await tester.pumpAndSettle();
     await shoot('posts');

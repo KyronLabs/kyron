@@ -1337,7 +1337,8 @@ export class FeedService {
               select: { id: true },
             })
           : await this.prisma.postSave.findUnique({
-              where: { id: cursor, userId: viewerId, folderId },
+              // A save retains its position even when moved to another folder.
+              where: { id: cursor, userId: viewerId },
               select: { id: true },
             });
       if (!anchor) throw new NotFoundException('That page no longer exists.');
@@ -1369,11 +1370,16 @@ export class FeedService {
             select,
           })
         : await this.prisma.postSave.findMany({
-            where: { ...where, folderId },
+            // Prisma includes the cursor. Exclude it by ID because an offset
+            // would skip the first remaining row after the anchor moves.
+            where: {
+              ...where,
+              folderId,
+              ...(cursor ? { id: { not: cursor } } : {}),
+            },
             orderBy,
             take,
             cursor: from,
-            skip,
             select,
           });
 

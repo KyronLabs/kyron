@@ -83,6 +83,30 @@ run('hidden posts and blocks, against a real database', () => {
     expect((await feed.listSaved(cy)).items).toHaveLength(0);
   });
 
+  it('pages past a moved or unfiled save', async () => {
+    const source = await feed.writeFolder(cy, 'Source');
+    const other = await feed.writeFolder(cy, 'Other');
+    const foreign = await feed.writeFolder(ben, 'Private');
+    for (const content of ['first', 'second', 'third']) {
+      const post = await feed.createPost(ada, { content });
+      await feed.filePost(cy, post.id, source.id);
+    }
+    const list = (id?: string) => feed.folderPosts(cy, source.id, 1, id);
+    const all = await feed.folderPosts(cy, source.id);
+    const first = await list();
+    const cursor = first.nextCursor!;
+    await expect(feed.folderPosts(ben, foreign.id, 1, cursor)).rejects.toThrow(
+      'That page no longer exists.',
+    );
+    await feed.filePost(cy, first.items[0].id, other.id);
+    const second = await list(cursor);
+    expect(second.items[0].id).toBe(all.items[1].id);
+    await feed.unfilePost(cy, second.items[0].id);
+    const third = await list(second.nextCursor!);
+    expect(third.items[0].id).toBe(all.items[2].id);
+    expect(third.nextCursor).toBeNull();
+  });
+
   it('hiding one post leaves an ordinary post in the feed', async () => {
     const hidden = await feed.createPost(ada, { content: 'hide me' });
     const plain = await feed.createPost(ada, { content: 'quotes nothing' });

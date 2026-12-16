@@ -100,32 +100,8 @@ class SelectionMenu extends StatelessWidget {
       children.add(_Item(item: items[i], ink: colours.ink));
     }
 
-    final menu = Container(
-      decoration: BoxDecoration(
-        color: colours.fill,
-        borderRadius: BorderRadius.circular(RadiusTokens.radius16),
-        // The rule around its edge in both themes -- on black it is the only
-        // edge a black menu has -- and, in the light, a shadow soft and wide
-        // enough to lift it without a grey smear along the bottom.
-        border: Border.all(
-          color: dark ? colours.ink.withValues(alpha: 0.2) : rule,
-          width: RuleLine.weight,
-        ),
-        boxShadow: dark
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x14000000),
-                  blurRadius: 24,
-                  offset: Offset(0, 6),
-                ),
-              ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      ),
+    final menu = SelectionMenuSurface(
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
 
     // Placed as the platform's own menus are: above the selection when
@@ -190,4 +166,46 @@ class _Item extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Shared edge and shadow for menus opened by holding text or Save.
+class SelectionMenuSurface extends StatelessWidget {
+  const SelectionMenuSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colours = SelectionMenu.coloursOf(theme.brightness);
+    final dark = theme.brightness == Brightness.dark;
+    final rule = RuleLine.colourOf(theme.colorScheme);
+    return Container(
+      decoration: BoxDecoration(
+        color: colours.fill,
+        borderRadius: BorderRadius.circular(RadiusTokens.radius16),
+        // The rule around its edge in both themes -- on black it is the only
+        // edge a black menu has -- and, in the light, a shadow soft and wide
+        // enough to lift it without a grey smear along the bottom.
+        border: Border.all(
+          color: dark ? colours.ink.withValues(alpha: 0.2) : rule,
+          width: RuleLine.weight,
+        ),
+        boxShadow: dark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 6),
+                ),
+              ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: child,
+      ),
+    );
+  }
 }
