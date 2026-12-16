@@ -262,7 +262,7 @@ class _NoteEditorState extends State<NoteEditor> {
     super.dispose();
   }
 
-  Widget _button(String label, Widget child, bool on, VoidCallback tap) {
+  Widget _button(String label, Widget child, bool on, VoidCallback tap, {bool swatch = false}) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
         selected: on,
@@ -278,15 +278,15 @@ class _NoteEditorState extends State<NoteEditor> {
                     width: 44,
                     height: 48,
                     child: Container(
-                        width: 36,
-                        height: 36,
+                        width: 40,
+                        height: 40,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                            color: on
-                                ? scheme.primary.withValues(alpha: .13)
+                            color: on && !swatch
+                                ? scheme.primary.withValues(alpha: .11)
                                 : null,
                             borderRadius: BorderRadius.circular(10)),
-                        child: child)))));
+                        child: IconTheme.merge(data: IconThemeData(color: on ? scheme.primary : scheme.onSurface, size: 21),child: child))))));
   }
 
   Widget _mark(int flag, String label, Widget child) {
@@ -297,26 +297,22 @@ class _NoteEditorState extends State<NoteEditor> {
   Widget _circle(Color color, bool on) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.outline.withValues(alpha: .32))),
-        child: on
-            ? Icon(Iconsax.tick_circle_copy,
-                size: 18,
-                color: color.computeLuminance() > .38
-                    ? Colors.black
-                    : Colors.white)
-            : null);
+      width: 36,height: 36,alignment: Alignment.center,
+      decoration: BoxDecoration(shape:BoxShape.circle, border: on ? Border.all(color:scheme.primary,width:1.6) : null),
+      child: Container(width:28,height:28,decoration: BoxDecoration(color:color,shape:BoxShape.circle,border: Border.all(color:scheme.outline.withValues(alpha:.32))),
+        child: on ? Icon(Iconsax.tick_circle_copy,size:18,color:color.computeLuminance() > .38 ? Colors.black : Colors.white) : null),
+    );
   }
 
-  Widget _strip(List<Widget> items) {
-    return SizedBox(
-        height: 48,
-        child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal, child: Row(children: items)));
+  Widget _strip(List<Widget> items, {bool spread = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
+      child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection:Axis.horizontal,
+        child:ConstrainedBox(constraints: BoxConstraints(minHeight:48,minWidth: constraints.maxWidth),
+          child: Row(mainAxisAlignment:spread ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start, children:items)),
+      )),
+    );
   }
 
   Widget _type() {
@@ -355,101 +351,71 @@ class _NoteEditorState extends State<NoteEditor> {
                           fontSize: TypographyTokens.fontSize3)))),
       ]),
       _strip([
-        Text(AppLocalizations.of(context).literalfontSize),
-        const SizedBox(width: 10),
+        Text(Localizations.localeOf(context).languageCode == 'en' ? 'Size' : AppLocalizations.of(context).literalfontSize),
         for (int i = 0; i < noteSizes.length; i++)
           _button(
               '${noteSizes[i].toInt()}',
               Text('${noteSizes[i].toInt()}'),
               (size == 0 ? (active == title ? 4 : 2) : size) == i + 1,
               () => _apply(sizeMask, (i + 1) << 8)),
-      ]),
+      ], spread: true),
     ]);
   }
 
   Widget _colours() {
     final ink = (bits & inkMask) >> 11;
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    Widget label(String name, IconData icon) => SizedBox(width:50,child: english ? Text(name,style:Theme.of(context).textTheme.labelMedium) : Icon(icon,size:19));
     return Column(mainAxisSize: MainAxisSize.min, children: [
       _strip([
-        const SizedBox(
-            width: 36, child: Icon(Iconsax.note_text_copy, size: 19)),
+        label('Paper',Iconsax.note_text_copy),
         for (final entry in paperColors.entries)
-          _button(entry.key, _circle(entry.value, paper == entry.key), false,
-              () => _paper(entry.key)),
+          _button(entry.key, _circle(entry.value, paper == entry.key), paper == entry.key,
+              () => _paper(entry.key),swatch:true),
       ]),
       _strip([
-        const SizedBox(
-            width: 36,
-            child: Center(
-                child:
-                    Text('A', style: TextStyle(fontWeight: FontWeight.bold)))),
+        label('Ink',Iconsax.text_copy),
         for (int i = 0; i < inks.length; i++)
           _button(
               ['Rose', 'White', 'Black', 'Red', 'Yellow', 'Cream', 'Pine'][i],
-              _circle(inks[i], (ink == 0 ? defaultInk(paper) : ink) == i + 1),
-              false,
-              () => _apply(inkMask, (i + 1) << 11)),
+              _circle(ink == 0 && defaultInk(paper)==i+1 ? noteInk(paper,0) : inks[i], (ink == 0 ? defaultInk(paper) : ink) == i + 1),
+              (ink == 0 ? defaultInk(paper) : ink) == i + 1,
+              () => _apply(inkMask, (i + 1) << 11),swatch:true),
       ]),
     ]);
   }
 
   Widget _toolbar() {
-    final ink = (bits & inkMask) >> 11;
+    final theme = Theme.of(context);
+    const rule = SizedBox(height:22, child: VerticalDivider(width:1,thickness:1));
     return TextFieldTapRegion(
-        child: Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Divider(height: 1),
-        if (panel == 1) _type(),
-        if (panel == 2) _colours(),
-        if (panel != 0) const Divider(height: 1),
-        _strip([
-          _button(
-              'Typeface',
-              const Text('Aa', style: TextStyle(fontWeight: FontWeight.w600)),
-              panel == 1,
-              () => setState(() => panel = panel == 1 ? 0 : 1)),
-          _mark(1, 'Bold',
-              const Text('B', style: TextStyle(fontWeight: FontWeight.w900))),
-          _mark(
-              2,
-              'Italic',
-              const Text('I',
-                  style: TextStyle(
-                      fontFamily: 'Newsreader',
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.bold))),
-          _mark(
-              4,
-              'Underline',
-              const Text('U',
-                  style: TextStyle(decoration: TextDecoration.underline))),
-          _mark(
-              8,
-              'Strikethrough',
-              const Text('S',
-                  style: TextStyle(decoration: TextDecoration.lineThrough))),
-          _mark(16, 'Highlight', const Icon(Iconsax.magicpen_copy, size: 19)),
-          _button(
-              'Colours',
-              Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: paperColor(paper),
-                      borderRadius: BorderRadius.circular(8),
-                      border:
-                          Border.all(color: Theme.of(context).dividerColor)),
-                  child: Text('A',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: noteInk(paper, ink)))),
-              panel == 2,
-              () => setState(() => panel = panel == 2 ? 0 : 2)),
+      child: Material(
+        color: theme.scaffoldBackgroundColor,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Divider(height: 1),
+          if (panel == 1) _type(),
+          if (panel == 2) _colours(),
+          if (panel != 0) const Divider(height: 1),
+          Padding(padding:const EdgeInsets.symmetric(vertical:6),child:_strip([
+            _button('Typeface', const Icon(Iconsax.smallcaps_copy,size:23),panel == 1,() => setState(() => panel = panel == 1 ? 0 : 1)),
+            rule,
+            _mark(1,'Bold',const Icon(Iconsax.text_bold_copy)),
+            _mark(2,'Italic',const Icon(Iconsax.text_italic_copy)),
+            _mark(4,'Underline',const Icon(Iconsax.text_underline_copy)),
+            _mark(8,'Strikethrough',Stack(alignment:Alignment.center,children:[
+              const Icon(Iconsax.text_copy),
+              Container(width:19,height:1.6,color:bits & 8 != 0 ? theme.colorScheme.primary : theme.colorScheme.onSurface),
+            ])),
+            _mark(16,'Highlight',Column(mainAxisSize:MainAxisSize.min,children:[
+              const Icon(Iconsax.brush_4_copy),
+              Container(width:20,height:3.5,decoration:BoxDecoration(color:const Color(0xfffbdc21),borderRadius:BorderRadius.circular(2))),
+            ])),
+            rule,
+            _button('Colours', const Icon(Iconsax.bucket_copy,size:23),panel == 2,() => setState(() => panel = panel == 2 ? 0 : 2)),
+          ],spread:true)),
         ]),
-      ]),
-    ));
+      ),
+    );
   }
 
   @override
