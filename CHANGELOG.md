@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.78] - 2026-12-16
+- **Format Notes more easily.** The redesigned toolbar puts fonts, bold, italics, underline, strikethrough, highlights and colours in one row.
+- **See your colour choices.** Separate Paper and Ink rows show which background and text colours are selected.
+
 ## [0.1.77] - 2026-12-16
 - **Record at your own pace.** Pause and continue voice posts and messages. Tap Stop to listen and scrub through your recording before you share it.
 - **Write longer posts with Notes.** Format your text, highlight a passage and choose a paper colour. Find saved drafts beside Post.
@@ -2599,7 +2603,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.74...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.78...HEAD
+[0.1.78]: https://github.com/KyronLabs/kyron/compare/v0.1.77...v0.1.78
 [0.1.74]: https://github.com/KyronLabs/kyron/compare/v0.1.73...v0.1.74
 [0.1.73]: https://github.com/KyronLabs/kyron/compare/v0.1.72...v0.1.73
 [0.1.72]: https://github.com/KyronLabs/kyron/compare/v0.1.71...v0.1.72
