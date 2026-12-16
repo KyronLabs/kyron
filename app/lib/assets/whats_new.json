@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.78",
+    "items": [
+      {
+        "title": "Format Notes more easily.",
+        "detail": "The redesigned toolbar puts fonts, bold, italics, underline, strikethrough, highlights and colours in one row."
+      },
+      {
+        "title": "See your colour choices.",
+        "detail": "Separate Paper and Ink rows show which background and text colours are selected."
+      }
+    ]
+  },
+  {
     "version": "0.1.77",
     "items": [
       {
@@ -64,19 +77,6 @@
       {
         "title": "Smoother animation.",
         "detail": "The swirls on Get verified now loop seamlessly."
-      }
-    ]
-  },
-  {
-    "version": "0.1.73",
-    "items": [
-      {
-        "title": "Format your Notes.",
-        "detail": "Select text to change its font, size or colour."
-      },
-      {
-        "title": "Choose from five solid papers.",
-        "detail": "New Notes start on Classic Grey."
       }
     ]
   }
