@@ -1,0 +1,43 @@
+name: Submit verified Kyron 0.1.79
+on:
+  push:
+    branches: [release/submit-verified-0.1.79]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: kyron-google-play-edit
+  cancel-in-progress: false
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ec0d3d42760e8839cb47ac0cc12d2fcc548e6f8c
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release and original production commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'refs/tags/v0.1.79^{commit}')" = "656f509516fae42a4f6f27d19a145b397d6e9f98"
+          git rev-list --first-parent origin/main | grep -Fx '656f509516fae42a4f6f27d19a145b397d6e9f98'
+          git show v0.1.79:app/lib/config/supabase_config.dart | grep -F "defaultApiOrigin = 'https://kyron-47r6.onrender.com';"
+          git show v0.1.79:CHANGELOG.md > CHANGELOG.md
+          python3 scripts/changelog.py store 0.1.79 > play-notes.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android
+          run-id: 49849513331
+          github-token: ${{ github.token }}
+          path: incoming
+      - name: Verify checked bundle
+        run: |
+          set -euo pipefail
+          test "$(python3 scripts/aab-manifest.py incoming/kyron-0.1.79+1001899.aab)" = 'so.kyron.app 1101899 0.1.79'
+          python3 -m pip install --quiet google-auth requests
+      - name: Submit only if absent
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 scripts/play-upload.py --package so.kyron.app --track production --expected-code 1101899 --status completed --name 0.1.79 --notes-file play-notes.txt incoming/kyron-0.1.79+1001899.aab
