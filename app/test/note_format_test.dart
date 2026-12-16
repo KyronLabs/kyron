@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/widgets/action_button.dart';
 import 'package:kyron_app/widgets/note_text.dart';
@@ -171,6 +172,44 @@ void main() {
     final restored = PostNote.read(jsonDecode(jsonEncode(note.toJson())))!;
     expect(displayNote(restored).toPlainText(), 'hi!');
     expect(restored.format, note.format);
+  });
+
+  testWidgets(
+      'the seven Notes tools fit at phone width and scroll on smaller screens',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: KyronTheme.lightTheme,
+      home: NoteEditor(onChanged: (_) {}),
+    ));
+    const tools = {
+      'Typeface': Iconsax.smallcaps_copy,
+      'Bold': Iconsax.text_bold_copy,
+      'Italic': Iconsax.text_italic_copy,
+      'Underline': Iconsax.text_underline_copy,
+      'Strikethrough': Iconsax.text_copy,
+      'Highlight': Iconsax.brush_4_copy,
+      'Colours': Iconsax.bucket_copy,
+    };
+    for (final tool in tools.entries) {
+      final button = find.byTooltip(tool.key);
+      expect(find.descendant(of: button, matching: find.byIcon(tool.value)),
+          findsOneWidget);
+      final rect = tester.getRect(button);
+      expect(rect.left, greaterThanOrEqualTo(16));
+      expect(rect.right, lessThanOrEqualTo(344));
+    }
+    tester.view.physicalSize = const Size(300, 640);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byTooltip('Underline'), const Offset(-180, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Colours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paper'), findsOneWidget);
+    expect(find.text('Ink'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('format selected text while switching panels', (tester) async {
