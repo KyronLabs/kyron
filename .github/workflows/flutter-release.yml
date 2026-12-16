@@ -57,25 +57,14 @@ jobs:
         working-directory: .
         run: echo "build=$(scripts/build-number.sh)" >> "$GITHUB_OUTPUT"
 
-      # The repository carries two release lines, told apart by what the app
-      # defaults to. The testing line (kyron-play-test) pins the app's default
-      # API host to the isolated test server; main carries the production
-      # default. So the commit under the tag decides the track: a testing-line
-      # release goes to internal testing, where its testers are. A main-lineage
-      # release stops at the GitHub release -- putting one on a testing track
-      # would hand testers the production backend, and reaching production is
-      # a decision made in Play Console, which scripts/play-upload.py keeps
-      # out of CI's hands by refusing the production track.
-      - name: Decide the Play track from the lineage
+      - name: Verify release lineage and select Google Play track
         id: lineage
         working-directory: .
         run: |
-          if git show "$GITHUB_SHA:app/lib/config/supabase_config.dart" \
-              | grep -q "kyron-play-test-api"; then
-            echo "track=internal" >> "$GITHUB_OUTPUT"
-          else
-            echo "track=" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          track=$(python3 scripts/play_track.py)
+          echo "track=$track" >> "$GITHUB_OUTPUT"
+          echo "Google Play destination: $track" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -358,64 +347,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # A release's bundle goes on to a Play testing track once it has passed
-  # scripts/check-aab.sh, so testers get each version without anybody
-  # downloading it from here and uploading it to Play Console by hand. Only
-  # an app's very first bundle has to go through Play Console.
-  #
-  # Which track follows from which line of the repository the release was cut
-  # from, decided in the checks job by what the app's defaults point at. A
-  # testing-line release (cut from kyron-play-test, whose app defaults to the
-  # isolated test server) goes to internal testing, so its testers never
-  # touch production data. A main-lineage release carries the production
-  # default and stops at the GitHub release: promoting it to any track, up to
-  # and including production, is decided by a person in Play Console -- and
-  # scripts/play-upload.py refuses the production track to keep that decision
-  # out of CI's hands. Closed and open testing releases are reviewed by
-  # Google before testers get them; internal testing is not.
-  #
-  # Releases only, deliberately. Development builds never receive the
-  # Play upload key and do not produce a bundle. What reaches testers is
-  # what a maintainer chose to cut as a version.
-  #
-  # Its own job, so a Play outage or a revoked key fails this and not the
-  # GitHub release, which is published either way. And the bundle it sends
-  # is the one the android job built and checked, out of that job's
-  # artifact -- never a second build of the same tag.
-  #
-  # Needs the PLAY_SERVICE_ACCOUNT_JSON secret: a service account allowed to
-  # release to testing tracks (README.md, Google Play). Without it the job
-  # says so and stops, so a fork, or this repository before it is set up,
-  # releases exactly as it did.
+  # Both tracks edit the same Play app. Serialize submissions and only
+  # send the signed artifact checked by the Android job.
   play:
-    name: Send the bundle to Play testing
+    name: Submit to Google Play (${{ needs.checks.outputs.play-track }})
     needs: [checks, android]
     runs-on: ubuntu-latest
+    concurrency:
+      group: kyron-google-play-edit
+      cancel-in-progress: false
     env:
       KYRON_BUILD_NUMBER: ${{ needs.checks.outputs.build }}
       PLAY_TRACK: ${{ needs.checks.outputs.play-track }}
     steps:
-      - name: Check Play is set up here
-        id: ready
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          if [ -z "$PLAY_TRACK" ]; then
-            echo "::notice::A main-lineage release stops here, at the GitHub release. Putting it on a Play track is decided in Play Console."
-            echo "send=no" >> "$GITHUB_OUTPUT"
-          elif [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret, so this bundle was not sent to Play. README.md, Google Play, says how to set it up."
-            echo "send=no" >> "$GITHUB_OUTPUT"
-          else
-            echo "send=yes" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout
-        if: steps.ready.outputs.send == 'yes'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Collect the checked bundle
-        if: steps.ready.outputs.send == 'yes'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android
@@ -426,13 +376,11 @@ jobs:
       # release renders arrived as hashes and asterisks. Or the section's own
       # <!-- What's new --> note, where it has one. See scripts/changelog.py.
       - name: Write the release notes
-        if: steps.ready.outputs.send == 'yes'
         env:
           VERSION: ${{ needs.checks.outputs.version }}
         run: python3 scripts/changelog.py store "$VERSION" > play-notes.txt
 
-      - name: Send it to the testing track
-        if: steps.ready.outputs.send == 'yes'
+      - name: Submit the verified bundle for rollout
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION: ${{ needs.checks.outputs.version }}
@@ -451,6 +399,7 @@ jobs:
           bundle="incoming/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
           test -f "$bundle" || { echo "The android job's artifact has no $bundle."; exit 1; }
           python3 scripts/play-upload.py --package so.kyron.app --track "$PLAY_TRACK" \
+            --expected-code "$((KYRON_BUILD_NUMBER + 100000))" --status completed \
             --name "${VERSION}" --notes-file play-notes.txt "$bundle"
 
   # One Android release, published once after the build and verification jobs.
@@ -458,7 +407,7 @@ jobs:
     name: Publish the release
     # The test line goes to Play internal testing only. Never promote its
     # APKs to the public repository's latest release.
-    if: needs.checks.outputs.play-track == '' && github.ref_type == 'tag'
+    if: needs.checks.outputs.play-track == 'production' && github.ref_type == 'tag'
     needs: [checks, android]
     runs-on: ubuntu-latest
     permissions:

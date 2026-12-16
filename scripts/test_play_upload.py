@@ -104,6 +104,61 @@ def _bundle() -> Path:
 
 
 class SendTest(unittest.TestCase):
+    def test_release_routing(self) -> None:
+        from play_track import select_track
+        tag = "refs/tags/v0.1.79"
+        prod = "static const defaultApiOrigin = 'https://kyron-47r6.onrender.com';"
+        test = prod.replace("kyron-47r6", "kyron-play-test-api")
+        self.assertEqual(select_track(tag, prod, ["main"]), "production")
+        self.assertEqual(select_track(tag, test, ["kyron-play-test"]), "internal")
+        for config, lines in [(test, ["main"]), (prod, ["kyron-play-test"]),
+                              (prod, []), (prod, ["main", "kyron-play-test"])]:
+            with self.assertRaises(ValueError):
+                select_track(tag, config, lines)
+        with self.assertRaises(ValueError):
+            select_track("refs/heads/main", prod, ["main"])
+
+    def test_verified_releases(self) -> None:
+        for track in ("production", "internal"):
+            fake = _Play()
+            result = play_upload.send(play_upload.Play(fake, PACKAGE), _bundle(),
+                                      track, "v", "", "completed", 100655)
+            self.assertEqual(result, (100655, True))
+            self.assertTrue(fake.calls[-2][1].endswith("/tracks/" + track))
+            self.assertTrue(fake.calls[-1][1].endswith(":commit"))
+
+    def test_existing_production_release_is_not_resubmitted(self) -> None:
+        import hashlib
+        bundle = _bundle()
+        digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+
+        class Existing(_Play):
+            def get(self, url, **kwargs):
+                if url.endswith("/bundles"):
+                    return _Response(200, {"bundles": [
+                        {"versionCode": 100655, "sha256": digest}
+                    ]})
+                return _Response(200, {"releases": [
+                    {"versionCodes": ["100655"], "status": "completed"}
+                ]})
+
+        fake = Existing()
+        with self.assertRaisesRegex(play_upload.PlayError, "Verify submission"):
+            play_upload.send(play_upload.Play(fake, PACKAGE), bundle,
+                             "production", "v", "", "completed", 100655)
+        self.assertEqual(len(fake.calls), 1)
+        bundle.write_bytes(b"different")
+        with self.assertRaises(play_upload.PlayError):
+            play_upload.send(play_upload.Play(fake, PACKAGE), bundle,
+                             "production", "v", "", "completed", 100655)
+
+    def test_version_mismatch_does_not_update_track(self) -> None:
+        fake = _Play()
+        with self.assertRaises(play_upload.PlayError):
+            play_upload.send(play_upload.Play(fake, PACKAGE), _bundle(),
+                             "production", "v", "", "completed", 100656)
+        self.assertFalse(any(call[0] == "PUT" for call in fake.calls))
+
     def test_opens_uploads_releases_and_commits_in_that_order(self) -> None:
         fake = _Play()
         play = play_upload.Play(fake, PACKAGE)
@@ -200,7 +255,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual(len(commits), 2)
         self.assertEqual(commits[1]["params"], {"changesNotSentForReview": "true"})
 
-    def test_never_sends_to_production(self) -> None:
+    def test_production_requires_verified_version_code(self) -> None:
         fake = _Play()
         with self.assertRaisesRegex(play_upload.PlayError, "production"):
             play_upload.send(
