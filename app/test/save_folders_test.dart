@@ -48,6 +48,12 @@ void main() {
     final save = find.byIcon(Iconsax.archive_add_copy);
     await tester.longPress(save);
     await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Reading'), findsNothing);
+    expect(writes, isEmpty);
+    await tester.longPress(save);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Reading'));
     await tester.pumpAndSettle();
     expect(writes, ['/feed/posts/p/folder/a']);

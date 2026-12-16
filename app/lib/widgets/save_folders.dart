@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -9,6 +11,7 @@ import '../utils/api_error_message.dart';
 import 'hairline.dart';
 import 'kyron_app_bar.dart';
 import 'post_list_view.dart';
+import 'selection_menu.dart';
 import 'toast.dart';
 
 typedef _Folder = ({String id, String name, int count});
@@ -115,50 +118,78 @@ Future<void> showSaveFolders(BuildContext anchor, String postId) async {
     final folders = (results.first.data as List).map(_parse);
     final current = results.last.data['folderId'] as String?;
     final box = anchor.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(anchor).context.findRenderObject() as RenderBox;
-    final point = box.localToGlobal(
-        Offset(box.size.width, box.size.height + SpacingTokens.space4),
-        ancestor: overlay);
+    final bounds = box.localToGlobal(Offset.zero) & box.size;
     final scheme = Theme.of(anchor).colorScheme;
-    final selected = await showMenu<String>(
-        context: anchor,
-        semanticLabel: 'Save to folder',
-        position: RelativeRect.fromSize(point & Size.zero, overlay.size),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(RadiusTokens.radius16)),
-        clipBehavior: Clip.antiAlias,
-        color: scheme.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 6,
-        menuPadding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 224),
-        items: [
-          for (final folder in folders) ...[
-            PopupMenuItem(
-                value: folder.id,
-                height: 64,
-                child: Row(children: [
-                  Expanded(child: _Label(folder)),
-                  if (current == folder.id)
-                    Icon(Iconsax.tick_circle, size: 18, color: scheme.primary)
-                ])),
-            PopupMenuItem<String>(
-                enabled: false,
-                padding: EdgeInsets.zero,
-                height: hairlineWidth(anchor),
-                child: const Hairline()),
-          ],
-          const PopupMenuItem(value: 'new', height: 64, child: _Label(null)),
-          if (current != null)
-            PopupMenuItem<String>(
-                enabled: false,
-                padding: EdgeInsets.zero,
-                height: hairlineWidth(anchor),
-                child: const Hairline()),
-          if (current != null)
-            const PopupMenuItem(
-                value: 'remove', child: Text('Remove from folder')),
+    final selected = await showDialog<String>(
+      context: anchor,
+      barrierColor: Colors.transparent,
+      useSafeArea: false,
+      builder: (context) {
+        final screen = MediaQuery.sizeOf(context);
+        final safe = MediaQuery.paddingOf(context);
+        const margin = SpacingTokens.space8;
+        const gap = SpacingTokens.space4;
+        final above = bounds.top - safe.top - margin - gap;
+        final below =
+            screen.height - safe.bottom - margin - bounds.bottom - gap;
+        final openAbove = below < 220 && above > below;
+        final right = (screen.width - bounds.right).clamp(
+          safe.right + margin,
+          (screen.width - safe.left - margin - 224)
+              .clamp(safe.right + margin, double.infinity),
+        );
+        return Stack(children: [
+          Positioned(
+            right: right.toDouble(),
+            top: openAbove ? null : bounds.bottom + gap,
+            bottom: openAbove ? screen.height - bounds.top + gap : null,
+            child: Semantics(
+              label: 'Save to folder',
+              namesRoute: true,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (screen.width - safe.horizontal - margin * 2)
+                      .clamp(0.0, 224.0),
+                  maxHeight:
+                      (openAbove ? above : below).clamp(0.0, screen.height),
+                ),
+                child: SelectionMenuSurface(
+                  child: SingleChildScrollView(
+                    child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        role: SemanticsRole.menu,
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          for (final folder in folders) ...[
+                            PopupMenuItem(
+                                value: folder.id,
+                                height: 64,
+                                child: Row(children: [
+                                  Expanded(child: _Label(folder)),
+                                  if (current == folder.id)
+                                    Icon(Iconsax.tick_circle,
+                                        size: 18, color: scheme.primary)
+                                ])),
+                            const Hairline(),
+                          ],
+                          const PopupMenuItem(
+                              value: 'new', height: 64, child: _Label(null)),
+                          if (current != null) const Hairline(),
+                          if (current != null)
+                            const PopupMenuItem(
+                                value: 'remove',
+                                child: Text('Remove from folder')),
+                        ])),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ]);
+      },
+    );
+
     if (!anchor.mounted || selected == null || selected == current) return;
     final target = selected == 'new'
         ? await _edit(anchor)
