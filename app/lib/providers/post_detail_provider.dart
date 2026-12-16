@@ -132,6 +132,10 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
     DateTime Function() now = DateTime.now,
   })  : _now = now,
         super(const PostDetailState()) {
+    final changes=_ref.read(saveChangesProvider);
+    void sync(){final post=state.post; if(post!=null && post.id==changes.id) state=state.copyWith(post:post.copyWith(saved:changes.saved));}
+    changes.addListener(sync);
+    _ref.onDispose(()=>changes.removeListener(sync));
     load();
   }
 
@@ -640,6 +644,7 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
     final next = !post.saved;
     return _mutate(post.copyWith(saved: next), (shown) async {
       await _repo.setSaved(post.id, next);
+      if(_ref.mounted) _ref.read(saveChangesProvider).publish(post.id,next);
       return shown;
     });
   }

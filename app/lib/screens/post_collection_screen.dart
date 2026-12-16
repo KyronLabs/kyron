@@ -8,7 +8,9 @@ import '../widgets/post_list_view.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/kyron_app_bar.dart';
 import '../widgets/saved_comments_list.dart';
-import '../widgets/section_tabs.dart';
+import '../widgets/list_controls.dart';
+import '../widgets/hairline.dart';
+import '../widgets/save_folders.dart';
 import '../l10n/app_localizations.dart';
 
 /// Your saved posts, or your liked posts.
@@ -108,9 +110,6 @@ class PostCollectionScreen extends StatelessWidget {
   }
 }
 
-/// Saved, in two: the posts kept, and the comments kept. A comment saved
-/// from under somebody's post has to be findable again, and a list of
-/// posts is not where anyone would look for it.
 class _SavedTabs extends StatefulWidget {
   final String title;
   final Widget posts;
@@ -123,7 +122,8 @@ class _SavedTabs extends StatefulWidget {
 
 class _SavedTabsState extends State<_SavedTabs>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 2, vsync: this);
+  late final _tabs = TabController(length: 3, vsync: this)..addListener(_update);
+  void _update()=>setState((){});
 
   @override
   void dispose() {
@@ -142,18 +142,17 @@ class _SavedTabsState extends State<_SavedTabs>
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         ),
         title: Text(widget.title),
-        bottom: SectionTabs(
-          controller: _tabs,
-          labels: [
-            l10n.ui('ui_saved_tab_posts', 'Posts'),
-            l10n.ui('ui_saved_tab_comments', 'Comments'),
-          ],
-        ),
+        bottom: PreferredSize(preferredSize: const Size.fromHeight(49),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Padding(padding:const EdgeInsets.symmetric(vertical:SpacingTokens.space8),child:ListChipRow(children:[
+          for(final (index,label) in [l10n.ui('ui_saved_tab_posts','Posts'),l10n.ui('ui_saved_tab_comments','Comments'),'Folders'].indexed)...[
+            if(index>0) const SizedBox(width:SpacingTokens.space8),
+            ListChip(selected:_tabs.index==index,onTap:()=>_tabs.animateTo(index),label:label),
+          ] ])), const RuleLine(),])), 
       ),
       body: SafeArea(
         child: TabBarView(
           controller: _tabs,
-          children: [widget.posts, const SavedCommentsList()],
+          children: [widget.posts, const SavedCommentsList(), const SaveFolderList()],
         ),
       ),
     );
