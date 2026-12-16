@@ -122,8 +122,9 @@ class _SavedTabs extends StatefulWidget {
 
 class _SavedTabsState extends State<_SavedTabs>
     with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 3, vsync: this)..addListener(_update);
-  void _update()=>setState((){});
+  late final _tabs = TabController(length: 3, vsync: this)
+    ..addListener(_update);
+  void _update() => setState(() {});
 
   @override
   void dispose() {
@@ -142,17 +143,37 @@ class _SavedTabsState extends State<_SavedTabs>
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         ),
         title: Text(widget.title),
-        bottom: PreferredSize(preferredSize: const Size.fromHeight(48+RuleLine.weight),child:Column(mainAxisSize:MainAxisSize.min,children:[
-          Padding(padding:const EdgeInsets.symmetric(vertical:SpacingTokens.space8),child:ListChipRow(children:[
-          for(final (index,label) in [l10n.ui('ui_saved_tab_posts','Posts'),l10n.ui('ui_saved_tab_comments','Comments'),'Folders'].indexed)...[
-            if(index>0) const SizedBox(width:SpacingTokens.space8),
-            ListChip(selected:_tabs.index==index,onTap:()=>_tabs.animateTo(index),label:label),
-          ] ])), const RuleLine(),])), 
+        bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(48 + RuleLine.weight),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                  padding: const EdgeInsets.symmetric(
+                      vertical: SpacingTokens.space8),
+                  child: ListChipRow(children: [
+                    for (final (index, label) in [
+                      l10n.ui('ui_saved_tab_posts', 'Posts'),
+                      l10n.ui('ui_saved_tab_comments', 'Comments'),
+                      'Folders'
+                    ].indexed) ...[
+                      if (index > 0)
+                        const SizedBox(width: SpacingTokens.space8),
+                      ListChip(
+                          selected: _tabs.index == index,
+                          onTap: () => _tabs.animateTo(index),
+                          label: label),
+                    ]
+                  ])),
+              const RuleLine(),
+            ])),
       ),
       body: SafeArea(
         child: TabBarView(
           controller: _tabs,
-          children: [widget.posts, const SavedCommentsList(), const SaveFolderList()],
+          children: [
+            widget.posts,
+            const SavedCommentsList(),
+            const SaveFolderList()
+          ],
         ),
       ),
     );

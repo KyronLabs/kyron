@@ -10,7 +10,8 @@ import 'package:kyron_app/widgets/post_actions_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('holding Save files a post without firing the tap', (tester) async {
+  testWidgets('holding Save files a post without firing the tap',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final api = ApiClient()..dio.interceptors.clear();
     var taps = 0;

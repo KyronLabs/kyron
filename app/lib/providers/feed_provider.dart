@@ -161,18 +161,26 @@ class PostListNotifier extends StateNotifier<FeedState> {
   bool get _isCollection => _source.kind == 'saved' || _source.kind == 'folder';
 
   PostListNotifier(this._ref, this._source) : super(const FeedState()) {
-    final changes=_ref.read(saveChangesProvider);
-    void sync(){
-      final id=changes.id;
-      final post=_find(id);
-      if(_isCollection){
-        if(!changes.saved || (_source.kind == 'folder' && changes.folder != _source.userId)){
-          if(post!=null) state=state.copyWith(posts:state.posts.where((p)=>p.id!=id).toList());
-        }else if(post==null){ refresh(); }
-      }else if(post!=null){ _replace(post.copyWith(saved:changes.saved)); }
+    final changes = _ref.read(saveChangesProvider);
+    void sync() {
+      final id = changes.id;
+      final post = _find(id);
+      if (_isCollection) {
+        if (!changes.saved ||
+            (_source.kind == 'folder' && changes.folder != _source.userId)) {
+          if (post != null)
+            state = state.copyWith(
+                posts: state.posts.where((p) => p.id != id).toList());
+        } else if (post == null) {
+          refresh();
+        }
+      } else if (post != null) {
+        _replace(post.copyWith(saved: changes.saved));
+      }
     }
+
     changes.addListener(sync);
-    _ref.onDispose(()=>changes.removeListener(sync));
+    _ref.onDispose(() => changes.removeListener(sync));
     refresh();
   }
 
@@ -182,7 +190,8 @@ class PostListNotifier extends StateNotifier<FeedState> {
     switch (_source.kind) {
       case 'liked':
         return _repo.liked(cursor: cursor);
-      case 'folder': return _repo.folder(_source.userId!, cursor: cursor);
+      case 'folder':
+        return _repo.folder(_source.userId!, cursor: cursor);
       case 'saved':
         return _repo.saved(cursor: cursor);
       case 'following':
@@ -383,7 +392,7 @@ class PostListNotifier extends StateNotifier<FeedState> {
 
     try {
       await _repo.setSaved(postId, next);
-      if (_ref.mounted) _ref.read(saveChangesProvider).publish(postId,next);
+      if (_ref.mounted) _ref.read(saveChangesProvider).publish(postId, next);
       return null;
     } catch (e) {
       // Put it back where it was, in its original position on the saved list.
@@ -555,20 +564,20 @@ final pendingPostsProvider =
   (ref) => PendingPostsNotifier(),
 );
 
-final saveChangesProvider=Provider((ref){
-  final changes=SaveChanges();
+final saveChangesProvider = Provider((ref) {
+  final changes = SaveChanges();
   ref.onDispose(changes.dispose);
   return changes;
 });
 
 class SaveChanges extends ChangeNotifier {
-  String id='';
-  bool saved=false;
+  String id = '';
+  bool saved = false;
   String? folder;
-  void publish(String postId,bool active,[String? folderId]){
-    id=postId;
-    saved=active;
-    folder=folderId;
+  void publish(String postId, bool active, [String? folderId]) {
+    id = postId;
+    saved = active;
+    folder = folderId;
     notifyListeners();
   }
 }

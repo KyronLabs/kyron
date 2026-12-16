@@ -522,26 +522,27 @@ model PostLike {
 }
 
 model SaveFolder {
-  id String @id @default(uuid()) @db.Uuid
-  userId String @db.Uuid
-  name String @db.VarChar(48)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  saves PostSave[]
+  id     String     @id @default(uuid()) @db.Uuid
+  userId String     @db.Uuid
+  name   String     @db.VarChar(48)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  saves  PostSave[]
+
   @@unique([userId, name])
 }
 
 model PostSave {
-  folderId String? @db.Uuid
-  folder SaveFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  @@index([folderId, createdAt(sort: Desc)])
+  folderId  String?  @db.Uuid
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
   postId    String   @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz()
 
+  folder SaveFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  @@index([folderId, createdAt(sort: Desc)])
   @@unique([userId, postId])
   @@index([postId])
   @@index([userId, createdAt(sort: Desc)])

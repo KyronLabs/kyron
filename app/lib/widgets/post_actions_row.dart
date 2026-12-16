@@ -117,7 +117,7 @@ class PostActionsRow extends StatelessWidget {
               ? AppLocalizations.of(context).literalremoveFromSaved
               : AppLocalizations.of(context).save,
           onTap: onSave,
-          onLongPress: (anchor)=>showSaveFolders(anchor,post.id),
+          onLongPress: (anchor) => showSaveFolders(anchor, post.id),
           longPressHint: 'Save to folder',
         ),
         const SizedBox(width: SpacingTokens.space12),

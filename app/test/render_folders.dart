@@ -15,6 +15,7 @@ import 'package:kyron_app/providers/api_client_provider.dart';
 import 'package:kyron_app/services/api_client.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 const out = String.fromEnvironment('shots', defaultValue: '/tmp/kyron-shots');
 
 void main() {
@@ -43,7 +44,6 @@ void main() {
     final api = ApiClient()..dio.interceptors.clear();
     const root = ValueKey('composer-preview');
     debugDisableShadows = false;
-    addTearDown(() => debugDisableShadows = true);
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(780, 1688);
     tester.view.padding = const FakeViewPadding(top: 94, bottom: 68);
@@ -61,27 +61,62 @@ void main() {
       });
       File('$out/$name.png').writeAsBytesSync(bytes!);
     }
-    final folders=[
-      {'id':'one','name':'random','_count':{'saves':12}},
-      {'id':'two','name':'Fang Yuan','_count':{'saves':7}},
+
+    final folders = [
+      {
+        'id': 'one',
+        'name': 'random',
+        '_count': {'saves': 12}
+      },
+      {
+        'id': 'two',
+        'name': 'Fang Yuan',
+        '_count': {'saves': 7}
+      },
     ];
     String? current;
-    final requests=<String>[];
-    api.dio.interceptors.add(InterceptorsWrapper(onRequest:(o,h){
+    final requests = <String>[];
+    api.dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
       requests.add('${o.method} ${o.path}');
-      if(o.method=='PUT')current=o.path.split('/').last;
-      final data=switch(o.path){
-        '/feed/folders'=>folders,
-        '/feed/saved'=>{'items':[
-          {'id':'post','author':{'id':'a','name':'Nana Ama','username':'nana'},'content':'What’s a book you wish you could read again for the first time?','savedByViewer':true,'likes':32,'comments':8},
-          {'id':'book','author':{'id':'b','name':'Israel','username':'weaver'},'content':'Just finished the last chapter. I finally understand why everyone kept telling me to stick with it.','savedByViewer':true,'likes':14,'comments':3}
-        ]},
-        '/feed/posts/post/folder'=>{'folderId':current},
-        _=>{'items':[]},
+      if (o.method == 'PUT') current = o.path.split('/').last;
+      final data = switch (o.path) {
+        '/feed/folders' => folders,
+        '/feed/saved' => {
+            'items': [
+              {
+                'id': 'post',
+                'author': {'id': 'a', 'name': 'Nana Ama', 'username': 'nana'},
+                'content':
+                    'What’s a book you wish you could read again for the first time?',
+                'savedByViewer': true,
+                'likes': 32,
+                'comments': 8
+              },
+              {
+                'id': 'book',
+                'author': {'id': 'b', 'name': 'Israel', 'username': 'weaver'},
+                'content':
+                    'Just finished the last chapter. I finally understand why everyone kept telling me to stick with it.',
+                'savedByViewer': true,
+                'likes': 14,
+                'comments': 3
+              }
+            ]
+          },
+        '/feed/posts/post/folder' => {'folderId': current},
+        _ => {'items': []},
       };
-      h.resolve(Response<dynamic>(data:data,requestOptions:o,statusCode:200));
+      h.resolve(
+          Response<dynamic>(data: data, requestOptions: o, statusCode: 200));
     }));
-    await tester.pumpWidget(RepaintBoundary(key:root,child:ProviderScope(overrides:[signedInAs(),apiClientProvider.overrideWithValue(api)],child:MaterialApp(debugShowCheckedModeBanner:false,theme:KyronTheme.lightTheme,home:const PostCollectionScreen.saved()))));
+    await tester.pumpWidget(RepaintBoundary(
+        key: root,
+        child: ProviderScope(
+            overrides: [signedInAs(), apiClientProvider.overrideWithValue(api)],
+            child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: KyronTheme.lightTheme,
+                home: const PostCollectionScreen.saved()))));
     await tester.pumpAndSettle();
     await shoot('posts');
     await tester.longPress(find.byIcon(Iconsax.archive_tick).first);
@@ -89,18 +124,23 @@ void main() {
     await shoot('picker');
     await tester.tap(find.text('Fang Yuan'));
     await tester.pumpAndSettle();
-    expect(current,'two');
-    expect(requests.where((r)=>r.startsWith('DELETE')),isEmpty);
-    await tester.pump(const Duration(seconds:5));
+    expect(current, 'two');
+    expect(requests.where((r) => r.startsWith('DELETE')), isEmpty);
+    await tester.pump(const Duration(seconds: 5));
     await tester.tap(find.text('Folders'));
     await tester.pumpAndSettle();
     await shoot('folders');
     await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField),'Reading list');
+    await tester.enterText(find.byType(TextField), 'Reading list');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds:350));
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton,'Create')).onPressed,isNotNull);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Create'))
+            .onPressed,
+        isNotNull);
     await shoot('create');
+    debugDisableShadows = true;
   });
 }

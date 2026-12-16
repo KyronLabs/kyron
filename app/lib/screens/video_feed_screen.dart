@@ -820,7 +820,7 @@ class _Rail extends ConsumerWidget {
         tooltip: post.saved
             ? AppLocalizations.of(context).literalremoveFromSaved
             : AppLocalizations.of(context).save,
-        onHold:(anchor)=>showSaveFolders(anchor,post.id),
+        onHold: (anchor) => showSaveFolders(anchor, post.id),
         onTap: () => report(context, notifier.toggleSave(post.id)),
       ),
       _RailButton(
@@ -885,14 +885,14 @@ class _RailButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      triggerMode:onHold==null?null:TooltipTriggerMode.manual,
+      triggerMode: onHold == null ? null : TooltipTriggerMode.manual,
       message: tooltip,
       child: Semantics(
         button: true,
-        onLongPressHint:onHold==null?null:'Save to folder',
+        onLongPressHint: onHold == null ? null : 'Save to folder',
         label: tooltip,
         child: InkWell(
-          onLongPress:onHold==null?null:()=>onHold!(context),
+          onLongPress: onHold == null ? null : () => onHold!(context),
           onTap: () {
             HapticFeedback.selectionClick();
             onTap();

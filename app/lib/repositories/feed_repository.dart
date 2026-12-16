@@ -127,7 +127,8 @@ class FeedRepository {
 
   /// The posts you have saved. Private to you -- there is no path for another
   /// account's saves.
-  Future<FeedPage> folder(String id, {String? cursor}) => _page('/feed/folders/$id/posts', cursor, 20);
+  Future<FeedPage> folder(String id, {String? cursor}) =>
+      _page('/feed/folders/$id/posts', cursor, 20);
 
   Future<FeedPage> saved({String? cursor, int limit = 20}) =>
       _page('/feed/saved', cursor, limit);
