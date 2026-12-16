@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -149,7 +151,7 @@ Future<void> showSaveFolders(BuildContext anchor, String postId) async {
                 ),
                 child: SelectionMenuSurface(
                   child: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    child: Semantics(container:true,explicitChildNodes:true,role:SemanticsRole.menu,child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final folder in folders) ...[
             PopupMenuItem(
                 value: folder.id,
@@ -167,7 +169,7 @@ Future<void> showSaveFolders(BuildContext anchor, String postId) async {
           if (current != null)
             const PopupMenuItem(
                 value: 'remove', child: Text('Remove from folder')),
-                    ]),
+                    ])),
                   ),
                 ),
               ),
