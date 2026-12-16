@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/feed_post.dart';
@@ -51,6 +52,9 @@ Rect _pill(WidgetTester tester) =>
     tester.getRect(find.byKey(const ValueKey('gift-pill')));
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   testWidgets('under words, below the last line and clear of the row', (
     tester,
   ) async {

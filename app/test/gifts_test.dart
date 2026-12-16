@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -108,6 +109,9 @@ Future<(_Gifts, List<SentGift?>)> _openSheet(
 }
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   // The app's Material localizations load the date data before anything is
   // drawn; these tests mount a notification row on its own, without them.
   // Loaded here so a notification over a week old -- shown as "29 Oct" --

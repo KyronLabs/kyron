@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,9 @@ final _post = FeedPost(
 );
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('reads who gave what from the API', () {

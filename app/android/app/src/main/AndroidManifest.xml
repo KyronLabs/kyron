@@ -22,7 +22,7 @@
         android:maxSdkVersion="28"/>
 
     <application
-        android:label="Kyron Play Test"
+        android:label="Kyron"
         android:name="${applicationName}"
         android:allowBackup="false"
         android:fullBackupContent="false"

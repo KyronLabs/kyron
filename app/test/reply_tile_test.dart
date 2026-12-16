@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -61,6 +62,9 @@ Future<void> _pump(
     );
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   group('a reply the post author liked', () {
     testWidgets("carries the author's face beside the menu", (tester) async {
       await _pump(tester, _reply(authorLike: _author));

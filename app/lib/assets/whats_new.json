@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.1.79",
+    "items": [
+      {
+        "title": "Organise saved posts into private folders.",
+        "detail": "Press and hold Save on a post to choose a folder or create one."
+      },
+      {
+        "title": "Find your saves faster.",
+        "detail": "Switch between Posts, Comments and Folders in Saved."
+      }
+    ]
+  },
+  {
+    "version": "0.1.78",
+    "items": [
+      {
+        "title": "Format Notes more easily.",
+        "detail": "The redesigned toolbar puts fonts, bold, italics, underline, strikethrough, highlights and colours in one row."
+      },
+      {
+        "title": "See your colour choices.",
+        "detail": "Separate Paper and Ink rows show which background and text colours are selected."
+      }
+    ]
+  },
+  {
+    "version": "0.1.77",
+    "items": [
+      {
+        "title": "Record at your own pace.",
+        "detail": "Pause and continue voice posts and messages."
+      },
+      {
+        "title": "Write longer posts with Notes.",
+        "detail": "Format your text, highlight a passage and choose a paper colour."
+      },
+      {
+        "title": "More control in chat.",
+        "detail": "Send a voice note that opens once or mute notifications from the conversation profile."
+      }
+    ]
+  },
+  {
     "version": "0.1.76",
     "items": [
       {
@@ -26,53 +69,6 @@
       {
         "title": "Consistent chat controls.",
         "detail": "View once and Mute notifications now use the same switch as Settings."
-      }
-    ]
-  },
-  {
-    "version": "0.1.74",
-    "items": [
-      {
-        "title": "Read Notes more easily.",
-        "detail": "Short Notes fit their text."
-      },
-      {
-        "title": "See where authors are from.",
-        "detail": "Post details show the country and flag beside the timestamp when the author shares a country."
-      },
-      {
-        "title": "View once.",
-        "detail": "Opened photos and videos shrink into a small blurred message bubble."
-      },
-      {
-        "title": "Smoother animation.",
-        "detail": "The swirls on Get verified now loop seamlessly."
-      }
-    ]
-  },
-  {
-    "version": "0.1.73",
-    "items": [
-      {
-        "title": "Format your Notes.",
-        "detail": "Select text to change its font, size or colour."
-      },
-      {
-        "title": "Choose from five solid papers.",
-        "detail": "New Notes start on Classic Grey."
-      }
-    ]
-  },
-  {
-    "version": "0.1.72",
-    "items": [
-      {
-        "title": "Write a Note.",
-        "detail": "Open Post, tap More and choose Note to share longer stories with a paper style or gradient."
-      },
-      {
-        "title": "Find drafts beside Post.",
-        "detail": "The document icon opens your saved drafts."
       }
     ]
   }

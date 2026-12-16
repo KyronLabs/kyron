@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +45,9 @@ Future<void> _show(WidgetTester tester, PostAnalytics report) async {
 }
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   test('reads gifts from the API, and zero from a server that has none', () {
     final report = PostAnalytics.fromJson({
       'views': 1,
