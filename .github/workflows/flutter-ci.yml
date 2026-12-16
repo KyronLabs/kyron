@@ -71,7 +71,8 @@ jobs:
       - name: Render Notes tools
         run: |
           mkdir -p shots
-          grep -rhE 'IconData (text|small|brush|bucket|paint|color|size)' "$HOME"/.pub-cache/hosted/pub.dev/iconsax_flutter-*/lib > shots/icons.txt || true
+          icons=$(python3 -c 'import json,urllib.parse; print(urllib.parse.urlparse(next(p["rootUri"] for p in json.load(open(".dart_tool/package_config.json"))["packages"] if p["name"]=="iconsax_flutter")).path)')
+          grep -rihE -B2 'ef91|effa|effd|efff|effb|ea18|ea1f' "$icons/lib" > shots/icons.txt || true
           dart format lib/widgets/post_note_card.dart test/note_format_test.dart
           cp lib/widgets/post_note_card.dart test/note_format_test.dart shots/
           flutter test test/render_notes.dart --dart-define=shots=shots
