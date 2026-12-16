@@ -219,6 +219,13 @@ def send(
         active, uploaded = play.existing(edit, track, expected_code, bundle)
         if active:
             print(f"{expected_code} is already on {track}. No changes made.")
+            # Track membership does not prove Google received a review request.
+            # A previous commit may have been accepted unsent.
+            if track != "internal":
+                raise PlayError(
+                    f"{expected_code} is already on {track}. No duplicate uploaded. "
+                    "Verify submission in Play Console > Publishing overview."
+                )
             return expected_code, True
     try:
         language = play.default_language(edit)

@@ -143,8 +143,9 @@ class SendTest(unittest.TestCase):
                 ]})
 
         fake = Existing()
-        play_upload.send(play_upload.Play(fake, PACKAGE), bundle,
-                         "production", "v", "", "completed", 100655)
+        with self.assertRaisesRegex(play_upload.PlayError, "Verify submission"):
+            play_upload.send(play_upload.Play(fake, PACKAGE), bundle,
+                             "production", "v", "", "completed", 100655)
         self.assertEqual(len(fake.calls), 1)
         bundle.write_bytes(b"different")
         with self.assertRaises(play_upload.PlayError):
