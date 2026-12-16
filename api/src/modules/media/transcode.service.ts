@@ -10,23 +10,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/**
- * What the upload request needs, and can get quickly.
- *
- * Everything here is a probe or a single frame -- hundreds of milliseconds,
- * not the tens of seconds a re-encode takes. The slow half is [needsReencode],
- * which is an answer rather than the work: the caller queues that and replies.
- */
-export interface Prepared {
-  /** A still cut from it, for the poster. Null when one could not be made. */
-  poster: Buffer | null;
-  width: number | null;
-  height: number | null;
-  durationMs: number | null;
-  /** Whether this clip is worth re-encoding at all. */
-  needsReencode: boolean;
-}
-
 /** Runs a command and answers with what it wrote. Injectable, so the rules
  *  around ffmpeg can be tested without ffmpeg. */
 export interface CommandRunner {
@@ -213,57 +196,14 @@ export class TranscodeService implements OnModuleInit {
   }
 
   /**
-   * Everything the upload request needs, without the slow part.
+   * A still cut from a clip, for its poster: one second in, or the first
+   * frame for a shorter clip.
    *
-   * Probe and poster only. Whether the clip should be re-encoded comes back as
-   * a flag rather than as a re-encoded clip, because that is the step that
-   * takes tens of seconds and the person who pressed post is waiting on this
-   * call. See [reencode], which the queue runs later.
-   *
-   * Without ffmpeg, or on any failure, this answers "nothing known, nothing
-   * needed" and the original bytes are stored exactly as they arrived.
+   * Ran on the upload request once, which made the person uploading wait for
+   * it; it runs on the queue now, beside the re-encode it was always shaped
+   * like. See docs/MEDIA_JOBS.md.
    */
-  async prepare(video: Buffer): Promise<Prepared> {
-    const unknown: Prepared = {
-      poster: null,
-      width: null,
-      height: null,
-      durationMs: null,
-      needsReencode: false,
-    };
-    if (!this.available) return unknown;
-
-    try {
-      const shape = await this.probe(video);
-      if (!shape) return unknown;
-
-      if (
-        shape.durationMs !== null &&
-        shape.durationMs > TranscodeService.maxDurationMs
-      ) {
-        // Handed back for the caller to refuse, rather than cut here: a clip
-        // that comes back shorter than it went in is worse than one that was
-        // rejected. No poster either -- it is about to be thrown away.
-        return { ...unknown, durationMs: shape.durationMs };
-      }
-
-      return {
-        poster: await this.poster(video),
-        width: shape.width,
-        height: shape.height,
-        durationMs: shape.durationMs,
-        needsReencode: TranscodeService.shouldReencode(shape),
-      };
-    } catch (error) {
-      this.logger.warn(
-        `Keeping a clip as it arrived; ffmpeg failed: ${String(error)}`,
-      );
-      return unknown;
-    }
-  }
-
-  /** A still from one second in, or the first frame for a shorter clip. */
-  private async poster(video: Buffer): Promise<Buffer | null> {
+  async cutPoster(video: Buffer): Promise<Buffer | null> {
     // Seeking first, which is fast and picks a frame past any fade-in.
     const sought = await this.frame(video, ['-ss', '00:00:01']);
     if (sought) return sought;

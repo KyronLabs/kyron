@@ -765,6 +765,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("ที่อยู่อีเมลใหม่"),
       "newPassword": MessageLookupByLibrary.simpleMessage("รหัสผ่านใหม่"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("อ่านเพิ่มเติม"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("โน้ต"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("ชื่อเรื่อง (ไม่บังคับ)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("เริ่มเขียน…"),
       "newPost": MessageLookupByLibrary.simpleMessage("โพสต์ใหม่"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ไม่ใช่ตอนนี้"),

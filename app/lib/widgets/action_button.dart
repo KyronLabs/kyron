@@ -65,6 +65,7 @@ class ActionButton extends StatelessWidget {
     this.busy = false,
     this.destructive = false,
     this.compact = false,
+    this.paddedTarget = false,
   });
 
   /// Shorter, for a button that sits inside a row of content rather than
@@ -72,6 +73,9 @@ class ActionButton extends StatelessWidget {
   /// these were taller than the two lines of text they sat next to and read
   /// as the loudest thing on the screen.
   final bool compact;
+
+  /// Keep the visible pill height while extending hit testing to 48 points.
+  final bool paddedTarget;
 
   /// The height of a non-[expand] button. Anything placed beside one -- an
   /// icon button in a header row, say -- should match it.
@@ -104,7 +108,9 @@ class ActionButton extends StatelessWidget {
       ),
       // Without this the 48-tall minimum from the theme is still enforced by
       // the tap target, which leaves an invisible band above and below.
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      tapTargetSize: paddedTarget
+          ? MaterialTapTargetSize.padded
+          : MaterialTapTargetSize.shrinkWrap,
       padding: WidgetStatePropertyAll(
         expand
             ? const EdgeInsets.symmetric(horizontal: 24)

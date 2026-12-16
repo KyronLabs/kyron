@@ -1,6 +1,7 @@
 // lib/widgets/view_once.dart
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -107,6 +108,302 @@ class _RingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.color != color || old.broken != broken;
+}
+
+/// The same draw from the same seed, without reaching for the clock.
+class _SeedRandom {
+  _SeedRandom(String seed) : _state = _hashOf(seed);
+
+  int _state;
+
+  static int _hashOf(String seed) {
+    var h = 2166136261;
+    for (final unit in seed.codeUnits) {
+      h = (h ^ unit) & 0xffffffff;
+      h = (h * 16777619) & 0x7fffffff;
+    }
+    return h == 0 ? 1 : h;
+  }
+
+  double next() {
+    _state = (_state * 48271) % 0x7fffffff;
+    return _state / 0x7fffffff;
+  }
+
+  double range(double max) => next() * max;
+}
+
+/// The message container clips this background to its usual joined corners.
+/// Its label and normal text padding alone determine the size.
+class OpenedOnceBlur extends StatelessWidget {
+  final String seed;
+  final List<Color>? tones;
+  final Widget child;
+
+  const OpenedOnceBlur(
+      {super.key, required this.seed, this.tones, required this.child});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _GhostPainter(seed: seed, spent: true, tones: tones),
+        child: ColoredBox(
+          color: const Color(0x66000000),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: child,
+          ),
+        ),
+      );
+}
+
+/// A view-once picture or clip before it is opened, as its bubble holds it:
+/// a tile the shape of a photo, a heavy blur where the picture would be, and
+/// speckles drifting over the blur.
+///
+/// The blur is drawn, not sent: a view-once attachment carries no address and
+/// no thumbnail, so whoever receives it sees a blur standing in for the
+/// picture rather than the picture itself. Whoever sent it still holds the
+/// file. Once opened, the tile gives way to a compact status bubble.
+class OnceGhostTile extends StatelessWidget {
+  /// What the blur and the speckles are drawn from: the message's id, so the
+  /// same message always blurs the same way.
+  final String seed;
+
+  /// The sender's own file, while it is still on the device.
+  final String? localPath;
+
+  /// The line along the bottom: what it is, and where it stands.
+  final Widget label;
+
+  const OnceGhostTile({
+    super.key,
+    required this.seed,
+    required this.label,
+    this.localPath,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 4 / 3,
+      // Opaque to a tap: the blur is not a picture that can be hit or missed,
+      // and the whole tile opens the message.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(RadiusTokens.radius16),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _ghost(),
+              SwirlingSpeckles(seed: seed),
+              // The line sits on a scrim, so it reads over any blur.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.55, 1],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.5),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: SpacingTokens.space12,
+                right: SpacingTokens.space12,
+                bottom: SpacingTokens.space8,
+                child: label,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ghost() {
+    final path = localPath;
+    if (path != null) {
+      // The sender's own file, blurred out of recognition. Scaled up under
+      // the blur so its edges do not fade to nothing at the tile's border.
+      return ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+        child: Transform.scale(
+          scale: 1.3,
+          child: Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _drawn(),
+          ),
+        ),
+      );
+    }
+    return _drawn();
+  }
+
+  Widget _drawn() {
+    return CustomPaint(
+      painter: _GhostPainter(seed: seed, spent: false, tones: null),
+    );
+  }
+}
+
+/// A decorative layer shared by unopened messages and the verification button.
+class SwirlingSpeckles extends StatefulWidget {
+  const SwirlingSpeckles({super.key, required this.seed});
+  final String seed;
+
+  @override
+  State<SwirlingSpeckles> createState() => _SwirlingSpecklesState();
+}
+
+class _SwirlingSpecklesState extends State<SwirlingSpeckles>
+    with SingleTickerProviderStateMixin {
+  late final _controller =
+      AnimationController(vsync: this, duration: const Duration(seconds: 36));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: RepaintBoundary(
+            child: AnimatedBuilder(
+          animation: _controller,
+          builder: (_, __) => CustomPaint(
+              painter:
+                  _SpecklePainter(seed: widget.seed, phase: _controller.value)),
+        )),
+      );
+}
+
+/// Where the picture would be, for whoever was not sent the file: soft blobs
+/// of colour, blurred into one another. Drawn from the message's id, so the
+/// same message always draws the same blur.
+class _GhostPainter extends CustomPainter {
+  final String seed;
+  final bool spent;
+
+  final List<Color>? tones;
+  const _GhostPainter(
+      {required this.seed, required this.spent, required this.tones});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final palette = tones;
+    if (spent && palette != null && palette.length == 6) {
+      final bounds = Offset.zero & size;
+      canvas.save();
+      canvas.clipRect(bounds);
+      canvas.saveLayer(
+          bounds,
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: size.width * .18,
+              sigmaY: size.height * .22,
+              tileMode: TileMode.clamp,
+            ));
+      for (int i = 0; i < 6; i++) {
+        canvas.drawRect(
+            Rect.fromLTWH(i % 3 * size.width / 3, i ~/ 3 * size.height / 2,
+                size.width / 3 + 1, size.height / 2 + 1),
+            Paint()..color = palette[i]);
+      }
+      canvas.restore();
+      canvas.restore();
+      return;
+    }
+    final random = _SeedRandom(seed);
+    final back = HSLColor.fromAHSL(
+      1,
+      random.range(360),
+      spent ? 0.23 : 0.3,
+      spent ? 0.12 : 0.16,
+    ).toColor();
+    canvas.drawRect(Offset.zero & size, Paint()..color = back);
+    final blur = size.shortestSide * 0.16;
+    for (var i = 0; i < 7; i++) {
+      final blob = HSLColor.fromAHSL(
+        1,
+        random.range(360),
+        (spent ? 0.26 : 0.5) + random.range(0.2),
+        (spent ? 0.33 : 0.42) + random.range(0.2),
+      ).toColor();
+      canvas.drawCircle(
+        Offset(random.range(size.width), random.range(size.height)),
+        size.shortestSide * (0.16 + random.range(0.3)),
+        Paint()
+          ..color = blob
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GhostPainter old) =>
+      old.seed != seed || old.spent != spent || old.tones != tones;
+}
+
+/// Speckles swirling over the blur: each on its own orbit, its own speed and
+/// direction, brightening and fading as it goes. Drawn from the same seed as
+/// the blur under them.
+class _SpecklePainter extends CustomPainter {
+  final double phase;
+  final String seed;
+
+  const _SpecklePainter({required this.phase, required this.seed});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final random = _SeedRandom('$seed-speckles');
+    const twoPi = 2 * math.pi;
+    for (var i = 0; i < 18; i++) {
+      final start = random.range(twoPi);
+      final clockwise = random.next() < 0.5 ? -1.0 : 1.0;
+      // Whole cycles keep position, brightness and velocity continuous.
+      final speed = (1 + random.range(3).floor()) * clockwise;
+      final orbit = size.shortestSide * (0.18 + random.range(0.36));
+      final center = Offset(
+        size.width * (0.3 + random.range(0.4)),
+        size.height * (0.3 + random.range(0.4)),
+      );
+      final wobbleEvery = 4 + random.range(9).floor();
+      final wobbleAt = random.range(twoPi);
+      final wobble = math.sin(twoPi * wobbleEvery * phase + wobbleAt);
+      final twinkle = 4 + random.range(9).floor();
+      final glow = 0.5 + 0.5 * math.sin(twoPi * twinkle * phase + wobbleAt);
+      final angle = start + speed * phase * twoPi;
+      final radius = orbit * (1 + 0.18 * wobble);
+      final spot = Offset(
+        center.dx + math.cos(angle) * radius,
+        center.dy + math.sin(angle) * radius,
+      );
+      canvas.drawCircle(
+        spot,
+        0.8 + random.range(1.6),
+        Paint()..color = Colors.white.withValues(alpha: 0.14 + 0.4 * glow),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SpecklePainter old) => true;
 }
 
 /// Picks one photo or clip to send view once, and shows it before it goes.
@@ -278,12 +575,14 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
 
   /// Who sent it, for the bar at the top.
   final String? senderName;
+  final ValueChanged<List<Color>>? onTones;
 
   const ViewOnceViewer({
     super.key,
     required this.conversationId,
     required this.message,
     this.senderName,
+    this.onTones,
   });
 
   static Future<void> open(
@@ -291,6 +590,7 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
     required String conversationId,
     required DirectMessage message,
     String? senderName,
+    ValueChanged<List<Color>>? onTones,
   }) =>
       Navigator.of(context, rootNavigator: true).push<void>(
         MaterialPageRoute(
@@ -299,6 +599,7 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
             conversationId: conversationId,
             message: message,
             senderName: senderName,
+            onTones: onTones,
           ),
         ),
       );
@@ -310,6 +611,43 @@ class ViewOnceViewer extends ConsumerStatefulWidget {
 class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
   OpenedOnce? _opened;
   MemoryImage? _image;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_sample, onError: (_, __) {});
+
+  // Reuse the viewer's decode. Only a quantised 3 x 2 colour field reaches
+  // the conversation. Drop the image handle before the asynchronous read.
+  void _sample(ImageInfo info, bool sync) async {
+    _stream?.removeListener(_listener);
+    _stream = null;
+    final recorder = ui.PictureRecorder();
+    final image = info.image;
+    Canvas(recorder).drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        const Rect.fromLTWH(0, 0, 3, 2),
+        Paint()..filterQuality = FilterQuality.medium);
+    final picture = recorder.endRecording();
+    info.dispose();
+    try {
+      final small = await picture.toImage(3, 2);
+      try {
+        final data = await small.toByteData();
+        if (!mounted || data == null) return;
+        int channel(int i) => (data.getUint8(i) & 0xe0) + 16;
+        widget.onTones?.call([
+          for (int i = 0; i < 24; i += 4)
+            Color.fromARGB(255, channel(i), channel(i + 1), channel(i + 2)),
+        ]);
+      } finally {
+        small.dispose();
+      }
+    } catch (_) {
+      // A failed readback leaves the original anonymous blur in place.
+    } finally {
+      picture.dispose();
+    }
+  }
+
   VideoPlayerController? _clip;
 
   /// Why it would not open: the server's status, or 0 for anything else.
@@ -325,6 +663,7 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
 
   @override
   void dispose() {
+    _stream?.removeListener(_listener);
     SecureScreen.release();
     _clip?.dispose();
     // Out of the decoded-image cache too, not only off the screen.
@@ -355,6 +694,10 @@ class _ViewOnceViewerState extends ConsumerState<ViewOnceViewer> {
           final bytes = await ref.read(onceBytesProvider)(opened.url);
           if (!mounted) return;
           _image = MemoryImage(bytes);
+          if (widget.onTones != null) {
+            _stream = _image!.resolve(ImageConfiguration.empty);
+            _stream!.addListener(_listener);
+          }
       }
       setState(() => _opened = opened);
     } on DioException catch (error) {

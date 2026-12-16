@@ -21,7 +21,6 @@ import '../widgets/app_button.dart';
 import '../widgets/action_sheet.dart';
 import '../widgets/country_sheet.dart';
 import '../widgets/images_field.dart';
-import '../widgets/gradient_scaffold.dart';
 import '../widgets/kyron_app_bar.dart';
 
 class OnboardStep1Screen extends StatefulWidget {
@@ -208,7 +207,11 @@ class _OnboardStep1ScreenState extends State<OnboardStep1Screen> {
     final avatar = widget.model.localAvatarPath;
     final cover = widget.model.localCoverPath;
 
-    return GradientScaffold(
+    // A plain surface, not the onboarding gradient: Edit profile is this
+    // screen's twin -- it edits the same fields, the same pictures -- and
+    // its colours are the reference. Filled fields on the gradient read
+    // washed out next to it.
+    return Scaffold(
       appBar: KyronAppBar(
         title: Text(AppLocalizations.of(context).createYourProfile),
       ),
@@ -269,8 +272,8 @@ class _OnboardStep1ScreenState extends State<OnboardStep1Screen> {
   }
 
   /// Edit profile's field, so the two read the same: a label rather than a
-  /// hint that vanishes as soon as anybody types, and an icon that says what
-  /// the row is for.
+  /// hint that vanishes as soon as anybody types, an icon that says what the
+  /// row is for, and text written from the top line down.
   Widget _field(
     TextEditingController controller,
     String label,
@@ -284,30 +287,38 @@ class _OnboardStep1ScreenState extends State<OnboardStep1Screen> {
       maxLength: maxLength,
       maxLines: maxLines,
       onChanged: onChanged,
+      // A multiline field is written from its top line down, so the icon
+      // belongs beside that line. The decoration centres a prefix icon in
+      // the whole box, which on the four-line Bio left it floating halfway
+      // down the empty space, pointing at nothing.
+      textAlignVertical: TextAlignVertical.top,
       decoration: InputDecoration(
         labelText: label,
-        // Pinned to the top of a field that grows, rather than floating in
-        // the middle of an empty bio box.
+        alignLabelWithHint: maxLines > 1,
         prefixIcon: _prefix(context, icon, maxLines),
       ),
     );
   }
 
+  /// The prefix icon, raised to the first line on a multiline field.
+  ///
+  /// There is no alignment knob for a prefix icon -- the decoration always
+  /// centres it -- so the icon is given the lines below it as padding. A box
+  /// of icon plus (maxLines - 1) lines, centred in a box of maxLines plus the
+  /// content padding, puts the icon exactly on the first line, and stays
+  /// there at any text scale because the padding is measured in the same
+  /// lines the field is.
   Widget _prefix(BuildContext context, IconData icon, int maxLines) {
-    final child = Icon(icon, size: 20);
-    if (maxLines == 1) return child;
-    return Align(
-      alignment: Alignment.topLeft,
-      widthFactor: 1,
-      heightFactor: 1,
-      child: Padding(
-        padding: const EdgeInsets.only(
-          left: SpacingTokens.space12,
-          top: SpacingTokens.space16,
-          right: SpacingTokens.space8,
-        ),
-        child: child,
-      ),
+    const size = 18.0;
+    if (maxLines <= 1) return Icon(icon, size: size);
+
+    final style = Theme.of(context).textTheme.bodyLarge;
+    final line = MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 16) *
+        (style?.height ?? 1.2);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: (maxLines - 1) * line),
+      child: Icon(icon, size: size),
     );
   }
 }

@@ -516,12 +516,19 @@ export class GooglePlayReconciliationService {
 
   async recoverVerifiedRefund(
     purchaseId: string,
-    actorId: string,
+    actorId: string | null,
     requestId: string,
   ) {
     this.requireRecoveryEnabled();
     const result = await this.prisma.$transaction(async (tx) => {
       const purchase = await this.lockRecoveryWallet(tx, purchaseId);
+      // The order is refunded as far as this wallet is concerned: the
+      // verified claw-back is the same fact, so the purchase record stops
+      // reading as a valid consumed receipt (#316).
+      await tx.googlePlayPurchase.update({
+        where: { id: purchaseId },
+        data: { status: 'REFUNDED' },
+      });
       const sourceId = `${purchaseId}:${requestId}`;
       const replay = await tx.financialSourceRecord.findUnique({
         where: {
@@ -632,12 +639,14 @@ export class GooglePlayReconciliationService {
     if (recoveredCoins > 0) {
       const purchase = await this.prisma.googlePlayPurchase.findUnique({
         where: { id: purchaseId },
-        select: { userId: true },
+        select: { userId: true, orderId: true },
       });
       if (purchase) {
         this.delivery.tell(purchase.userId, {
           type: 'notification.new',
           kind: 'refund',
+          purchaseId: purchaseId,
+          orderId: purchase.orderId ?? undefined,
         });
       }
     }
@@ -647,7 +656,7 @@ export class GooglePlayReconciliationService {
   correctRefundRecovery(
     purchaseId: string,
     recoveryId: string,
-    actorId: string,
+    actorId: string | null,
   ) {
     this.requireRecoveryEnabled();
     return this.prisma.$transaction(async (tx) => {
@@ -750,7 +759,7 @@ export class GooglePlayReconciliationService {
       sourceId: string;
       purchaseId: string;
       userId: string;
-      actorId: string;
+      actorId: string | null;
       coins: number;
       originalPostingId: string;
     },
@@ -796,7 +805,7 @@ export class GooglePlayReconciliationService {
       sourceId: string;
       purchaseId: string;
       userId: string;
-      actorId: string;
+      actorId: string | null;
       coins: number;
       payload: Prisma.InputJsonObject;
     },

@@ -24,6 +24,7 @@ function post(
     followed: over.followed ?? false,
     topicIds: over.topicIds ?? [],
     hashtagIds: over.hashtagIds ?? [],
+    demoted: over.demoted ?? false,
   };
 }
 
@@ -451,6 +452,39 @@ describe('RankingService', () => {
       const again = svc.rank(twins, nobody, { seed: 3, now: NOW });
 
       expect(once.items.map((p) => p.id)).toEqual(again.items.map((p) => p.id));
+    });
+  });
+
+  describe('a demoted post', () => {
+    it('keeps a quarter of its score, and nothing else about it changes', () => {
+      const plain = post('a');
+      const flagged = post('a', { demoted: true });
+
+      // Same id, so the per-session wobble is identical and only the
+      // demotion differs.
+      expect(score(flagged)).toBeCloseTo(
+        score(plain) * RankingService.demotedMultiplier,
+        10,
+      );
+    });
+
+    it('ranks below its equal however new it is', () => {
+      const page = svc.rank(
+        [
+          post('flagged', {
+            demoted: true,
+            createdAt: new Date(NOW.getTime() - 60_000),
+          }),
+          post('plain', { createdAt: new Date(NOW.getTime() - 3_600_000) }),
+        ],
+        nobody,
+        { seed: 7, now: NOW },
+      );
+
+      // Freshness would put the flagged post first; the demotion is what
+      // the reader sees instead. It is still in the pool: reach lost, not
+      // existence denied.
+      expect(page.items.map((p) => p.id)).toEqual(['plain', 'flagged']);
     });
   });
 });

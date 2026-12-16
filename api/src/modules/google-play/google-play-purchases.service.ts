@@ -4,6 +4,8 @@ import {
   ForbiddenException,
   NotFoundException,
   Injectable,
+  Logger,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -161,8 +163,56 @@ function orderLine(order: GooglePlayOrder, productId: string) {
   return lines[0];
 }
 
+/**
+ * The accounts allowed to buy coins in this environment, as a comma-separated
+ * allowlist. An absent or empty list closes sales: a misconfigured deployment
+ * must refuse purchases, not open them to everyone.
+ */
+function testUserIds(): string[] {
+  return [
+    process.env.GOOGLE_PLAY_TEST_USER_IDS ?? '',
+    process.env.GOOGLE_PLAY_TEST_USER_ID ?? '',
+  ]
+    .join(',')
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+}
+
 @Injectable()
-export class GooglePlayPurchasesService {
+export class GooglePlayPurchasesService implements OnModuleInit {
+  private billingCheckFailed = false;
+
+  async onModuleInit(): Promise<void> {
+    this.billingCheckFailed = true;
+    if (testUserIds().length === 0) return;
+
+    const logger = new Logger(GooglePlayPurchasesService.name);
+    if (!this.googlePlay.isConfigured() || !encryptionKey()) {
+      logger.warn('Play test billing configuration incomplete');
+      return;
+    }
+
+    try {
+      const account = JSON.parse(
+        process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ?? '{}',
+      ) as { client_email?: string };
+      if (
+        account.client_email !==
+        'kyron-play-test-billing@gen-lang-client-0475376675.iam.gserviceaccount.com'
+      ) {
+        logger.warn('Play test billing account mismatch');
+        return;
+      }
+      const end = Date.now() - 60_000;
+      await this.googlePlay.listVoidedPurchases(end - 60_000, end);
+      this.billingCheckFailed = false;
+      logger.log('Play test billing access verified');
+    } catch {
+      logger.warn('Play test billing access failed. Restart after correction.');
+    }
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
@@ -175,6 +225,8 @@ export class GooglePlayPurchasesService {
     const packageName =
       process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() || DEFAULT_PACKAGE_NAME;
     const enabled =
+      !this.billingCheckFailed &&
+      testUserIds().includes(userId) &&
       process.env.GOOGLE_PLAY_NEW_SALES_PAUSED !== 'true' &&
       process.env.GOOGLE_PLAY_PURCHASES_ENABLED === 'true' &&
       packageName.length <= 255 &&
@@ -203,7 +255,10 @@ export class GooglePlayPurchasesService {
     consumed: boolean;
     duplicate: boolean;
   }> {
-    if (process.env.GOOGLE_PLAY_PURCHASES_ENABLED !== 'true') {
+    if (
+      process.env.GOOGLE_PLAY_PURCHASES_ENABLED !== 'true' ||
+      !testUserIds().includes(userId)
+    ) {
       throw new ServiceUnavailableException(
         'Google Play coin purchases are not enabled.',
       );
@@ -252,6 +307,11 @@ export class GooglePlayPurchasesService {
     }
 
     const purchase = await this.googlePlay.getProductPurchase(purchaseToken);
+    if (purchase.testPurchaseContext?.fopType !== 'TEST') {
+      throw new BadRequestException(
+        'Kyron Play Test requires a Google Play test card.',
+      );
+    }
     if (
       purchase.purchaseStateContext?.purchaseState !== 'PURCHASED' ||
       purchase.obfuscatedExternalAccountId !== accountObfuscationId(userId)
@@ -579,6 +639,8 @@ export class GooglePlayPurchasesService {
         this.delivery.tell(input.userId, {
           type: 'notification.new',
           kind: 'purchase',
+          purchaseId: purchase.id,
+          orderId: input.orderId,
         });
       }
       return purchase;

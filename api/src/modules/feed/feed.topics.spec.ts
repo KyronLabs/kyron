@@ -4,6 +4,7 @@ import { RecordingDelivery } from '../push/delivery.test-double';
 import { ModerationService } from '../moderation/moderation.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 const noFilters = {
   filtersFor: jest.fn().mockResolvedValue({
@@ -13,6 +14,7 @@ const noFilters = {
     mutedPostIds: [],
     mutedPhrases: [],
   }),
+  uploadGated: jest.fn(() => Promise.resolve(false)),
 } as unknown as ModerationService;
 
 const catalogue = [
@@ -61,6 +63,7 @@ function serviceWith() {
       noFilters,
       new RankingService(),
       new RecordingDelivery(),
+      new MediaScanQueue(prisma),
     ),
     created,
     prisma,

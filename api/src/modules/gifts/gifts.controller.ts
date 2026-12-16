@@ -10,13 +10,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 
+import { WalletGuard } from '../../common/guards/wallet.guard';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { SendGiftDto } from './dto/send-gift.dto';
 import { GiftsService } from './gifts.service';
 
 @Controller()
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, WalletGuard)
 export class GiftsController {
   constructor(private readonly svc: GiftsService) {}
 

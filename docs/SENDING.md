@@ -1,8 +1,15 @@
 # Sending: why it waits, and the plan for when it does not
 
-A plan, not yet built. It covers how posts, replies and messages leave the
-device, and how that joins the automated moderation proposed in
-[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md). One boundary first:
+A plan, now built: press Post whenever -- the send waits for its own bytes
+rather than the button waiting for the writer -- with one id per send so a
+retry cannot double-post. The send leaves the
+composer into a queue that outlives the screen, retries on its own, survives
+the process being killed, and hands a post that cannot land back with its
+reason; the reader's side, the messages, the resumable clips and the
+publish-before-processing all landed with it. It covers how
+posts, replies and messages leave the device, and how that joins the automated
+moderation in [MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
+One boundary first:
 
 **Nothing in this plan or in MODERATION_AUTOMATION touches the Messages
 section.** Direct messages are end-to-end encrypted; the server holds nothing
@@ -158,11 +165,37 @@ Two things make this safe, and the messengers show both are ordinary:
 
 ## Phase 2: the reader sees the truth
 
-Today the feed is only told about a post after the composer closes. Instead
-the post appears the moment Post is pressed, from local state, with the
-device's own thumbnails -- the client already falls back to
-`pending.thumbnailPath` when the server has not cut a poster yet, so the
-pieces are there.
+Built: the feed is told about a post the moment Post is pressed. The composer
+draws the post from the device's own state -- the words, the attachments as
+the tray shows them -- and gives it the send's own client id, so the delivered
+post replaces it in place rather than appearing twice. While the send is in
+flight the row carries a clock and nothing to press; if the queue gives up,
+the row dims, shows the reason, and offers Retry and Discard. A refresh keeps
+the rows still in flight on top.
+
+Built too, for comments and replies: the comment box on the post's page and
+the reply box on a comment's page both hand the send to the queue and clear
+straight away, and the drawn row joins the thread it was written in -- at the
+top of the comments, or under its parent, with the parent's branch opened so
+the row is not hidden in a fold. A reply still going out is never the one cut
+off by "View more replies". The comment thread's pages hold no pending rows
+of their own; they read them from one registry both surfaces watch, so a
+delivery -- or a failure -- has one place to land and every open page sees it
+the same moment. A reply's parent count moves only when the reply is really
+on the server, so what a reader sees stays truthful. A reply written on a
+page that has since been closed simply appears the next time that page is
+loaded: the server has it.
+
+"Being checked" and "held for review" are built now, with the scan in
+[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md): a post the machine
+holds -- or one born held under the strike gate -- tells its author so on the
+card and on the post's own screen, and a demoted one says its reach was
+lowered. A comment held the same way reads the same on its author's screen:
+a quiet line where the reply sits, while every other reader sees nothing
+there at all. When the
+wait ends -- a person dismissing the case, or a clean scan under the gate --
+a push tells the author their post is up. The author
+only; a reader is never told that a wait happened or why.
 
 | State | What the author sees | What a reader sees |
 |:--|:--|:--|
@@ -180,13 +213,6 @@ publishing it. The author is never left guessing which of the four states
 theirs is in, and the copy never says "approved", because most posts are not
 looked at by anybody.
 
-A post that fails in the outbox is not lost: it stays, dimmed, with Retry,
-for exactly the reason the draft already survives a failed post today -- "a
-failed post is exactly when somebody force-quits the app".
-
-Replies take the same states in the comment thread; a reply is a post with a
-parent, and the comment screen already shares the DTO.
-
 ## Phase 3: messages send like posts, minus the watching
 
 Message sending gets the same outbox treatment -- a bubble is written the
@@ -195,6 +221,19 @@ network is doing. This is the one part of the industry that solved sending
 completely: WhatsApp and Telegram deliver through tunnels and dead zones
 precisely because the send is local-first and the transport's problem, not
 the composer's.
+
+This phase has landed. A message -- words, voice notes, photos, and
+view-once attachments -- leaves into the same queue a post leaves into: the
+thread draws its bubble under the send's own id, the queue seals the words
+on the device when its turn comes, settles any upload still running from
+the composer, retries what the network fails, and survives the app being
+killed. The queue tells the thread twice: the bubble becomes the server's
+message when the send lands, and dims in place with its Retry if the queue
+ever gives up. The server holds an optional client id per message, unique
+per conversation, so a retry meets the message that already exists rather
+than writing a second one; the thread matches the server's echo by that id
+so nothing is drawn twice. Taking back an unsent message takes it out of
+the queue with it.
 
 What messages do **not** get, from this plan or any other:
 
@@ -208,37 +247,43 @@ Blocking, reporting and account standing already reach messages the way
 
 ## Phase 4: publish before the pipeline is done
 
-`MediaService.upload` buffers the whole file, probes it, and cuts a poster
-before it answers -- measured in [MEDIA_JOBS.md](MEDIA_JOBS.md) at 388 ms of
-a 10-second 4K clip on the server, before the bytes have crossed the network
-a second time. The re-encode already moved off the request path by writing
-back over the same path; the poster follows the same shape, which is the
-YouTube move: hand out what exists, improve the bytes behind it later. The
-response needs the URL and the dimensions and little else: probe stays (the
-response carries duration), the poster becomes a job that improves the same
-path behind a URL the client already holds, and the client's own still covers
-the first seconds exactly as it does today when ffmpeg is missing.
+This phase has landed. The upload no longer cuts a poster before it answers:
+the composer's own still rides along in the same request as the clip, the
+upload stores it beside the clip and answers with that still's URL as the
+`thumbnailUrl`, so the feed has its picture the moment the request lands --
+and the bytes ffmpeg was going to spend on it come off the request entirely.
+The re-encode already moved off the request path by writing back over the
+same path; the poster follows the same shape, which is the YouTube move:
+hand out what exists, improve the bytes behind it later. The worker cuts a
+frame from the clip that was actually stored and writes it over the still's
+path, behind the URL the feed already holds; a clip the probe finds already
+within the ceiling is recorded skipped without an encode. For clips the
+composer could not send a still for, the worker's frame is the only picture,
+and it fills the post's row where the upload could not.
 
-This is the smallest phase by code and the one that touches the measured
-numbers in MEDIA_JOBS.md, so it lands with those numbers re-measured and the
-document updated, not beside them.
+The request now waits for the probe alone -- the smaller half of the 388 ms
+`prepare()` used to cost on a 10-second 4K clip, with the whole 4771 ms
+re-encode already off the path. [MEDIA_JOBS.md](MEDIA_JOBS.md) carries the
+numbers, what changed about them, and the script that restates them for any
+machine.
 
 ## Phase 5: clips resume
 
-Photos are one request and stay one request; the 25 MB ceiling is not the
-problem. A clip on a phone network is: X and Instagram chunk their uploads,
-retry the failed chunk, and ask the server where to pick up, because a drop
-at 90% of a 60-second clip is otherwise a full restart on the worst connection
-the sender has.
-
-The shape, when it comes: the upload request carries a client-generated
-upload id; re-sending it with the same id asks "how far did you get" and the
-answer is the byte offset to continue from; chunks are acknowledged
-individually and retried individually. Server side this is one table of
-offsets beside the stored object -- Supabase Storage holds the bytes either
-way -- and the existing per-attachment upload code gains a loop instead of a
-single call. Scoped to clips only, and honest about why: not size, which the
-ceiling bounds, but the mobile networks Kyron's senders are actually on.
+This phase has landed. A clip no longer rides on one request that one
+network blip can restart: it goes up a piece at a time under an id this
+device made up, and asking again with the same id -- which is what every
+retry of the send queue does -- is answered with the byte offset to continue
+from. Each piece is acknowledged on its own and retried on its own, so a
+drop at 90% of a 60-second clip costs the pieces after 90%, not the clip,
+and an app killed mid-upload resumes where it stopped on the next launch.
+The still the composer made rides ahead of the pieces, so the picture a feed
+tile draws is there the moment the clip finishes. The piece that completes
+the clip is the one that answers with it, and from there nothing changes:
+same sniffing, same ceilings, same public bucket, same queue. Photos stay
+one request -- the ceiling bounds them, and their senders are not the ones
+on the trains. The pieces live in the private bucket and a `MediaUpload` row
+holds the offset; anything never finished is swept after a day, pieces and
+row together. See [MEDIA_JOBS.md](MEDIA_JOBS.md) for the shape of it.
 
 This is the last phase because everything before it removes more waiting for
 less work. It is in the plan because "one network blip restarts everything"

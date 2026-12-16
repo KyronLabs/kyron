@@ -138,7 +138,9 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'morning ');
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Tag someone'));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tag someone'));
     await tester.pumpAndSettle();
     expect(find.text('Search by name or handle'), findsOneWidget);
 

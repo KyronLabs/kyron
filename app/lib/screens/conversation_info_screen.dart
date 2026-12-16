@@ -16,6 +16,7 @@ import '../routes.dart';
 import '../widgets/chat_wallpaper_view.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
+import '../widgets/kyron_toggle.dart';
 import '../widgets/media_viewer.dart';
 import '../widgets/toast.dart';
 import '../widgets/voice_post_player.dart';
@@ -144,7 +145,11 @@ class ConversationInfoScreen extends ConsumerWidget {
               'ui_dm_info_mute_detail',
               'Stop being notified about this conversation',
             ),
-            trailing: Switch.adaptive(
+            trailing: KyronToggle(
+              semanticsLabel: l10n.ui(
+                'ui_dm_info_mute_row',
+                'Mute notifications',
+              ),
               value: thread.muted,
               onChanged: (muted) => _setMuted(context, ref, muted),
             ),

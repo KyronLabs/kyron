@@ -72,4 +72,19 @@ export class UpdateProfileDto {
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   interests?: string[];
+
+  /**
+   * A date of birth, as a plain calendar date, or null to say nothing while
+   * none is recorded yet. This is what makes payout eligibility possible:
+   * the withdrawal gate needs an age, and an unknown age is refused. Once
+   * recorded it is locked — the service refuses any change — so it cannot
+   * be reset around the gate. It is private: it is never shown on the
+   * profile and never mirrored to the public row.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'dateOfBirth must be a calendar date (YYYY-MM-DD).',
+  })
+  dateOfBirth?: string | null;
 }

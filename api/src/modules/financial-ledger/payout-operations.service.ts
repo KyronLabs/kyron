@@ -3,14 +3,17 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
+  CreatorEarningReservationStatus,
   CreatorWithdrawalStatus,
   PayoutAttemptStatus,
   PayoutProviderEventOutcome,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { DeliveryService } from '../push/delivery.service';
 import { PayoutReconciliationService } from './payout-reconciliation.service';
 
 const MAX_REPORT_LIMIT = 500;
@@ -31,6 +34,22 @@ export const PAYOUT_MANUAL_REVIEW_RESOLUTION_CODES = [
   'ESCALATED_TO_PROVIDER',
   'NO_ACTION_REQUIRED',
 ] as const;
+
+/**
+ * Why a settled payout is being reversed. Bachs documents no reversal event
+ * or status — its lifecycle ends at completed or failed — so a reversal is
+ * recorded by Kyron's own operations team from off-provider evidence, such
+ * as funds arriving back in the treasury account.
+ */
+export const PAYOUT_REVERSAL_REASON_CODES = [
+  'FUNDS_RETURNED_TO_TREASURY',
+  'PROVIDER_CLAWBACK',
+  'FRAUD_RECOVERY',
+  'OTHER',
+] as const;
+
+export type PayoutReversalReasonCode =
+  (typeof PAYOUT_REVERSAL_REASON_CODES)[number];
 
 function metadataString(
   metadata: Prisma.JsonValue,
@@ -105,11 +124,36 @@ export interface PayoutOperationalReport {
   }>;
 }
 
+export interface TreasuryCurrencyRow {
+  currency: string;
+  withdrawalCount: number;
+  fiatAmountMinor: string;
+  coinAmount: number;
+}
+
+export interface TreasuryOverview {
+  generatedAt: Date;
+  /** Withdrawals whose earnings are still reserved: the fiat Kyron owes. */
+  fundingRequired: TreasuryCurrencyRow[];
+  /** The slice of that liability already with the payout provider. */
+  inFlight: TreasuryCurrencyRow[];
+  /** Paid payouts, for context only: no longer owed. */
+  settled: TreasuryCurrencyRow[];
+  /** Coins held by ACTIVE reservations, whatever their withdrawal's state. */
+  activeReservations: { count: number; coinAmount: number };
+  /** True when reserved coins exactly cover the outstanding withdrawals. */
+  reservationsReconcile: boolean;
+}
+
 @Injectable()
 export class PayoutOperationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reconciliation: PayoutReconciliationService,
+    // Optional so a spec that builds this by hand need not supply it; with
+    // none, a reversed payout is on the notifications list the next time it
+    // loads, and not told to a socket that moment.
+    @Optional() private readonly delivery?: DeliveryService,
   ) {}
 
   /**
@@ -352,6 +396,127 @@ export class PayoutOperationsService {
       },
     });
     return report;
+  }
+
+  /**
+   * What the treasury must cover, by currency. Creator liabilities are the
+   * withdrawals whose earnings are still reserved; a paid, failed, cancelled
+   * or reversed payout is no longer owed. Nothing here claims cash is sitting
+   * in the Bachs balance — only the provider's own statements establish that —
+   * so the reservation totals are what funding decisions must clear, and a
+   * mismatch between them and the outstanding withdrawals is surfaced rather
+   * than smoothed over.
+   */
+  async getTreasuryOverviewForOperator(
+    actorId: string,
+  ): Promise<TreasuryOverview> {
+    if (!actorId.trim() || actorId.length > 80) {
+      throw new BadRequestException('A valid audit actor is required.');
+    }
+
+    // Both sides of the liability comparison must come from one snapshot:
+    // read independently, a payout completing in between would show a
+    // withdrawal still outstanding next to a reservation already settled,
+    // and report a treasury discrepancy that never existed.
+    const [rows, reservations] = await this.prisma.$transaction(
+      async (tx) =>
+        Promise.all([
+          tx.creatorWithdrawal.groupBy({
+            by: ['currency', 'status'],
+            _count: { _all: true },
+            _sum: { fiatAmountMinor: true, coinAmount: true },
+          }),
+          tx.creatorEarningReservation.aggregate({
+            where: { status: CreatorEarningReservationStatus.ACTIVE },
+            _count: { _all: true },
+            _sum: { amount: true },
+          }),
+        ]),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
+    const mergeByCurrency = (filtered: typeof rows): TreasuryCurrencyRow[] => {
+      const byCurrency = new Map<
+        string,
+        {
+          currency: string;
+          withdrawalCount: number;
+          fiatAmountMinor: bigint;
+          coinAmount: number;
+        }
+      >();
+      for (const row of filtered) {
+        const merged = byCurrency.get(row.currency) ?? {
+          currency: row.currency,
+          withdrawalCount: 0,
+          fiatAmountMinor: 0n,
+          coinAmount: 0,
+        };
+        merged.withdrawalCount += row._count._all;
+        merged.fiatAmountMinor += row._sum.fiatAmountMinor ?? 0n;
+        merged.coinAmount += row._sum.coinAmount ?? 0;
+        byCurrency.set(row.currency, merged);
+      }
+      return [...byCurrency.values()]
+        .map((merged) => ({
+          currency: merged.currency,
+          withdrawalCount: merged.withdrawalCount,
+          fiatAmountMinor: merged.fiatAmountMinor.toString(),
+          coinAmount: merged.coinAmount,
+        }))
+        .sort((a, b) => a.currency.localeCompare(b.currency));
+    };
+
+    const outstandingStatuses: CreatorWithdrawalStatus[] = [
+      CreatorWithdrawalStatus.REQUESTED,
+      CreatorWithdrawalStatus.UNDER_REVIEW,
+      CreatorWithdrawalStatus.APPROVED,
+      CreatorWithdrawalStatus.PROCESSING,
+    ];
+    const fundingRequired = mergeByCurrency(
+      rows.filter((row) => outstandingStatuses.includes(row.status)),
+    );
+    const inFlight = mergeByCurrency(
+      rows.filter((row) => row.status === CreatorWithdrawalStatus.PROCESSING),
+    );
+    const settled = mergeByCurrency(
+      rows.filter((row) => row.status === CreatorWithdrawalStatus.PAID),
+    );
+
+    const reservedCoins = reservations._sum.amount ?? 0;
+    const outstandingCoins = fundingRequired.reduce(
+      (sum, row) => sum + row.coinAmount,
+      0,
+    );
+
+    await this.prisma.financialAuditEvent.create({
+      data: {
+        actorId,
+        eventType: 'FINANCIAL_TREASURY_OVERVIEW_VIEWED',
+        subjectType: 'TREASURY_OVERVIEW',
+        metadata: {
+          outstandingWithdrawalCount: fundingRequired.reduce(
+            (sum, row) => sum + row.withdrawalCount,
+            0,
+          ),
+          outstandingFiatCurrencies: fundingRequired.map((row) => row.currency),
+          reservedCoins,
+          reservationsReconcile: reservedCoins === outstandingCoins,
+        },
+      },
+    });
+
+    return {
+      generatedAt: new Date(),
+      fundingRequired,
+      inFlight,
+      settled,
+      activeReservations: {
+        count: reservations._count._all,
+        coinAmount: reservedCoins,
+      },
+      reservationsReconcile: reservedCoins === outstandingCoins,
+    };
   }
 
   /**
@@ -642,6 +807,322 @@ export class PayoutOperationsService {
       },
     });
     return result;
+  }
+
+  /**
+   * Records an operator-confirmed reversal of a paid payout, from evidence
+   * outside the provider's API — funds arriving back in the treasury, a
+   * clawback notice, a fraud decision. The paid attempt becomes a failure
+   * and the settled earnings reservation is released, so the coins return
+   * to the creator's available balance; the withdrawal itself carries
+   * REVERSED, which the app shows as its own outcome. Idempotent on the
+   * request ID, and refuses anything but a paid withdrawal.
+   */
+  async recordPayoutReversal(input: {
+    withdrawalId: string;
+    actorId: string;
+    requestId: string;
+    reasonCode: PayoutReversalReasonCode;
+    note?: string;
+  }) {
+    this.validateAuditInput(input.actorId, input.requestId);
+    if (!PAYOUT_REVERSAL_REASON_CODES.includes(input.reasonCode)) {
+      throw new BadRequestException('Invalid payout reversal reason code.');
+    }
+    const note = input.note?.trim() ?? null;
+    if (note !== null && note.length > 500) {
+      throw new BadRequestException(
+        'The reversal note must be at most 500 characters.',
+      );
+    }
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CreatorWithdrawal" WHERE id = ${input.withdrawalId}::uuid FOR UPDATE`;
+      const withdrawal = await tx.creatorWithdrawal.findUnique({
+        where: { id: input.withdrawalId },
+        include: { attempts: { orderBy: { createdAt: 'desc' } } },
+      });
+      if (!withdrawal) {
+        throw new NotFoundException('Creator withdrawal not found.');
+      }
+
+      const priorReversal = await tx.financialAuditEvent.findFirst({
+        where: {
+          eventType: 'CREATOR_PAYOUT_REVERSED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+        },
+        select: { actorId: true, metadata: true },
+      });
+      if (priorReversal) {
+        if (
+          priorReversal.actorId !== input.actorId ||
+          metadataString(priorReversal.metadata, 'reasonCode') !==
+            input.reasonCode
+        ) {
+          throw new ConflictException(
+            'The withdrawal was already reversed with different details.',
+          );
+        }
+        return { status: 'DUPLICATE' as const, withdrawalId: withdrawal.id };
+      }
+      if (withdrawal.status === CreatorWithdrawalStatus.REVERSED) {
+        throw new ConflictException('The withdrawal was already reversed.');
+      }
+      if (withdrawal.status !== CreatorWithdrawalStatus.PAID) {
+        throw new ConflictException('Only a paid withdrawal can be reversed.');
+      }
+
+      await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
+      const reservation = await tx.creatorEarningReservation.findUnique({
+        where: { id: withdrawal.reservationId },
+      });
+      if (
+        !reservation ||
+        reservation.status !== CreatorEarningReservationStatus.SETTLED
+      ) {
+        throw new ConflictException(
+          'The paid withdrawal\u2019s earnings reservation is not settled; manual reconciliation is required.',
+        );
+      }
+
+      const paidAttempt = withdrawal.attempts.find(
+        (attempt) => attempt.status === PayoutAttemptStatus.SUCCEEDED,
+      );
+      if (!paidAttempt) {
+        throw new ConflictException(
+          'The paid withdrawal has no succeeded payout attempt; manual reconciliation is required.',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "PayoutAttempt" WHERE id = ${paidAttempt.id}::uuid FOR UPDATE`;
+      const lockedAttempt = await tx.payoutAttempt.findUnique({
+        where: { id: paidAttempt.id },
+      });
+      if (lockedAttempt?.status !== PayoutAttemptStatus.SUCCEEDED) {
+        throw new ConflictException(
+          'The payout attempt is not in a succeeded state; manual reconciliation is required.',
+        );
+      }
+
+      const now = new Date();
+      await tx.payoutAttempt.update({
+        where: { id: lockedAttempt.id },
+        data: {
+          status: PayoutAttemptStatus.FAILED,
+          providerErrorCode: 'OPERATOR_REVERSED',
+        },
+      });
+      await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: CreatorWithdrawalStatus.REVERSED,
+          failureCode: 'OPERATOR_REVERSED',
+          completedAt: now,
+        },
+      });
+      // The database trigger admits SETTLED→RELEASED only as this reversal
+      // transition, with the original settlement timestamp left untouched.
+      await tx.creatorEarningReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_REVERSED',
+          subjectType: 'CREATOR_WITHDRAWAL',
+          subjectId: withdrawal.id,
+          requestId: input.requestId,
+          metadata: {
+            reasonCode: input.reasonCode,
+            note,
+            payoutAttemptId: lockedAttempt.id,
+            providerCode: lockedAttempt.providerCode,
+            providerTransferRef: lockedAttempt.providerTransferRef ?? null,
+            reservationId: reservation.id,
+            amountMinor: withdrawal.fiatAmountMinor.toString(),
+            currency: withdrawal.currency,
+          },
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: reservation.id,
+          metadata: {
+            amount: reservation.amount,
+            payoutAttemptId: lockedAttempt.id,
+            reason: 'CREATOR_PAYOUT_REVERSED',
+          },
+        },
+      });
+      return {
+        status: 'REVERSED' as const,
+        withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
+      };
+    });
+
+    if (outcome.status === 'REVERSED' && this.delivery) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
+  }
+
+  /**
+   * Fails a CREATED payout attempt an operator has confirmed the provider
+   * never received. The poller records a NOT_FOUND answer as evidence but
+   * deliberately acts on nothing; without this step such an attempt could
+   * never leave its deadlock, because submission and cancellation both wait
+   * on it and reconciliation has no provider evidence to apply. A recorded
+   * transfer reference means the provider may hold the payout, so the
+   * attempt must be reconciled instead — this action refuses it.
+   */
+  async failNeverSubmittedPayoutAttempt(input: {
+    payoutAttemptId: string;
+    actorId: string;
+    requestId: string;
+  }) {
+    this.validateAuditInput(input.actorId, input.requestId);
+
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PayoutAttempt" WHERE id = ${input.payoutAttemptId}::uuid FOR UPDATE`;
+      const attempt = await tx.payoutAttempt.findUnique({
+        where: { id: input.payoutAttemptId },
+        include: { withdrawal: true },
+      });
+      if (!attempt) {
+        throw new NotFoundException('Payout attempt not found.');
+      }
+
+      const priorAbandonment = await tx.financialAuditEvent.findFirst({
+        where: {
+          eventType: 'CREATOR_PAYOUT_FAILED_NEVER_SUBMITTED',
+          subjectType: 'PAYOUT_ATTEMPT',
+          subjectId: attempt.id,
+          requestId: input.requestId,
+        },
+        select: { actorId: true },
+      });
+      if (priorAbandonment) {
+        if (priorAbandonment.actorId !== input.actorId) {
+          throw new ConflictException(
+            'The payout attempt was already abandoned with a different actor.',
+          );
+        }
+        return {
+          status: 'DUPLICATE' as const,
+          payoutAttemptId: attempt.id,
+          withdrawalId: attempt.withdrawalId,
+        };
+      }
+
+      if (attempt.providerTransferRef) {
+        throw new ConflictException(
+          'The payout attempt has a provider transfer reference; it must be reconciled, not abandoned.',
+        );
+      }
+      if (attempt.status !== PayoutAttemptStatus.CREATED) {
+        throw new ConflictException(
+          'Only a created payout attempt that no provider response reached can be failed as never submitted.',
+        );
+      }
+      const withdrawal = attempt.withdrawal;
+      if (withdrawal.status !== CreatorWithdrawalStatus.PROCESSING) {
+        throw new ConflictException(
+          'The withdrawal is not awaiting payout reconciliation.',
+        );
+      }
+      await tx.$queryRaw`SELECT id FROM "CreatorEarningReservation" WHERE id = ${withdrawal.reservationId}::uuid FOR UPDATE`;
+      const reservation = await tx.creatorEarningReservation.findUnique({
+        where: { id: withdrawal.reservationId },
+      });
+      if (
+        !reservation ||
+        reservation.status !== CreatorEarningReservationStatus.ACTIVE
+      ) {
+        throw new ConflictException(
+          'The creator earnings reservation is not active; manual reconciliation is required.',
+        );
+      }
+
+      const now = new Date();
+      await tx.payoutAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          status: PayoutAttemptStatus.FAILED,
+          completedAt: now,
+          providerErrorCode: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+        },
+      });
+      await tx.creatorWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: CreatorWithdrawalStatus.FAILED,
+          completedAt: now,
+          failureCode: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+        },
+      });
+      await tx.creatorEarningReservation.update({
+        where: { id: reservation.id },
+        data: {
+          status: CreatorEarningReservationStatus.RELEASED,
+          finalizedAt: now,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: input.actorId,
+          eventType: 'CREATOR_PAYOUT_FAILED_NEVER_SUBMITTED',
+          subjectType: 'PAYOUT_ATTEMPT',
+          subjectId: attempt.id,
+          requestId: input.requestId,
+          metadata: {
+            withdrawalId: withdrawal.id,
+            providerCode: attempt.providerCode,
+            idempotencyKey: attempt.idempotencyKey,
+            reservationId: reservation.id,
+            amountMinor: withdrawal.fiatAmountMinor.toString(),
+            currency: withdrawal.currency,
+          },
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          eventType: 'CREATOR_EARNINGS_RESERVATION_RELEASED',
+          subjectType: 'CREATOR_EARNING_RESERVATION',
+          subjectId: reservation.id,
+          metadata: {
+            amount: reservation.amount,
+            payoutAttemptId: attempt.id,
+            reason: 'OPERATOR_CONFIRMED_NEVER_SUBMITTED',
+          },
+        },
+      });
+      return {
+        status: 'FAILED' as const,
+        payoutAttemptId: attempt.id,
+        withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
+      };
+    });
+
+    if (outcome.status === 'FAILED' && this.delivery) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
   }
 
   private validateAuditInput(actorId: string, requestId: string): void {

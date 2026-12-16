@@ -21,6 +21,7 @@ import '../repositories/feedback_repository.dart';
 import '../utils/api_error_message.dart';
 import '../services/app_info.dart';
 import '../models/language.dart';
+import '../widgets/kyron_toggle.dart';
 import '../widgets/hairline.dart';
 import '../widgets/language_sheet.dart';
 import '../widgets/action_button.dart';
@@ -631,8 +632,8 @@ class SettingsNotificationsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile(
-            key: const ValueKey('push-switch'),
+          KyronSwitchTile(
+            tileKey: const ValueKey('push-switch'),
             value: prefs.pushEnabled,
             // Registers this phone, or takes it off the list. The switch
             // used to save a preference that nothing read: off, and the
@@ -642,16 +643,16 @@ class SettingsNotificationsScreen extends ConsumerWidget {
               final registrar = ref.read(pushRegistrarProvider);
               await (on ? registrar.start() : registrar.stop());
             },
-            title: Text(l10n.pushNotifications),
-            subtitle: Text(l10n.repliesFollowsMentions),
-            contentPadding: EdgeInsets.zero,
+            title: l10n.pushNotifications,
+            subtitle: l10n.repliesFollowsMentions,
+            semanticsLabel: l10n.pushNotifications,
           ),
-          SwitchListTile(
+          KyronSwitchTile(
             value: prefs.emailEnabled,
             onChanged: notifier.setEmailEnabled,
-            title: Text(l10n.emailNotifications),
-            subtitle: Text(l10n.securityAlerts),
-            contentPadding: EdgeInsets.zero,
+            title: l10n.emailNotifications,
+            subtitle: l10n.securityAlerts,
+            semanticsLabel: l10n.emailNotifications,
           ),
           if (prefs.pushEnabled) ...[
             const _RemindersSwitch(),
@@ -700,19 +701,17 @@ class _RemindersSwitchState extends ConsumerState<_RemindersSwitch> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SwitchListTile(
-      key: const ValueKey('reminders-switch'),
+    return KyronSwitchTile(
+      tileKey: const ValueKey('reminders-switch'),
       value: _on ?? true,
       onChanged: _on == null ? null : _set,
-      title: Text(l10n.ui('ui_reminders', 'Reminders')),
-      subtitle: Text(
-        l10n.ui(
-          'ui_reminders_detail_away',
-          "An occasional reminder when there's something new after you've been away. "
-              'Never more than one a day.',
-        ),
+      title: l10n.ui('ui_reminders', 'Reminders'),
+      subtitle: l10n.ui(
+        'ui_reminders_detail_away',
+        "An occasional reminder when there's something new after you've been away. "
+            'Never more than one a day.',
       ),
-      contentPadding: EdgeInsets.zero,
+      semanticsLabel: l10n.ui('ui_reminders', 'Reminders'),
     );
   }
 }

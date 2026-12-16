@@ -1051,6 +1051,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       ),
       "newPassword":
           MessageLookupByLibrary.simpleMessage("Νέος κωδικός πρόσβασης"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Διαβάστε περισσότερα"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Σημείωση"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Τίτλος (προαιρετικός)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Ξεκινήστε να γράφετε…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Νέα δημοσίευση"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Όχι τώρα"),

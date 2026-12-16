@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { FeedService } from '../feed/feed.service';
 import { RankingService } from '../feed/ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import type { EnforcementService } from '../moderation/enforcement.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
@@ -46,10 +47,13 @@ run('mentions, against a real database', () => {
       prisma as PrismaService,
       new ModerationService(
         prisma as PrismaService,
-        {} as unknown as EnforcementService,
+        {
+          uploadGated: () => Promise.resolve(false),
+        } as unknown as EnforcementService,
       ),
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     notifications = new NotificationsService(prisma as PrismaService);
     for (const id of [writer, ada, bob, blocker]) {

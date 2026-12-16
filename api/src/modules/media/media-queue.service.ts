@@ -127,6 +127,28 @@ export class MediaQueue {
   }
 
   /**
+   * Fills in the thumbnail of a clip that was stored without one.
+   *
+   * A clip whose device could not make a still goes up with none, and the
+   * poster this queue cuts is its chance to have a picture in the feed after
+   * all. Only rows still without one are touched: where the composer sent a
+   * still of its own, the poster's URL is already in the row, and the bytes
+   * behind it are what the queue improves. Never fails the job.
+   */
+  async fillThumbnail(clipUrl: string, posterUrl: string): Promise<void> {
+    try {
+      await this.prisma.media.updateMany({
+        where: { url: clipUrl, thumbnailUrl: null },
+        data: { thumbnailUrl: posterUrl },
+      });
+    } catch (error) {
+      this.logger.error(
+        `A poster was cut but its clip's thumbnail not filled: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
    * The attempt failed. Back to PENDING while attempts remain, FAILED after.
    *
    * FAILED is not a lost clip -- the original is stored and plays. What is

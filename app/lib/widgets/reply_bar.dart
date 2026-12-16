@@ -27,9 +27,9 @@ class ReplyBar extends StatelessWidget {
   final String hintText;
 
   /// Whether Send does anything. Decided by the screen, which knows whether
-  /// an upload is still running.
+  /// there is something to send. Whether the send is still going out is the
+  /// row's clock to say, not this button's spinner.
   final bool canSend;
-  final bool sending;
   final VoidCallback onSend;
 
   /// Whether another attachment fits.
@@ -60,7 +60,6 @@ class ReplyBar extends StatelessWidget {
     required this.focus,
     required this.hintText,
     required this.canSend,
-    required this.sending,
     required this.onSend,
     required this.canAttach,
     required this.onAddMedia,
@@ -262,7 +261,6 @@ class ReplyBar extends StatelessWidget {
               const SizedBox(width: SpacingTokens.space8),
               _SendButton(
                 size: line,
-                sending: sending,
                 tooltip: l10n.send,
                 onPressed: canSend ? onSend : null,
               ),
@@ -279,13 +277,11 @@ class ReplyBar extends StatelessWidget {
 class _SendButton extends StatelessWidget {
   /// The field's one-line height, so Send is centred on it.
   final double size;
-  final bool sending;
   final String tooltip;
   final VoidCallback? onPressed;
 
   const _SendButton({
     required this.size,
-    required this.sending,
     required this.tooltip,
     required this.onPressed,
   });
@@ -293,7 +289,7 @@ class _SendButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final on = onPressed != null && !sending;
+    final on = onPressed != null;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -310,21 +306,13 @@ class _SendButton extends StatelessWidget {
             child: SizedBox.square(
               dimension: size,
               child: Center(
-                child: sending
-                    ? SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      )
-                    : Icon(
-                        Iconsax.send_1,
-                        size: 20,
-                        color: on
-                            ? scheme.onPrimary
-                            : scheme.onSurface.withValues(alpha: 0.35),
-                      ),
+                child: Icon(
+                  Iconsax.send_1,
+                  size: 20,
+                  color: on
+                      ? scheme.onPrimary
+                      : scheme.onSurface.withValues(alpha: 0.35),
+                ),
               ),
             ),
           ),

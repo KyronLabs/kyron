@@ -806,6 +806,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Naujas el. pašto adresas"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Naujas slaptažodis"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Skaityti daugiau"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Užrašas"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Pavadinimas (nebūtina)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Pradėkite rašyti…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Naujas įrašas"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne dabar"),

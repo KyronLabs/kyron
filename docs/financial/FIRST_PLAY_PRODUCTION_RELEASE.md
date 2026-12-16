@@ -42,11 +42,11 @@ Prioritize a global program supporting bank transfers and PayPal wallet payouts 
 
 ### Procurement and rollout
 
-Request written onboarding eligibility for Kyron’s contracting entity and this creator-gifting business model. Obtain a machine-readable country/method/currency matrix, age and identity rules, funding requirements, FX and fees, limits, delivery times, status lookup, returns and statement formats. Verify Ghana (GH), Türkiye (TR), Republic of the Congo (CG) and Democratic Republic of the Congo (CD) separately. Record unsupported, unconfirmed, sandbox-tested and live-approved routes separately. Enable each eligible route after a controlled payout and reconciliation. A deployment can enable multiple verified countries together.
+Request written onboarding eligibility for Kyron’s contracting entity and this creator-gifting business model. Obtain a machine-readable country/method/currency matrix, age and identity rules, funding requirements, FX and fees, limits, delivery times, status lookup, returns and statement formats. Verify each country, currency and payout method independently. Record unsupported, unconfirmed, sandbox-tested and live-approved routes separately. Enable each eligible route after a controlled payout and reconciliation. A deployment can enable multiple verified countries together.
 
 ### Evidence reviewed on 28 November 2026
 
 - [YouTube payout options by country](https://support.google.com/youtube/answer/1714397) and [Twitch affiliate onboarding](https://help.twitch.tv/s/article/affiliate-onboarding-guide) illustrate country-dependent methods and separate financial onboarding.
 - [Patreon international creator payouts](https://support.patreon.com/hc/en-us/articles/39694936541965) distinguishes payout method, currency and bank country.
 - [PayPal payout products](https://developer.paypal.com/payouts/overview) and [Hyperwallet transfer methods](https://docs.hyperwallet.com/content/transfer-methods/v1/overview) distinguish wallet payouts from a program offering multiple transfer methods.
-- [PayPal’s country table](https://developer.paypal.com/payouts/supported-features/) and [its local Türkiye notice](https://www.paypal.com/tr/home) give conflicting signals for TR. Obtain program-specific confirmation before showing PayPal there. Direct wallet receipt for GH, CG and CD was not established by the country table.
+- Check [PayPal’s country table](https://developer.paypal.com/payouts/supported-features/) against local notices and obtain program-specific confirmation of recipient eligibility in each market.

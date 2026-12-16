@@ -114,6 +114,36 @@ class AppBrowser {
     }
   }
 
+  /// Opens [raw] as a hosted flow -- a page the app continues after it is
+  /// left, such as the payout provider's own destination form — and
+  /// completes when the page is left, so the caller can refresh what it
+  /// shows. A web page opens in Kyron's browser exactly as [open] does;
+  /// anything else is not a hosted flow and falls back to [open].
+  static Future<void> openHostedFlow(
+    BuildContext context,
+    String raw, {
+    String? title,
+  }) async {
+    final uri = parse(raw);
+    if (uri == null) {
+      Toast.show(context, 'That link is not one this can open.');
+      return;
+    }
+    if (KyronLinks.open(context, uri)) return;
+    if (destinationOf(uri) != LinkDestination.inApp) {
+      await open(context, raw, title: title);
+      return;
+    }
+    if (!PlatformSupport.current.webView) {
+      final gone = await leave(uri);
+      if (!gone && context.mounted) {
+        Toast.show(context, 'No browser on this device took that link.');
+      }
+      return;
+    }
+    await BrowserRoute.openAwaitingClose(context, uri, title: title);
+  }
+
   /// Hands [uri] to whatever the device uses for it, and says whether anything
   /// took it.
   ///

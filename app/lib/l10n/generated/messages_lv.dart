@@ -797,6 +797,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Jauna e-pasta adrese"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Jauna parole"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Lasīt vairāk"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Piezīme"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Virsraksts (neobligāts)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Sāciet rakstīt…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Jauna ziņa"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne tagad"),

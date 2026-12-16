@@ -1,70 +1,82 @@
 [
   {
-    "version": "0.1.53",
+    "version": "0.1.77",
     "items": [
       {
-        "title": "Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.",
-        "detail": ""
+        "title": "Record at your own pace.",
+        "detail": "Pause and continue voice posts and messages."
+      },
+      {
+        "title": "Write longer posts with Notes.",
+        "detail": "Format your text, highlight a passage and choose a paper colour."
+      },
+      {
+        "title": "More control in chat.",
+        "detail": "Send a voice note that opens once or mute notifications from the conversation profile."
       }
     ]
   },
   {
-    "version": "0.1.52",
+    "version": "0.1.76",
     "items": [
       {
-        "title": "The wallet shows what is actually available to withdraw.",
-        "detail": "Under qualifying gift earnings, a new balance counts only what remains once payout holds and reservations are taken into account."
+        "title": "Voice posts and messages.",
+        "detail": "Pause and continue a recording, then tap Stop to listen before you share it."
       },
       {
-        "title": "New coin gifting is paused.",
-        "detail": "The gift sheet says gifting is paused instead of offering coins, and new Google Play purchase offers can be switched off separately while paid orders are still honoured."
-      },
-      {
-        "title": "Legacy complimentary and test coins are retired from the wallet.",
-        "detail": "Balances and transaction history now show only purchased coins and approved rewards; the Wallet row in Settings and the long-press gift shortcut on hearts are gone."
+        "title": "Simpler controls.",
+        "detail": "Wallet and gifts are turned off in this build."
       }
     ]
   },
   {
-    "version": "0.1.51",
+    "version": "0.1.75",
     "items": [
       {
-        "title": "See your balance and recent transactions in the redesigned Wallet.",
-        "detail": "Open Wallet settings to find the Coins FAQ and choose a display currency by country."
+        "title": "Pause and resume voice recordings.",
+        "detail": "Take a break while recording a post or message, then pick up where you left off."
       },
       {
-        "title": "Browse illustrated coin packs from the gift sheet.",
-        "detail": "Tap the red plus beside your balance to see Google Play prices."
+        "title": "Listen before sharing.",
+        "detail": "Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat."
+      },
+      {
+        "title": "Consistent chat controls.",
+        "detail": "View once and Mute notifications now use the same switch as Settings."
       }
     ]
   },
   {
-    "version": "0.1.50",
+    "version": "0.1.74",
     "items": [
       {
-        "title": "Open coin recharge from Wallet or the red plus beside your gift balance.",
-        "detail": "The shop shows the packs and prices available in your Google Play storefront."
+        "title": "Read Notes more easily.",
+        "detail": "Short Notes fit their text."
       },
       {
-        "title": "Open Coin help from the shop or Wallet for purchase and refund guidance.",
-        "detail": ""
+        "title": "See where authors are from.",
+        "detail": "Post details show the country and flag beside the timestamp when the author shares a country."
+      },
+      {
+        "title": "View once.",
+        "detail": "Opened photos and videos shrink into a small blurred message bubble."
+      },
+      {
+        "title": "Smoother animation.",
+        "detail": "The swirls on Get verified now loop seamlessly."
       }
     ]
   },
   {
-    "version": "0.1.49",
+    "version": "0.1.73",
     "items": [
       {
-        "title": "Eligible Android users can buy coin packs from the Wallet with Google Play.",
-        "detail": "Kyron verifies the purchase before updating the balance, and unfinished purchases can be checked again in the Wallet."
+        "title": "Format your Notes.",
+        "detail": "Select text to change its font, size or colour."
       },
       {
-        "title": "Reward-funded gifts now generate withdrawable creator earnings on the same terms as purchased-coin gifts.",
-        "detail": "Source remains recorded for reconciliation; grandfathered weekly complimentary gifts retain their legacy treatment."
-      },
-      {
-        "title": "Retire the automatic 100-coin weekly complimentary wallet top-up and its Monday push reminder.",
-        "detail": "Existing unspent grants are preserved as legacy complimentary balances; new coins are issued through approved rewards."
+        "title": "Choose from five solid papers.",
+        "detail": "New Notes start on Classic Grey."
       }
     ]
   }

@@ -98,23 +98,21 @@ describe('TranscodeService.shouldReencode', () => {
 });
 
 describe('TranscodeService without ffmpeg', () => {
-  it('answers "nothing known, nothing needed"', async () => {
+  it('answers nothing to read and nothing to show', async () => {
     const service = new TranscodeService(new ScriptedRunner({}));
     await service.onModuleInit();
 
-    const prepared = await service.prepare(Buffer.from('a clip'));
-
     // A missing binary must never cost somebody their upload: the caller
-    // stores exactly what arrived.
+    // stores exactly what arrived, knows nothing of its shape, and shows a
+    // feed tile with no picture rather than no clip.
     expect(service.isAvailable).toBe(false);
-    expect(prepared.poster).toBeNull();
-    expect(prepared.needsReencode).toBe(false);
-    expect(prepared.durationMs).toBeNull();
+    expect(await service.probe(Buffer.from('a clip'))).toBeNull();
+    expect(await service.cutPoster(Buffer.from('a clip'))).toBeNull();
   });
 });
 
-describe('TranscodeService.prepare', () => {
-  it('reports a clip that runs too long rather than cutting it', async () => {
+describe('TranscodeService.probe', () => {
+  it('answers a clip that runs too long, for the caller to refuse', async () => {
     const runner = new ScriptedRunner({
       ffmpeg: { code: 0 },
       ffprobe: { code: 0, stdout: probeJson(1920, 1080, 600, 1_000_000) },
@@ -122,14 +120,14 @@ describe('TranscodeService.prepare', () => {
     const service = new TranscodeService(runner);
     await service.onModuleInit();
 
-    const prepared = await service.prepare(Buffer.from('long'));
+    const shape = await service.probe(Buffer.from('long'));
 
     // A clip that comes back shorter than it went in is worse than one that
     // was refused, so the caller decides.
-    expect(prepared.durationMs).toBe(600_000);
-    expect(prepared.durationMs).toBeGreaterThan(TranscodeService.maxDurationMs);
-    // And nothing is queued for a clip that is about to be thrown away.
-    expect(prepared.needsReencode).toBe(false);
+    expect(shape?.durationMs).toBe(600_000);
+    expect(shape?.durationMs ?? 0).toBeGreaterThan(
+      TranscodeService.maxDurationMs,
+    );
   });
 
   it('knows nothing about a clip ffmpeg cannot read', async () => {
@@ -140,15 +138,12 @@ describe('TranscodeService.prepare', () => {
     const service = new TranscodeService(runner);
     await service.onModuleInit();
 
-    const prepared = await service.prepare(Buffer.from('broken'));
-
-    expect(prepared.width).toBeNull();
-    expect(prepared.needsReencode).toBe(false);
+    expect(await service.probe(Buffer.from('broken'))).toBeNull();
   });
 
-  it('asks for a re-encode without doing one', async () => {
-    // The whole point of the split: the upload request finds out that a
-    // re-encode is needed, and does not pay for it.
+  it('answers the shape without paying for an encode', async () => {
+    // The whole point of the split: the upload request learns the clip's
+    // shape, and does not pay for anything ffmpeg decodes.
     const runner = new ScriptedRunner({
       ffmpeg: { code: 0 },
       ffprobe: { code: 0, stdout: probeJson(3840, 2160, 30, 20_000_000) },
@@ -156,10 +151,15 @@ describe('TranscodeService.prepare', () => {
     const service = new TranscodeService(runner);
     await service.onModuleInit();
 
-    const prepared = await service.prepare(Buffer.from('4k'));
+    const shape = await service.probe(Buffer.from('4k'));
 
-    expect(prepared.needsReencode).toBe(true);
-    expect(prepared.width).toBe(3840);
+    expect(shape?.width).toBe(3840);
+    expect(
+      TranscodeService.shouldReencode({
+        height: shape?.height ?? null,
+        bitrate: shape?.bitrate ?? null,
+      }),
+    ).toBe(true);
     // libx264 is what a re-encode runs. Nothing here should have reached it.
     const encoded = runner.calls.some((call) => call.args.includes('libx264'));
     expect(encoded).toBe(false);
@@ -181,7 +181,7 @@ describe('TranscodeService poster', () => {
     const service = new TranscodeService(runner);
     await service.onModuleInit();
 
-    const prepared = await service.prepare(Buffer.from('short'));
+    const poster = await service.cutPoster(Buffer.from('short'));
 
     const attempts = runner.calls.filter((c) => c.args.includes('-frames:v'));
     expect(attempts).toHaveLength(2);
@@ -189,7 +189,7 @@ describe('TranscodeService poster', () => {
     expect(attempts[1].args).not.toContain('-ss');
     // Both came back empty here, so there is genuinely no poster -- reported
     // as null rather than as a zero-byte file the app would try to draw.
-    expect(prepared.poster).toBeNull();
+    expect(poster).toBeNull();
   });
 });
 

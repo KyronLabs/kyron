@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,9 +7,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kyron_app/providers/api_client_provider.dart';
+import 'package:kyron_app/providers/composer_provider.dart';
+import 'package:kyron_app/services/api_client.dart';
 import 'package:kyron_app/screens/composer_screen.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fake_drafts.dart';
 
 /// Not a test -- a tool, like render_community.dart:
 ///
@@ -19,19 +25,18 @@ void main() {
   testWidgets('render', (tester) async {
     SharedPreferences.setMockInitialValues({});
     Directory(out).createSync(recursive: true);
-    for (final family in ['Inter', 'Roboto']) {
-      final loader = FontLoader(family)
-        ..addFont(
-          Future.value(
-            File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
-                .readAsBytesSync()
-                .buffer
-                .asByteData(),
-          ),
-        );
-      await loader.load();
-    }
-
+    await tester.runAsync(() async {
+      final manifest = await rootBundle.loadString('FontManifest.json');
+      for (final entry in jsonDecode(manifest) as List) {
+        final loader = FontLoader(entry['family'] as String);
+        for (final font in entry['fonts']) {
+          loader.addFont(rootBundle.load(font['asset'] as String));
+        }
+        await loader.load();
+      }
+    });
+    final api = ApiClient()..dio.interceptors.clear();
+    const root = ValueKey('composer-preview');
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
@@ -39,7 +44,7 @@ void main() {
     Future<void> shoot(String name) async {
       await tester.pump(const Duration(milliseconds: 400));
       final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byType(RepaintBoundary).first,
+        find.byKey(root),
       );
       final bytes = await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
@@ -51,10 +56,16 @@ void main() {
     }
 
     for (final dark in [false, true]) {
+      final mode = dark ? 'dark' : 'light';
       for (final typed in [false, true]) {
         await tester.pumpWidget(
           RepaintBoundary(
+            key: root,
             child: ProviderScope(
+              overrides: [
+                draftServiceProvider.overrideWithValue(FakeDrafts()),
+                apiClientProvider.overrideWithValue(api),
+              ],
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
                 theme: dark ? KyronTheme.darkTheme : KyronTheme.lightTheme,
@@ -71,12 +82,15 @@ void main() {
             await tester.pump(const Duration(milliseconds: 200));
           }
         }
-        await shoot(
-          'composer-${dark ? 'dark' : 'light'}-${typed ? 'typed' : 'empty'}',
-        );
+        await shoot('composer-$mode-${typed ? 'typed' : 'empty'}');
+        if (typed) {
+          await tester.tap(find.byTooltip('More'));
+          await tester.pumpAndSettle();
+          await shoot('composer-$mode-more');
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
       }
     }
-
-    exit(0);
   });
 }

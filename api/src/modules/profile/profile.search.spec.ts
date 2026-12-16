@@ -1,5 +1,6 @@
 import { ProfileService } from './profile.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
+import { MediaHashService } from '../media/media-hash.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
 
@@ -18,6 +19,12 @@ function person(id: string, followers: number) {
 
 type Person = ReturnType<typeof person>;
 
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () =>
+  new MediaHashService({
+    autoAct: jest.fn().mockResolvedValue({ decided: true }),
+  } as never);
+
 describe('ProfileService.searchProfiles', () => {
   function serviceWith(options: { exact?: Person | null; ranked?: Person[] }) {
     const findFirst = jest
@@ -30,7 +37,12 @@ describe('ProfileService.searchProfiles', () => {
       user: { findFirst, findMany },
     } as unknown as PrismaService;
     return {
-      service: new ProfileService(supabase, prisma, new RecordingDelivery()),
+      service: new ProfileService(
+        supabase,
+        prisma,
+        new RecordingDelivery(),
+        hashScreen(),
+      ),
       findFirst,
       findMany,
     };

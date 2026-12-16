@@ -99,6 +99,31 @@ class _FakeAuth extends AuthRepository {
 }
 
 void main() {
+  test('signup catches typos without rewriting existing login addresses', () {
+    expect(Validators.signupEmail('user@GMAIL.con'), contains('gmail.com'));
+    expect(Validators.email('user@gmail.con'), isNull);
+    expect(Validators.signupEmail('first+tag@company.digital'), isNull);
+    expect(Validators.email('a..b@example.org'), isNotNull);
+    expect(Validators.email('a@-example.org'), isNotNull);
+    expect(Validators.email('a@exam_ple.org'), isNotNull);
+  });
+
+  test('login backoff grows, expires and resets', () {
+    var now = DateTime.utc(2026);
+    final delay = LoginDelay(clock: () => now);
+    for (final seconds in [0, 0, 5, 10, 20, 40, 60, 60]) {
+      delay.fail();
+      expect(delay.blocked, seconds > 0);
+      now = now.add(Duration(seconds: seconds));
+      expect(delay.blocked, isFalse);
+    }
+    delay.limit();
+    expect(delay.blocked, isTrue);
+    delay.reset();
+    delay.fail();
+    expect(delay.blocked, isFalse);
+  });
+
   late _FakeAuth auth;
 
   setUp(() {
@@ -542,6 +567,20 @@ void main() {
         isNull,
         reason: 'the home app bar flattened it to the accent blue',
       );
+    });
+
+    testWidgets('the artwork is the picture, tinted by nobody', (tester) async {
+      await tester.pumpWidget(
+        app(const Scaffold(body: AppLogo.artwork(size: 32))),
+      );
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(
+        (image.image as AssetImage).assetName,
+        'lib/assets/leaf_mark.png',
+      );
+      expect(image.color, isNull);
     });
 
     test('and as a silhouette is near-black by day, barely lit by night', () {

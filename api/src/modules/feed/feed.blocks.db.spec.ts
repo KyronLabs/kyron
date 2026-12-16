@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * Hiding and blocking against a real Postgres, because both turned on what
@@ -35,13 +36,16 @@ run('hidden posts and blocks, against a real database', () => {
     delivery = new RecordingDelivery();
     moderation = new ModerationService(
       prisma as PrismaService,
-      {} as unknown as EnforcementService,
+      {
+        uploadGated: () => Promise.resolve(false),
+      } as unknown as EnforcementService,
     );
     feed = new FeedService(
       prisma as PrismaService,
       moderation,
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     for (const id of [ada, ben, cy]) {
       await prisma.user.create({

@@ -26,6 +26,12 @@ export interface RankingCandidate {
   topicIds: string[];
   /** Hashtags in it. */
   hashtagIds?: string[];
+  /**
+   * The machine flagged it below the hold line: up, but shown to fewer
+   * people. Not a verdict -- the author is told, and an edit that scans
+   * clean takes the flag off. See EnforcementService.autoDemote.
+   */
+  demoted?: boolean;
 }
 
 /** What the reader brings to the ranking. */
@@ -124,6 +130,16 @@ export class RankingService {
 
   /** And for one filed under a topic they follow. */
   static readonly topicBoost = 1.25;
+
+  /**
+   * What is left of a demoted post's score. A quarter, not a floor: however
+   * much engagement it had, a flagged post belongs under an unflagged one
+   * everything else about it says is its equal. It still competes -- this
+   * is reach lost, not existence denied -- so it is a multiplier rather
+   * than removal from the pool, and a demoted post that a reader follows
+   * the author for still surfaces.
+   */
+  static readonly demotedMultiplier = 0.25;
 
   /** How much the per-session jitter may move a score, either way.
    *
@@ -248,7 +264,11 @@ export class RankingService {
       this.seenDecay(post.seenCount) *
       this.shownDecay(post.shownCount ?? 0, post.lastShownAt ?? null, now);
 
-    return seenAdjusted * this.wobble(post.id, seed);
+    return (
+      seenAdjusted *
+      this.wobble(post.id, seed) *
+      (post.demoted ? RankingService.demotedMultiplier : 1)
+    );
   }
 
   /**

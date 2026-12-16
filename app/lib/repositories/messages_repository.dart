@@ -115,6 +115,7 @@ class MessagesRepository {
     String? replyToId,
     String? linkCard,
     OnceUpload? once,
+    String? clientRequestId,
   }) async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/messages/$conversationId',
@@ -132,6 +133,10 @@ class MessagesRepository {
         // A reference to a private upload, never an address: the server
         // turns it into a link for each person it went to, once.
         if (once != null) 'once': once.toJson(),
+        // The id minted when Send was pressed, on every attempt: a retry out
+        // of the queue meets the message that already exists rather than
+        // becoming a second one.
+        if (clientRequestId != null) 'clientRequestId': clientRequestId,
       },
     );
     return DirectMessage.fromJson(res.data ?? const {});

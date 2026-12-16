@@ -72,6 +72,7 @@ export async function listPurchasedCoinNotices(
     return {
       id: row.id,
       kind: correction ? 'CORRECTION' : 'RECOVERY',
+      purchaseId: typeof purchaseId === 'string' ? purchaseId : null,
       orderReference:
         typeof purchaseId === 'string'
           ? (orderIds.get(purchaseId) ?? null)

@@ -1,4 +1,5 @@
 // lib/widgets/gift_pill.dart
+import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
@@ -250,7 +251,7 @@ class _GiftPillHostState extends State<GiftPillHost> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = widget.count > 0;
+    final shown = financialFeaturesEnabled && widget.count > 0;
     const half = GiftPill.height / 2;
     // The pill's lower half is inside the stack, not hung below it: a stack
     // paints what overflows it but does not pass it taps, and half the pill

@@ -985,6 +985,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "Nová e-mailová adresa",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nové heslo"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Číst dál"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Poznámka"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Název (volitelné)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Začněte psát…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nový příspěvek"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne teď"),

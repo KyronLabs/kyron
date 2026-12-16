@@ -33,6 +33,11 @@ class PostComment {
   /// Whether you wrote it, and so may delete it.
   final bool mine;
 
+  /// Whether the team is checking it before anyone else may see it. Only
+  /// ever true for the row's own writer: to everyone else the comment simply
+  /// is not there yet.
+  final bool held;
+
   /// Whether the post's own author wrote it.
   ///
   /// Decided by the server, because a comment page can be opened on its own
@@ -66,6 +71,15 @@ class PostComment {
   /// no post in hand to say what it was a reply to.
   final FeedAuthor? onPostBy;
 
+  /// Where this row is in its journey to the server: drawn by the device
+  /// before the server has it ([PostSendState.sending]), refused and waiting
+  /// for its author's word ([PostSendState.failed]), or real
+  /// ([PostSendState.live]). Everything the server has answered for is live.
+  final PostSendState sendState;
+
+  /// Why the send failed, when it did. Shown on the row, under the words.
+  final String? sendError;
+
   const PostComment({
     required this.id,
     required this.content,
@@ -75,6 +89,7 @@ class PostComment {
     this.replies = 0,
     this.replyFaces = const [],
     this.mine = false,
+    this.held = false,
     this.byAuthor = false,
     this.media = const [],
     this.likes = 0,
@@ -85,6 +100,8 @@ class PostComment {
     this.gifts = 0,
     this.topGifts = const [],
     this.onPostBy,
+    this.sendState = PostSendState.live,
+    this.sendError,
   });
 
   bool get isReply => parentId != null;
@@ -105,6 +122,7 @@ class PostComment {
             .map(FeedAuthor.fromJson)
             .toList(),
         mine: json['mine'] == true,
+        held: json['held'] == true,
         byAuthor: json['byAuthor'] == true,
         media: PostMedia.listFrom(json['media']),
         likes: (json['likes'] as num?)?.toInt() ?? 0,
@@ -142,6 +160,9 @@ class PostComment {
     bool? saved,
     int? gifts,
     List<String>? topGifts,
+    PostSendState? sendState,
+    String? sendError,
+    bool clearSendError = false,
   }) =>
       PostComment(
         id: id,
@@ -152,6 +173,7 @@ class PostComment {
         replies: replies ?? this.replies,
         replyFaces: replyFaces,
         mine: mine,
+        held: held,
         byAuthor: byAuthor,
         media: media,
         likes: likes ?? this.likes,
@@ -162,6 +184,8 @@ class PostComment {
         gifts: gifts ?? this.gifts,
         topGifts: topGifts ?? this.topGifts,
         onPostBy: onPostBy,
+        sendState: sendState ?? this.sendState,
+        sendError: clearSendError ? null : (sendError ?? this.sendError),
       );
 
   /// This comment with the reader's like set to [wanted]. When the reader is

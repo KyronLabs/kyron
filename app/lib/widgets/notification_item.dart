@@ -1,6 +1,7 @@
 // lib/widgets/notification_item.dart
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
@@ -8,14 +9,16 @@ import '../l10n/app_localizations.dart';
 import '../models/notification_model.dart';
 import '../utils/notification_text.dart';
 import 'gift_sheet.dart';
+import 'post_action_colors.dart';
 import 'verified_badge.dart';
 
 /// One thing somebody did, as a row.
 ///
-/// What this replaces slid open to a Mute button that showed a snackbar and a
-/// Delete button that dropped the row until the next load. Neither could be
-/// built: a notification here is the like or the follow itself, so there is
-/// nothing to delete that would not also unlike the post.
+/// A long press slides the row left and shows Delete. What it deletes is not
+/// the like or the follow -- that would undo what somebody did -- but the
+/// wish not to see the row again, which the server remembers. [onDelete] is
+/// what carrying that wish out looks like here; without one the row does
+/// not move.
 class NotificationItem extends StatefulWidget {
   final NotificationModel notification;
 
@@ -32,6 +35,15 @@ class NotificationItem extends StatefulWidget {
   /// The words quoted under the action, when they are a reply's: that reply.
   final VoidCallback? onContent;
 
+  /// Long press slides the row aside for this. Null leaves the row alone.
+  final VoidCallback? onDelete;
+
+  /// Which row of the list is aside, by id, shared by every row on the
+  /// screen. A row long-pressed claims it; a long-press on another row -- or
+  /// the list being scrolled -- hands it back. Null leaves the row to keep
+  /// its own counsel.
+  final ValueNotifier<String?>? reveal;
+
   const NotificationItem({
     super.key,
     required this.notification,
@@ -39,6 +51,8 @@ class NotificationItem extends StatefulWidget {
     this.onActor,
     this.onPost,
     this.onContent,
+    this.onDelete,
+    this.reveal,
   });
 
   @override
@@ -55,10 +69,109 @@ class _NotificationItemState extends State<NotificationItem> {
   NotificationModel get notification => widget.notification;
   VoidCallback get onTap => widget.onTap;
 
+  /// How far the row slides, and how wide the Delete strip behind it is.
+  static const _revealWidth = 64.0;
+
+  bool _revealed = false;
+
+  /// How far the reader has dragged the row themselves, on top of where the
+  /// long press or the snap put it. Rightwards when the row is aside and is
+  /// being dragged home; leftwards when a closed row is being dragged open.
+  double _dragOffset = 0;
+
+  /// While a drag is under way the row follows the finger exactly, so the
+  /// AnimatedContainer's own 200ms is switched off for the moment.
+  bool _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.reveal?.addListener(_revealChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant NotificationItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reveal != widget.reveal) {
+      oldWidget.reveal?.removeListener(_revealChanged);
+      widget.reveal?.addListener(_revealChanged);
+    }
+  }
+
   @override
   void dispose() {
     _name.dispose();
+    widget.reveal?.removeListener(_revealChanged);
     super.dispose();
+  }
+
+  void _reveal() {
+    // The same tick the drag's detent pays: however the row is opened,
+    // opening it is one felt moment.
+    HapticFeedback.selectionClick();
+    setState(() => _revealed = true);
+    widget.reveal?.value = notification.id;
+  }
+
+  void _collapse() {
+    setState(() {
+      _revealed = false;
+      _dragOffset = 0;
+    });
+    if (widget.reveal?.value == notification.id) {
+      widget.reveal?.value = null;
+    }
+  }
+
+  /// Another row slid aside, or the list was scrolled: this one goes back
+  /// with them, unless it is the one the reader asked for.
+  void _revealChanged() {
+    if (widget.reveal?.value == notification.id || !_revealed) return;
+    setState(() {
+      _revealed = false;
+      _dragOffset = 0;
+    });
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    setState(() {
+      _dragging = true;
+      _dragOffset = (_dragOffset + details.delta.dx).clamp(
+        _revealed ? 0.0 : -_revealWidth,
+        _revealed ? _revealWidth : 0.0,
+      );
+    });
+  }
+
+  void _dragEnd(DragEndDetails details) {
+    final wasRevealed = _revealed;
+    setState(() {
+      _dragging = false;
+      // Past halfway the drag completes what it started; short of it the row
+      // springs back to where it was.
+      _revealed = _revealed
+          ? _dragOffset < _revealWidth / 2
+          : -_dragOffset > _revealWidth / 2;
+      _dragOffset = 0;
+    });
+    // The detent: the row speaks when it settles open or shut, never while
+    // the finger drags.
+    if (_revealed != wasRevealed) {
+      HapticFeedback.selectionClick();
+    }
+    if (_revealed) {
+      widget.reveal?.value = notification.id;
+    } else if (widget.reveal?.value == notification.id) {
+      widget.reveal?.value = null;
+    }
+  }
+
+  void _dragCancel() {
+    if (!_dragging) return;
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
   }
 
   IconData get _badge => switch (notification.type) {
@@ -74,18 +187,77 @@ class _NotificationItemState extends State<NotificationItem> {
         // but the switch must still name them.
         NotificationType.purchase => Iconsax.coin_1,
         NotificationType.refund => Iconsax.minus_cirlce_copy,
+        NotificationType.withdrawal => Iconsax.send_2_copy,
       };
 
   Color _badgeColor(ColorScheme scheme) => switch (notification.type) {
         NotificationType.like => const Color(0xFFE0245E),
         NotificationType.repost => const Color(0xFF17BF63),
         NotificationType.gift => const Color(0xFFFFB800),
+        // Wallet rows speak the post actions' language: money in is the
+        // repost's green, money back out the like's red.
+        NotificationType.purchase => PostActionColors.repost,
+        NotificationType.refund => PostActionColors.like,
         _ => scheme.primary,
       };
 
   @override
   Widget build(BuildContext context) {
-    if (notification.fromKyron) return _FromKyron(notification, onTap: onTap);
+    final Widget row = notification.fromKyron
+        ? _FromKyron(
+            notification,
+            onTap: _revealed ? _collapse : onTap,
+            onLongPress: widget.onDelete == null ? null : _reveal,
+          )
+        : _personRow(context);
+    if (widget.onDelete == null) return row;
+
+    return ClipRect(
+      child: Stack(
+        children: [
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: _revealWidth,
+            child: ColoredBox(
+              // The like's red, the same red a heart turns: the app's one
+              // red for undoing something.
+              color: PostActionColors.like,
+              child: IconButton(
+                key: ValueKey('notification-delete-${notification.id}'),
+                onPressed: widget.onDelete,
+                icon: const Icon(Iconsax.trash_copy),
+                color: Colors.white,
+                tooltip: AppLocalizations.of(context)
+                    .ui('ui_notif_delete', 'Delete'),
+              ),
+            ),
+          ),
+          AnimatedContainer(
+            duration:
+                _dragging ? Duration.zero : const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            transform: Matrix4.translationValues(
+              -(_revealed ? _revealWidth : 0.0) + _dragOffset,
+              0,
+              0,
+            ),
+            child: GestureDetector(
+              // The row slides under the reader's finger: leftwards to bring
+              // Delete out without a long press, rightwards to send it back.
+              onHorizontalDragUpdate: _dragUpdate,
+              onHorizontalDragEnd: _dragEnd,
+              onHorizontalDragCancel: _dragCancel,
+              child: row,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _personRow(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final actor = notification.actor ?? const NotificationActor(id: '');
@@ -94,12 +266,19 @@ class _NotificationItemState extends State<NotificationItem> {
         notification.type == NotificationType.gift ? notification.gift : null;
 
     return InkWell(
-      onTap: onTap,
+      onTap: _revealed ? _collapse : onTap,
+      onLongPress: widget.onDelete == null ? null : _reveal,
       child: Container(
         // Unread rows are tinted rather than dotted: the whole row reads at a
-        // glance, where a dot has to be looked for.
-        color:
-            notification.isRead ? null : scheme.primary.withValues(alpha: 0.06),
+        // glance, where a dot has to be looked for. The tint is blended onto
+        // the surface rather than laid over nothing, because a see-through
+        // row lets the Delete strip behind it show through.
+        color: Color.alphaBlend(
+          notification.isRead
+              ? Colors.transparent
+              : scheme.primary.withValues(alpha: 0.06),
+          scheme.surface,
+        ),
         padding: const EdgeInsets.symmetric(
           horizontal: SpacingTokens.space16,
           vertical: SpacingTokens.space12,
@@ -331,7 +510,10 @@ class _FromKyron extends StatelessWidget {
   final NotificationModel notification;
   final VoidCallback onTap;
 
-  const _FromKyron(this.notification, {required this.onTap});
+  /// Long press, when the row can be dismissed at all.
+  final VoidCallback? onLongPress;
+
+  const _FromKyron(this.notification, {required this.onTap, this.onLongPress});
 
   @override
   Widget build(BuildContext context) {
@@ -343,13 +525,26 @@ class _FromKyron extends StatelessWidget {
       locale: Localizations.maybeLocaleOf(context)?.toLanguageTag(),
     );
     final report = notification.type == NotificationType.report;
+    final failedWithdrawal = notification.withdrawal?.failed ?? false;
+    final rowColor = switch (notification.type) {
+      NotificationType.purchase => PostActionColors.repost,
+      NotificationType.refund => PostActionColors.like,
+      NotificationType.withdrawal =>
+        failedWithdrawal ? PostActionColors.like : PostActionColors.repost,
+      _ => scheme.primary,
+    };
 
     return InkWell(
       key: ValueKey('notification-kyron-${notification.id}'),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
-        color:
-            notification.isRead ? null : scheme.primary.withValues(alpha: 0.06),
+        color: Color.alphaBlend(
+          notification.isRead
+              ? Colors.transparent
+              : scheme.primary.withValues(alpha: 0.06),
+          scheme.surface,
+        ),
         padding: const EdgeInsets.symmetric(
           horizontal: SpacingTokens.space16,
           vertical: SpacingTokens.space12,
@@ -359,16 +554,19 @@ class _FromKyron extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 22,
-              backgroundColor: scheme.primary.withValues(alpha: 0.12),
+              backgroundColor: rowColor.withValues(alpha: 0.12),
               child: Icon(
                 switch (notification.type) {
                   NotificationType.report => Iconsax.flag_copy,
                   NotificationType.purchase => Iconsax.coin_1,
                   NotificationType.refund => Iconsax.minus_cirlce_copy,
+                  NotificationType.withdrawal => failedWithdrawal
+                      ? Iconsax.close_circle_copy
+                      : Iconsax.tick_circle_copy,
                   _ => Iconsax.shield_tick_copy,
                 },
                 size: 20,
-                color: scheme.primary,
+                color: rowColor,
               ),
             ),
             const SizedBox(width: SpacingTokens.space12),

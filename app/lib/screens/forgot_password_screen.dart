@@ -87,18 +87,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       });
       _startCooldown();
     } on AuthException catch (error) {
-      // Supabase's own words. They are written for a reader -- "For security
-      // purposes, you can only request this after 41 seconds" -- and are more
-      // use than anything this screen could invent in their place.
       if (!mounted) return;
+      final wait = RegExp(r'after (\d+) seconds').firstMatch(error.message);
       setState(() {
-        _failure = error.message;
+        _failure = wait == null
+            ? 'Could not send a reset link. Please try again later.'
+            : 'Please try again after ${wait[1]} seconds.';
         _sending = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _failure = 'Could not reach Kyron to send that. $error';
+        _failure = 'Could not reach Kyron. Please try again.';
         _sending = false;
       });
     }

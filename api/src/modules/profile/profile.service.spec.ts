@@ -1,4 +1,11 @@
+import { MediaHashService } from '../media/media-hash.service';
 import { ProfileService } from './profile.service';
+
+/** The machine screen, pointed at an enforcement that only records. */
+const hashScreen = () =>
+  new MediaHashService({
+    autoAct: jest.fn().mockResolvedValue({ decided: true }),
+  } as never);
 
 describe('ProfileService.isUuid', () => {
   // A profile is addressed by handle or by account id on the same route.
@@ -43,6 +50,7 @@ describe('ProfileService.follow', () => {
       {} as never,
       prisma as never,
       {} as never,
+      hashScreen(),
     );
     return { service, prisma };
   }

@@ -16,6 +16,8 @@ import '../providers/current_user_provider.dart';
 import '../routes.dart';
 import '../utils/mention_token.dart';
 import '../services/share_inbox.dart';
+import '../widgets/app_sheet.dart';
+import '../widgets/post_note_card.dart';
 import '../widgets/create_post/char_counter.dart';
 import '../widgets/create_post/poll_editor.dart';
 import '../widgets/create_post/voice_recorder_sheet.dart';
@@ -205,9 +207,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
       },
       child: Scaffold(
         appBar: KyronAppBar(
-          // Tight against the close button. The default leading width leaves a
-          // gap wide enough to read as an indent.
-          leadingWidth: 40,
           titleSpacing: 0,
           leading: IconButton(
             icon: const Icon(Iconsax.close_circle_copy),
@@ -223,7 +222,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             _DraftsButton(count: _draftCount, onTap: _openDrafts),
             const SizedBox(width: SpacingTokens.space4),
             Padding(
-              padding: const EdgeInsets.only(right: SpacingTokens.space8),
+              padding: const EdgeInsetsDirectional.only(
+                end: SpacingTokens.space16,
+              ),
               // ActionButton rather than a bare FilledButton, and the
               // difference is not cosmetic: the design system's button themes
               // set `minimumSize: Size.fromHeight(40)`, which is Flutter's way
@@ -272,6 +273,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
                       _InteractionButton(policy: state.replyPolicy),
                       const SizedBox(height: SpacingTokens.space8),
                       _composerField(scheme),
+                      if (state.note != null)
+                        PostNoteCard(
+                          state.note!,
+                          edit: _editNote,
+                          remove: _confirmRemoveNote,
+                        ),
                       MediaTray(
                         media: state.media,
                         onRemove:
@@ -344,8 +351,8 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
         ),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          const SizedBox(width: SpacingTokens.space8),
           _tool(
             icon: Iconsax.gallery_copy,
             tooltip: AppLocalizations.of(context).literaladdAPhoto,
@@ -357,12 +364,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             tooltip: AppLocalizations.of(context).literaladdAVideo,
             enabled: state.canAddMedia,
             onTap: () => _addMedia(video: true),
-          ),
-          _tool(
-            icon: Iconsax.emoji_happy_copy,
-            tooltip: AppLocalizations.of(context).literaladdAGif,
-            enabled: state.canAddMedia,
-            onTap: _addGif,
           ),
           _tool(
             icon: Iconsax.microphone_copy,
@@ -381,20 +382,97 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             active: state.hasPoll,
             onTap: ref.read(composerProvider.notifier).togglePoll,
           ),
-          const VerticalDivider(indent: 14, endIndent: 14, width: 8),
           _tool(
-            icon: Iconsax.hashtag_copy,
-            tooltip: AppLocalizations.of(context).literaladdAHashtag,
-            onTap: () => _insert('#'),
-          ),
-          _tool(
-            icon: Iconsax.tag_user_copy,
-            tooltip: AppLocalizations.of(context).literaltagSomeone,
-            onTap: _tagSomeone,
+            icon: Iconsax.more_copy,
+            tooltip: AppLocalizations.of(context).ui('ui_more', 'More'),
+            onTap: () => _showMore(state),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmRemoveNote() async {
+    final labels = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(noteLabel(context)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(labels.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(labels.remove),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _notifier.removeNote();
+    if (mounted) await _countDrafts();
+  }
+
+  Future<void> _editNote() async {
+    _focusNode.unfocus();
+    final initial = ref.read(composerProvider).note;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NoteEditor(
+          initial: initial,
+          onChanged: _notifier.setNote,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (initial != null && ref.read(composerProvider).note == null) {
+      await _notifier.removeNote();
+    } else {
+      await _notifier.flushDraft();
+    }
+    if (mounted) await _countDrafts();
+  }
+
+  Future<void> _showMore(ComposerState state) async {
+    final labels = AppLocalizations.of(context);
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const SheetHandle(),
+            ListTile(
+              leading: const Icon(Iconsax.note_text_copy),
+              title: Text(noteLabel(context)),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _editNote),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.emoji_happy_copy),
+              title: Text(labels.literaladdAGif),
+              enabled: state.canAddMedia,
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _addGif),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.hashtag_copy),
+              title: Text(labels.literaladdAHashtag),
+              onTap: () =>
+                  Navigator.pop<VoidCallback>(sheet, () => _insert('#')),
+            ),
+            ListTile(
+              leading: const Icon(Iconsax.tag_user_copy),
+              title: Text(labels.literaltagSomeone),
+              onTap: () => Navigator.pop<VoidCallback>(sheet, _tagSomeone),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) action?.call();
   }
 
   Widget _tool({
@@ -498,33 +576,22 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   }
 
   Future<void> _handlePost() async {
-    final notifier = ref.read(composerProvider.notifier);
-    final posted = await notifier.post();
+    final posted = await ref.read(composerProvider.notifier).post();
     if (!mounted || !posted) return;
 
-    // Named rather than folded into "Posted": something that went out
-    // incomplete should not report the same success as something that did not.
-    final warning = notifier.takeWarning();
-    final postedId = notifier.takePostedId();
+    // Sending, not "Posted": the post is in the send queue now, not on the
+    // server yet, and the copy does not get ahead of the truth.
     final l10n = AppLocalizations.of(context);
 
-    HapticFeedback.heavyImpact();
+    HapticFeedback.successNotification();
     _textController.clear();
     // Held before the pop: the button is pressed after this screen has gone.
     final navigator = Navigator.of(context);
     navigator.pop();
     Toast.show(
       context,
-      warning ?? l10n.ui('ui_toast_posted', 'Posted'),
-      icon: warning == null ? Iconsax.tick_circle : Iconsax.info_circle,
-      // A warning is a sentence to read, not a word to glance at.
-      stay: warning == null ? null : const Duration(seconds: 6),
-      action: postedId == null
-          ? null
-          : ToastAction(
-              l10n.ui('ui_toast_view', 'View'),
-              () => navigator.pushNamed(Routes.postDetail, arguments: postedId),
-            ),
+      l10n.ui('ui_toast_sending', 'Sending…'),
+      icon: Iconsax.tick_circle,
     );
   }
 
@@ -532,6 +599,13 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   /// throws away what was typed; refusing to close is worse.
   Future<void> _close() async {
     final notifier = ref.read(composerProvider.notifier);
+    // A send in flight is not a draft to save: it is already leaving. The
+    // notifier outlives this screen, so the send finishes and the post lands
+    // whether the composer is open or not.
+    if (ref.read(composerProvider).isPosting) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     if (!ref.read(composerProvider).hasContent) {
       notifier.clear();
       if (mounted) Navigator.pop(context);
@@ -658,25 +732,11 @@ class _DraftsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return TextButton(
+    final label = AppLocalizations.of(context).drafts;
+    return IconButton(
+      tooltip: count == 0 ? label : '$label ($count)',
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: scheme.onSurface.withValues(alpha: 0.8),
-        padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space8),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Text(
-        count == 0
-            ? AppLocalizations.of(context).drafts
-            : '${AppLocalizations.of(context).drafts} ($count)',
-        style: const TextStyle(
-          fontSize: TypographyTokens.fontSize2,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      icon: const Icon(Iconsax.document_text_copy, size: 22),
     );
   }
 }

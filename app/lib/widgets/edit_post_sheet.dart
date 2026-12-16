@@ -73,7 +73,8 @@ class _SheetState extends ConsumerState<_Sheet> {
   /// still a post, an emptied post with nothing is not.
   bool get _valid =>
       _text.text.trim().isNotEmpty ||
-      (widget.post.media.isNotEmpty && widget.post.poll == null);
+      ((widget.post.media.isNotEmpty || widget.post.note != null) &&
+          widget.post.poll == null);
 
   Future<void> _save() async {
     if (_saving || !_changed || !_valid) return;
@@ -85,7 +86,7 @@ class _SheetState extends ConsumerState<_Sheet> {
       final updated = await ref
           .read(feedRepositoryProvider)
           .edit(widget.post.id, _text.text.trim());
-      unawaited(HapticFeedback.lightImpact());
+      unawaited(HapticFeedback.successNotification());
       if (mounted) Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;

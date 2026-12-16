@@ -3,6 +3,7 @@ import { RecordingDelivery } from '../push/delivery.test-double';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { NotFoundException } from '@nestjs/common';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 const ME = 'me';
 
@@ -52,6 +53,7 @@ function serviceWith({
       {} as never,
       new RankingService(),
       new RecordingDelivery(),
+      new MediaScanQueue(prisma as unknown as PrismaService),
     ),
     prisma,
     created,

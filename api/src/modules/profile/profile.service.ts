@@ -10,6 +10,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
+import { MediaHashService } from '../media/media-hash.service';
 import { MediaService } from '../media/media.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { DeliveryService } from '../push/delivery.service';
@@ -42,6 +43,7 @@ export class ProfileService {
     private readonly supabase: SupabaseService,
     private readonly prisma: PrismaService,
     private readonly delivery: DeliveryService,
+    private readonly hashes: MediaHashService,
   ) {}
 
   // ==========================================
@@ -66,12 +68,15 @@ export class ProfileService {
             // say who is on the team.
             role: true,
             verifiedAt: true,
+            // When this account joined. The profile card shows it, and the
+            // member ordinal below is counted against it.
+            createdAt: true,
           },
         }),
 
         this.prisma.userProfile.findUnique({
           where: { userId },
-          select: this.profileShape,
+          select: this.ownProfileShape,
         }),
 
         this.prisma.follow.count({
@@ -89,6 +94,14 @@ export class ProfileService {
 
     if (!user) throw new NotFoundException('User not found');
 
+    // Where this account falls in the order people joined: 1 for whoever has
+    // been here longest. The profile card says "member number N". One count
+    // over the users table, only on /profile/me -- the card is your own, and
+    // /profile/:username stays one query lighter on the hot path.
+    const memberNumber = await this.prisma.user.count({
+      where: { createdAt: { lte: user.createdAt } },
+    });
+
     // If Prisma profile is missing, try to sync from Supabase
     if (!prismaProfile) {
       this.logger.warn(
@@ -99,20 +112,20 @@ export class ProfileService {
       // Retry after sync
       const syncedProfile = await this.prisma.userProfile.findUnique({
         where: { userId },
-        select: this.profileShape,
+        select: this.ownProfileShape,
       });
 
       return {
         user: { ...user, verified: !!user.verifiedAt },
-        profile: syncedProfile ?? this.emptyProfile,
-        stats: { followers, following, posts },
+        profile: syncedProfile ?? this.emptyOwnProfile,
+        stats: { followers, following, posts, memberNumber },
       };
     }
 
     return {
       user: { ...user, verified: !!user.verifiedAt },
       profile: prismaProfile,
-      stats: { followers, following, posts },
+      stats: { followers, following, posts, memberNumber },
     };
   }
 
@@ -139,6 +152,21 @@ export class ProfileService {
     location: null,
     country: null,
     website: null,
+  };
+
+  /**
+   * What /profile/me adds on top of the public shape: the account's own date
+   * of birth, so the app knows whether the field is already recorded and
+   * locked. It is personal data, and /profile/:username never carries it.
+   */
+  private readonly ownProfileShape = {
+    ...this.profileShape,
+    dateOfBirth: true,
+  } as const;
+
+  private readonly emptyOwnProfile = {
+    ...this.emptyProfile,
+    dateOfBirth: null,
   };
 
   // ==========================================
@@ -490,6 +518,7 @@ export class ProfileService {
     void originalName;
     const checked = MediaService.checkPicture(fileBuffer);
     mimeType = checked.mimeType;
+    await this.hashes.screen(userId, fileBuffer);
     const filename = this.buildFileName(userId, 'avatar', checked.extension);
     const folder = this.supabase.getAvatarFolder();
 
@@ -536,6 +565,7 @@ export class ProfileService {
     void originalName;
     const checked = MediaService.checkPicture(fileBuffer);
     mimeType = checked.mimeType;
+    await this.hashes.screen(userId, fileBuffer);
     const filename = this.buildFileName(userId, 'cover', checked.extension);
     const folder = this.supabase.getCoverFolder();
 
@@ -696,10 +726,54 @@ export class ProfileService {
       website?: string;
       coverUrl?: string;
       interests?: string[];
+      dateOfBirth?: string | null;
     },
   ) {
     const { name, bio, location, country, website, coverUrl, interests } =
       payload;
+
+    // A date of birth is what payout eligibility reads, so it is recorded
+    // once and never edited: an editable birth date is an editable age, and
+    // the withdrawal gate fails closed on an unknown one. Plausible only:
+    // a real calendar date in the past, not so far back nobody was born.
+    let recordedDateOfBirth: Date | undefined;
+    if (payload.dateOfBirth !== undefined) {
+      const existing = await this.prisma.userProfile.findUnique({
+        where: { userId },
+        select: { dateOfBirth: true },
+      });
+      if (existing?.dateOfBirth) {
+        throw new BadRequestException(
+          'Your date of birth is already recorded and cannot be changed.',
+        );
+      }
+      if (payload.dateOfBirth !== null) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(payload.dateOfBirth);
+        const parsed = match
+          ? new Date(
+              Date.UTC(
+                Number(match[1]),
+                Number(match[2]) - 1,
+                Number(match[3]),
+              ),
+            )
+          : null;
+        const valid =
+          parsed !== null &&
+          !Number.isNaN(parsed.getTime()) &&
+          parsed.getUTCFullYear() === Number(match![1]) &&
+          parsed.getUTCMonth() === Number(match![2]) - 1 &&
+          parsed.getUTCDate() === Number(match![3]) &&
+          parsed.getTime() <= Date.now() &&
+          Number(match![1]) >= 1900;
+        if (!valid) {
+          throw new BadRequestException(
+            'dateOfBirth must be a real calendar date in the past.',
+          );
+        }
+        recordedDateOfBirth = parsed;
+      }
+    }
 
     // A verified account that renames itself loses the badge: the badge says
     // somebody checked the account is who its name says, and a new name is
@@ -720,31 +794,43 @@ export class ProfileService {
           })
         : Promise.resolve(),
 
-      // Update Prisma Profile
+      // Update Prisma Profile. A birth date is claimed conditionally — the
+      // update only lands on a profile whose date is still null — so two
+      // concurrent saves with different dates cannot both succeed: exactly
+      // one wins the claim and the other is refused, whatever order the
+      // database applies them in.
       bio !== undefined ||
       location !== undefined ||
       country !== undefined ||
       website !== undefined ||
-      coverUrl !== undefined
-        ? this.prisma.userProfile.upsert({
-            where: { userId },
-            update: {
-              bio: bio ?? undefined,
-              location: location ?? undefined,
-              // Null is an answer here: it clears the country.
-              country,
-              website: website ?? undefined,
-              coverUrl: coverUrl ?? undefined,
-            },
-            create: {
+      coverUrl !== undefined ||
+      recordedDateOfBirth !== undefined
+        ? recordedDateOfBirth !== undefined
+          ? this.claimDateOfBirth(
               userId,
-              bio: bio ?? null,
-              location: location ?? null,
-              country: country ?? null,
-              website: website ?? null,
-              coverUrl: coverUrl ?? null,
-            },
-          })
+              { bio, location, country, website, coverUrl },
+              recordedDateOfBirth,
+            )
+          : this.prisma.userProfile.upsert({
+              where: { userId },
+              update: {
+                bio: bio ?? undefined,
+                location: location ?? undefined,
+                // Null is an answer here: it clears the country.
+                country,
+                website: website ?? undefined,
+                coverUrl: coverUrl ?? undefined,
+              },
+              create: {
+                userId,
+                bio: bio ?? null,
+                location: location ?? null,
+                country: country ?? null,
+                website: website ?? null,
+                coverUrl: coverUrl ?? null,
+                dateOfBirth: null,
+              },
+            })
         : Promise.resolve(),
     ]);
 
@@ -792,6 +878,80 @@ export class ProfileService {
     return { ok: true, mirrored };
   }
 
+  /**
+   * Records a birth date on a profile whose date is still null, atomically:
+   * the conditional update claims the row, a create covers the profile that
+   * does not exist yet, and a create that loses a race to a concurrent save
+   * falls back to claiming the winner's row. Every path either ends with
+   * this request's date recorded on a row that had none, or refuses — a
+   * recorded date is never overwritten.
+   */
+  private async claimDateOfBirth(
+    userId: string,
+    fields: {
+      bio?: string;
+      location?: string;
+      country?: string | null;
+      website?: string;
+      coverUrl?: string;
+    },
+    dateOfBirth: Date,
+  ): Promise<void> {
+    const data = {
+      bio: fields.bio ?? undefined,
+      location: fields.location ?? undefined,
+      country: fields.country,
+      website: fields.website ?? undefined,
+      coverUrl: fields.coverUrl ?? undefined,
+      dateOfBirth,
+    };
+    // A concurrent save that does not carry a birth date — an avatar upload,
+    // an ordinary profile edit — can create or rewrite the row between this
+    // save's steps, so a failed claim is retried against whatever is there
+    // now. Only a row that has acquired a birth date ends the retry, with a
+    // refusal; a bounded number of rounds keeps a pathological interleaving
+    // from spinning.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const claimed = await this.prisma.userProfile.updateMany({
+        where: { userId, dateOfBirth: null },
+        data,
+      });
+      if (claimed.count === 1) return;
+      const existing = await this.prisma.userProfile.findUnique({
+        where: { userId },
+        select: { dateOfBirth: true },
+      });
+      if (existing === null) {
+        try {
+          await this.prisma.userProfile.create({
+            data: {
+              userId,
+              bio: fields.bio ?? null,
+              location: fields.location ?? null,
+              country: fields.country ?? null,
+              website: fields.website ?? null,
+              coverUrl: fields.coverUrl ?? null,
+              dateOfBirth,
+            },
+          });
+          return;
+        } catch (error) {
+          const code =
+            typeof error === 'object' && error !== null
+              ? (error as { code?: unknown }).code
+              : undefined;
+          if (code !== 'P2002') throw error;
+          // Lost a create race against a concurrent save; claim its row.
+          continue;
+        }
+      }
+      if (existing.dateOfBirth) break;
+    }
+    throw new BadRequestException(
+      'Your date of birth is already recorded and cannot be changed.',
+    );
+  }
+
   // ==========================================
   // READ OPERATIONS (Legacy/Helper Methods)
   // ==========================================
@@ -814,6 +974,7 @@ export class ProfileService {
             location: true,
             country: true,
             website: true,
+            dateOfBirth: true,
           },
         },
       },

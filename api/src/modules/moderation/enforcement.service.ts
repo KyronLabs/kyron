@@ -68,18 +68,33 @@ export interface QueueItem {
    * for this. Empty for anything else.
    */
   media: { id: string; kind: MediaKind; url: string }[];
+  /**
+   * What a reported community chat message said before each of its edits,
+   * oldest first. An edit after a report would otherwise quietly replace
+   * the words being judged; the case shows what was there. Empty for
+   * anything that keeps no edit history.
+   */
+  edits: { body: string; editedAt: Date }[];
   reasons: { reason: ReportReason; count: number }[];
   reports: {
     id: string;
     reason: ReportReason;
     detail: string | null;
     createdAt: Date;
-    reporter: { id: string; username: string | null };
+    /** Null when the machine filed it and no person is behind it. */
+    reporter: { id: string; username: string | null } | null;
   }[];
   firstAt: Date;
   lastAt: Date;
   /** Somebody may be at risk. Read first. */
   urgent: boolean;
+  /**
+   * Why this case jumped its arrival time, when it did: `reports` for a
+   * crowd reporting the same thing within an hour, `reach` for a post too
+   * widely seen to leave waiting. Urgent cases read before these; these
+   * before everything else.
+   */
+  boost: 'reports' | 'reach' | null;
 }
 
 /** A decision as the account it is about sees it. */
@@ -161,6 +176,21 @@ const RULE_KEYS: Record<Exclude<ReportReason, 'SOMETHING_ELSE'>, PushKey> = {
   ILLEGAL_GOODS: 'rule_illegal_goods',
 };
 
+/** What the machine asks [EnforcementService] to do, without a person. */
+export interface AutoActInput {
+  /** Whose account the decision is about, when it is about an account. */
+  subjectId?: string;
+  kind: ModerationKind;
+  rule: ReportReason;
+  /** What the account is told, in Kyron's words. */
+  message: string;
+  /** For the team only: what the machine saw, and why it acted. */
+  note: string;
+  /** The content the decision is about, when it is about one. */
+  target?: ReportTarget;
+  targetId?: string;
+}
+
 /**
  * Enforcing the rules: deciding about reports, telling the account why,
  * and hearing its appeal.
@@ -188,6 +218,53 @@ export class EnforcementService {
 
   /** The longest suspension. Anything longer is a ban, and should say so. */
   static readonly MAX_SUSPENSION_DAYS = 365;
+
+  /**
+   * How far back a decision still counts as a strike against its account.
+   * Long, on purpose: the point is the pattern, and a warning from six
+   * weeks ago is the same account as this one.
+   */
+  static readonly strikeWindowDays = Number(
+    process.env.MODERATION_STRIKES_WINDOW_DAYS || 180,
+  );
+
+  /**
+   * At this many strikes the machine proposes that a person reviews the
+   * account. It proposes: the case waits in the queue, and only a person
+   * can suspend anybody.
+   */
+  static readonly strikesForReview = Number(
+    process.env.MODERATION_STRIKES_FOR_REVIEW || 3,
+  );
+
+  /** How far back a confirmed removal keeps an account's uploads gated. */
+  static readonly gateWindowDays = Number(
+    process.env.MODERATION_GATE_WINDOW_DAYS || 90,
+  );
+
+  /**
+   * At this many live removals in the gate window, what the account posts
+   * next waits for its scan before anyone but the author sees it.
+   */
+  static readonly gateAfter = Number(process.env.MODERATION_GATE_AFTER || 2);
+
+  /**
+   * How many reports within the same hour make a case jump the line. Each
+   * person's report counts once, so this is a crowd, not a brigade of one.
+   * 0 keeps the queue in arrival order.
+   */
+  static readonly reportBurst = Number(
+    process.env.MODERATION_REPORT_BURST || 5,
+  );
+
+  /**
+   * A post seen by this many distinct accounts makes whatever is said about
+   * it worth reading sooner: reach is what turns a bad post into an
+   * incident. 0 keeps the queue in arrival order.
+   */
+  static readonly viralViews = Number(
+    process.env.MODERATION_VIRAL_VIEWS || 10_000,
+  );
 
   constructor(
     private readonly prisma: PrismaService,
@@ -265,11 +342,35 @@ export class EnforcementService {
             orderBy: { position: 'asc' },
             select: { id: true, kind: true, privatePath: true },
           },
+          edits: {
+            orderBy: { editedAt: 'asc' },
+            select: { body: true, editedAt: true },
+          },
         },
       }),
     ]);
     const chatMediaOf = await this.chatMediaLinks(chatMessages);
     const postById = new Map(posts.map((p) => [p.id, p]));
+
+    // What makes a case jump the line it arrived in: a crowd saying the same
+    // thing within an hour, or a post too widely seen to leave waiting. The
+    // impressions table already counted the reach; this only reads it. See
+    // docs/MODERATION_AUTOMATION.md, Phase 5.
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const viewsOf = new Map<string, number>();
+    if (EnforcementService.viralViews > 0) {
+      const postIds = [...groups.values()]
+        .filter((g) => g[0].target === ReportTarget.POST)
+        .map((g) => g[0].targetId);
+      if (postIds.length > 0) {
+        const viewed = await this.prisma.postImpression.groupBy({
+          by: ['postId'],
+          where: { postId: { in: postIds } },
+          _count: { postId: true },
+        });
+        for (const v of viewed) viewsOf.set(v.postId, v._count.postId);
+      }
+    }
     const commentById = new Map(comments.map((c) => [c.id, c]));
     const chatMessageById = new Map(chatMessages.map((m) => [m.id, m]));
 
@@ -335,6 +436,7 @@ export class EnforcementService {
         content: live,
         snapshot: readable(group[0].snapshot),
         media: chatMediaOf.get(targetId) ?? [],
+        edits: chatMessage?.edits ?? [],
         postId:
           target === ReportTarget.POST
             ? targetId
@@ -354,12 +456,23 @@ export class EnforcementService {
         firstAt: group[0].createdAt,
         lastAt: group[group.length - 1].createdAt,
         urgent: group.some((r) => URGENT.has(r.reason)),
+        boost:
+          EnforcementService.reportBurst > 0 &&
+          group.filter((r) => r.createdAt >= hourAgo).length >=
+            EnforcementService.reportBurst
+            ? 'reports'
+            : target === ReportTarget.POST &&
+                EnforcementService.viralViews > 0 &&
+                (viewsOf.get(targetId) ?? 0) >= EnforcementService.viralViews
+              ? 'reach'
+              : null,
       };
     });
 
     items.sort(
       (a, b) =>
         Number(b.urgent) - Number(a.urgent) ||
+        Number(b.boost !== null) - Number(a.boost !== null) ||
         a.firstAt.getTime() - b.firstAt.getTime(),
     );
     return { items };
@@ -451,10 +564,60 @@ export class EnforcementService {
       },
     });
     this.tellReporters(
-      open.map((r) => r.reporterId),
+      open.map((r) => r.reporterId).filter((id): id is string => !!id),
       say('report_dismissed'),
     );
+    // A person looked and found nothing: the hold the machine left while it
+    // waited for exactly that answer lifts with the case, and the author,
+    // who has been able to see their own post the whole time, is told it is
+    // out.
+    await this.releaseHold(target, targetId);
     return { dismissed: count };
+  }
+
+  /**
+   * The wait is over: a person dismissed the case, or a clean scan let a
+   * gate-held row out, and the hold lifts. The author is told their post or
+   * reply is up -- the other half of the "being checked" the app shows
+   * them -- but nothing more: nothing here says why the wait happened,
+   * because nothing about the row was ever decided. A row with no hold
+   * tells nobody. See docs/SENDING.md and
+   * docs/MODERATION_AUTOMATION.md, Phases 2 and 4.
+   */
+  async releaseHold(target: ReportTarget, targetId: string): Promise<void> {
+    if (target === ReportTarget.POST) {
+      const lifted = await this.prisma.post.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+      if (lifted.count === 0) return;
+      const post = await this.prisma.post.findUnique({
+        where: { id: targetId },
+        select: { authorId: true },
+      });
+      if (post) {
+        this.tellSubject(post.authorId, {
+          title: 'Kyron',
+          body: say('mod_held_post_up'),
+        });
+      }
+    } else if (target === ReportTarget.COMMENT) {
+      const lifted = await this.prisma.comment.updateMany({
+        where: { id: targetId, heldAt: { not: null } },
+        data: { heldAt: null },
+      });
+      if (lifted.count === 0) return;
+      const comment = await this.prisma.comment.findUnique({
+        where: { id: targetId },
+        select: { authorId: true },
+      });
+      if (comment) {
+        this.tellSubject(comment.authorId, {
+          title: 'Kyron',
+          body: say('mod_held_reply_up'),
+        });
+      }
+    }
   }
 
   // ---- Deciding --------------------------------------------------------------
@@ -542,6 +705,23 @@ export class EnforcementService {
           update: { actionId: created.id },
         });
       }
+      // Whatever the machine held this content back with is spent: a
+      // person's decision supersedes the wait it was holding for.
+      if (content && input.targetId && input.target === ReportTarget.POST) {
+        await tx.post.updateMany({
+          where: { id: input.targetId, heldAt: { not: null } },
+          data: { heldAt: null },
+        });
+      } else if (
+        content &&
+        input.targetId &&
+        input.target === ReportTarget.COMMENT
+      ) {
+        await tx.comment.updateMany({
+          where: { id: input.targetId, heldAt: { not: null } },
+          data: { heldAt: null },
+        });
+      }
       await this.applyStanding(tx, subjectId);
 
       // Every open report this answers: the ones about the content, and,
@@ -571,7 +751,12 @@ export class EnforcementService {
         });
       }
 
-      return { created, reporters: reporters.map((r) => r.reporterId) };
+      return {
+        created,
+        reporters: reporters
+          .map((r) => r.reporterId)
+          .filter((id): id is string => !!id),
+      };
     });
 
     this.logger.log(
@@ -580,8 +765,444 @@ export class EnforcementService {
     );
     this.tellSubject(subjectId, noticeFor(action.created));
     this.tellReporters(action.reporters, say('report_actioned'));
+    // The decision stands whatever the escalation does: the strike ladder is
+    // a consequence of the record, not part of writing it, so a failure in
+    // it is logged and left for the next decision to catch up on.
+    await this.escalate(subjectId, subject.role).catch((error) =>
+      this.logger.error(
+        `escalation after case ${action.created.number} failed: ${String(error)}`,
+      ),
+    );
 
     return this.staffAction(action.created.id);
+  }
+
+  /**
+   * One decision made by the machine, with nobody's name on it.
+   *
+   * The same record a person's decision would leave: an ordinary
+   * `ModerationAction`, told about and appealable like any other, and an
+   * urgent case in the same queue reports land in, filed by nobody because
+   * nobody reported it. Nothing here decides about a member of the team:
+   * the machine files the case and a person decides, which is the rule the
+   * guard holds everybody else to too. See docs/MODERATION_AUTOMATION.md.
+   */
+  async autoAct(input: AutoActInput): Promise<{ decided: boolean }> {
+    // The content, when this decision is about one: its author is the
+    // subject, and what it said goes on the record. Gone already -- the
+    // author deleted it while the machine was thinking -- is nobody to
+    // decide about.
+    let content: { authorId: string; text: string; deleted: boolean } | null;
+    try {
+      content =
+        input.target && input.target !== ReportTarget.USER
+          ? await this.contentOf(input.target, input.targetId)
+          : null;
+    } catch {
+      return { decided: false };
+    }
+    if (content?.deleted) return { decided: false };
+    const subjectId = content?.authorId ?? input.subjectId;
+    if (!subjectId) return { decided: false };
+
+    const subject = await this.prisma.user.findUnique({
+      where: { id: subjectId },
+      select: { id: true, role: true, status: true, email: true },
+    });
+    if (!subject || subject.status === AccountStatus.DELETED) {
+      return { decided: false };
+    }
+    // Anything about the team stays human, whatever the machine saw.
+    const decided = subject.role === UserRole.USER;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      type Case = {
+        id: string;
+        number: number;
+        kind: ModerationKind;
+        rule: ReportReason;
+        target: ReportTarget | null;
+        endsAt: Date | null;
+      };
+      let action: Case | null = null;
+      let fresh = false;
+      if (decided) {
+        // A decision that already stands does not need making again: an
+        // account uploading the same material again must not pile up
+        // identical bans on the record, and a post is not removed twice.
+        const standing = await tx.moderationAction.findFirst({
+          where: {
+            subjectId: subject.id,
+            kind: input.kind,
+            rule: input.rule,
+            reversedAt: null,
+            ...(content && input.target && input.targetId
+              ? { target: input.target, targetId: input.targetId }
+              : { target: null }),
+          },
+          select: {
+            id: true,
+            number: true,
+            kind: true,
+            rule: true,
+            target: true,
+            endsAt: true,
+          },
+        });
+        if (standing) {
+          action = standing;
+        } else {
+          fresh = true;
+          const removed =
+            content && input.target && input.targetId
+              ? await this.takeDown(tx, input.target, input.targetId)
+              : false;
+          action = await tx.moderationAction.create({
+            data: {
+              subjectId: subject.id,
+              moderatorId: null,
+              kind: input.kind,
+              rule: input.rule,
+              message: input.message.trim(),
+              note: input.note.trim() || null,
+              target: content ? (input.target ?? null) : null,
+              targetId: content ? (input.targetId ?? null) : null,
+              removedContent: removed,
+              snapshot: content?.text ?? null,
+            },
+          });
+        }
+        if (input.kind === ModerationKind.BAN) {
+          await tx.bannedIdentity.upsert({
+            where: { emailHash: emailHash(subject.email) },
+            create: {
+              emailHash: emailHash(subject.email),
+              actionId: action.id,
+            },
+            update: { actionId: action.id },
+          });
+        }
+        await this.applyStanding(tx, subject.id);
+
+        // What the machine decided about, the machine also answered: the
+        // open reports about the content, and, for a decision about the
+        // account, the ones about the account. No person resolved these, so
+        // no person's name goes on them.
+        const answered: Prisma.ReportWhereInput[] = [];
+        if (content && input.target && input.targetId) {
+          answered.push({ target: input.target, targetId: input.targetId });
+        }
+        if (input.kind !== ModerationKind.REMOVE) {
+          answered.push({ target: ReportTarget.USER, targetId: subject.id });
+        }
+        if (answered.length) {
+          await tx.report.updateMany({
+            where: { status: { in: OPEN }, OR: answered },
+            data: {
+              status: ReportStatus.ACTIONED,
+              actionId: action.id,
+              resolvedAt: new Date(),
+            },
+          });
+        }
+      }
+
+      // The case the team works from. One machine report per thing, however
+      // many uploads or scans triggered it.
+      const caseTarget = content ? input.target! : ReportTarget.USER;
+      const caseId = content ? input.targetId! : subject.id;
+      const open = await tx.report.findFirst({
+        where: {
+          target: caseTarget,
+          targetId: caseId,
+          reason: input.rule,
+          reporterId: null,
+          status: { in: OPEN },
+        },
+        select: { id: true },
+      });
+      if (!open) {
+        await tx.report.create({
+          data: {
+            reporterId: null,
+            target: caseTarget,
+            targetId: caseId,
+            reason: input.rule,
+            detail: input.note.trim(),
+          },
+        });
+      }
+      return { action, fresh };
+    });
+
+    if (created.action && created.fresh) {
+      // Already-told news is not told again: the notice went out with the
+      // first decision, and this upload only found it standing.
+      this.logger.log(
+        `case ${created.action.number}: ${input.kind} ${subject.id} for ` +
+          `${input.rule} by the machine`,
+      );
+      this.tellSubject(subject.id, noticeFor(created.action));
+    }
+    await this.reportFiled(input.rule);
+    // Only a fresh decision moves the count: an upload that found a
+    // standing decision learned nothing the record did not already say.
+    // As in act(): the decision stands whatever the escalation does.
+    if (created.fresh)
+      await this.escalate(subject.id, subject.role).catch((error) =>
+        this.logger.error(
+          `escalation after the machine's decision failed: ${String(error)}`,
+        ),
+      );
+    return { decided: decided && !!created.action };
+  }
+
+  /**
+   * The machine's not-quite-sure answer: the content is held back rather
+   * than removed, and the case waits in the queue for a person.
+   *
+   * No decision is made here -- nothing restricts the account, so there is
+   * nothing to appeal and nothing to be told yet. What holds the content is
+   * a timestamp, and what lifts it is a person: dismissing the case, or
+   * acting on it, either way the hold is over. See docs/MODERATION_AUTOMATION.md,
+   * Phase 2.
+   */
+  async autoHold(input: {
+    target: ReportTarget;
+    targetId: string;
+    rule: ReportReason;
+    note: string;
+  }): Promise<{ held: boolean }> {
+    if (
+      input.target !== ReportTarget.POST &&
+      input.target !== ReportTarget.COMMENT
+    ) {
+      return { held: false };
+    }
+    let content: { authorId: string; text: string; deleted: boolean } | null;
+    try {
+      content = await this.contentOf(input.target, input.targetId);
+    } catch {
+      return { held: false };
+    }
+    if (!content || content.deleted) return { held: false };
+
+    const held = await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const marked =
+        input.target === ReportTarget.POST
+          ? await tx.post.updateMany({
+              where: { id: input.targetId, deletedAt: null, heldAt: null },
+              data: { heldAt: now },
+            })
+          : await tx.comment.updateMany({
+              where: { id: input.targetId, deletedAt: null, heldAt: null },
+              data: { heldAt: now },
+            });
+
+      // The case that says why it is held, and only when this scan is what
+      // held it: one per thing, however many scans saw the same doubt in it.
+      if (marked.count > 0) {
+        const open = await tx.report.findFirst({
+          where: {
+            target: input.target,
+            targetId: input.targetId,
+            reason: input.rule,
+            reporterId: null,
+            status: { in: OPEN },
+          },
+          select: { id: true },
+        });
+        if (!open) {
+          await tx.report.create({
+            data: {
+              reporterId: null,
+              target: input.target,
+              targetId: input.targetId,
+              reason: input.rule,
+              detail: input.note.trim(),
+            },
+          });
+        }
+      }
+      return marked.count > 0;
+    });
+
+    if (held) {
+      this.logger.log(
+        `${input.target.toLowerCase()} ${input.targetId} held for a person: ` +
+          `${input.rule}`,
+      );
+      await this.reportFiled(input.rule);
+    }
+    return { held };
+  }
+
+  /**
+   * The machine's too-doubtful-to-boost answer: the post stays up and loses
+   * reach, and the account is told that and why.
+   *
+   * Demotion is the answer to the grey volume the other two bands would
+   * otherwise pour into somebody's day: no case is filed, because there is
+   * nothing for a person to decide -- nothing restricts the account, the
+   * post is exactly as public as it was, and a wrongly demoted post cost a
+   * little reach. What lifts it is a clean re-scan, which an edit asks for.
+   * See docs/MODERATION_AUTOMATION.md, Phase 3.
+   */
+  async autoDemote(input: {
+    targetId: string;
+    rule: ReportReason;
+    note: string;
+  }): Promise<{ demoted: boolean }> {
+    const now = new Date();
+    const marked = await this.prisma.post.updateMany({
+      // Not while a hold stands: a held post is already out of the feed
+      // entirely, and the person who ends the hold should not inherit a
+      // second judgment they were never shown.
+      where: {
+        id: input.targetId,
+        deletedAt: null,
+        heldAt: null,
+        demotedAt: null,
+      },
+      data: { demotedAt: now },
+    });
+    if (marked.count === 0) return { demoted: false };
+
+    this.logger.log(
+      `post ${input.targetId} demoted: ${input.rule} (${input.note})`,
+    );
+    const post = await this.prisma.post.findUnique({
+      where: { id: input.targetId },
+      select: { authorId: true },
+    });
+    if (post) {
+      const rule =
+        input.rule === ReportReason.SOMETHING_ELSE
+          ? say('mod_rules_general')
+          : say('mod_rule', { rule: say(RULE_KEYS[input.rule]) });
+      this.tellSubject(post.authorId, {
+        title: 'Kyron',
+        body: [say('mod_demoted_post'), rule],
+      });
+    }
+    return { demoted: true };
+  }
+
+  /**
+   * Whether what this account posts next waits for its scan before anyone
+   * but the author sees it.
+   *
+   * The strike system's throttle-first step: not a punishment on the
+   * record, a change to what happens between posting and being seen. The
+   * account can still write everything it could, and its own posts are
+   * visible to it immediately; what changes is that the machine looks
+   * before the feed does.
+   *
+   * Derived from the record, like standing: a decision an appeal overturns
+   * stops counting here the moment it is reversed. See
+   * docs/MODERATION_AUTOMATION.md, Phase 4.
+   */
+  async uploadGated(userId: string): Promise<boolean> {
+    if (EnforcementService.gateAfter <= 0) return false;
+    const since = new Date(
+      Date.now() - EnforcementService.gateWindowDays * DAY,
+    );
+    const removals = await this.prisma.moderationAction.count({
+      where: {
+        subjectId: userId,
+        kind: ModerationKind.REMOVE,
+        reversedAt: null,
+        createdAt: { gte: since },
+      },
+    });
+    return removals >= EnforcementService.gateAfter;
+  }
+
+  /**
+   * What the record now says about an account, worked after a fresh
+   * decision lands on it.
+   *
+   * Strikes are the decisions that still stand -- WARN and REMOVE alike,
+   * whoever made them -- counted over the strike window. Past the review
+   * line, one case is filed proposing that a person looks at the account:
+   * deduplicated against the one already open, because a machine that
+   * files the same proposal every time a repeat upload trips it is noise.
+   * Crossing the line, or the gate's, tells the account -- both facts are
+   * visible on its own record, and platforms that say nothing at the
+   * threshold get the appeal only after the suspension. Nothing here
+   * suspends, bans, or restricts: the case asks, a person decides.
+   *
+   * Called outside the decision's transaction, on purpose: the escalation
+   * is a consequence of the record, not part of writing it, and a failure
+   * here must not unmake a decision that stands.
+   */
+  private async escalate(subjectId: string, role: UserRole): Promise<void> {
+    // Anything about the team stays human, whatever the record says.
+    if (role !== UserRole.USER) return;
+
+    const since = new Date(
+      Date.now() - EnforcementService.strikeWindowDays * DAY,
+    );
+    const recent = await this.prisma.moderationAction.findMany({
+      where: {
+        subjectId,
+        kind: { in: [ModerationKind.WARN, ModerationKind.REMOVE] },
+        reversedAt: null,
+        createdAt: { gte: since },
+      },
+      select: { number: true, kind: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const strikes = recent.length;
+    const removals = recent.filter(
+      (a) =>
+        a.kind === ModerationKind.REMOVE &&
+        a.createdAt.getTime() >=
+          Date.now() - EnforcementService.gateWindowDays * DAY,
+    ).length;
+
+    if (strikes >= EnforcementService.strikesForReview) {
+      const open = await this.prisma.report.findFirst({
+        where: {
+          target: ReportTarget.USER,
+          targetId: subjectId,
+          reporterId: null,
+          status: { in: OPEN },
+        },
+        select: { id: true },
+      });
+      if (!open) {
+        await this.prisma.report.create({
+          data: {
+            reporterId: null,
+            target: ReportTarget.USER,
+            targetId: subjectId,
+            reason: ReportReason.SOMETHING_ELSE,
+            detail:
+              `${strikes} decisions still stand on this account within ` +
+              `${EnforcementService.strikeWindowDays} days: cases ` +
+              `${recent.map((a) => a.number).join(', ')}. The machine ` +
+              `proposes a review; it does not suspend.`,
+          },
+        });
+        await this.reportFiled(ReportReason.SOMETHING_ELSE);
+        this.logger.log(
+          `account ${subjectId} proposed for review: ${strikes} strikes`,
+        );
+      }
+    }
+
+    const said: PushText[] = [];
+    if (strikes === EnforcementService.strikesForReview) {
+      said.push(say('mod_strikes_review'));
+    }
+    if (removals === EnforcementService.gateAfter) {
+      said.push(say('mod_gate_start'));
+    }
+    if (said.length > 0) {
+      this.tellSubject(subjectId, { title: 'Kyron', body: said });
+    }
   }
 
   /**
