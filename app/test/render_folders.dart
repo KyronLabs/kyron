@@ -71,8 +71,8 @@ void main() {
       final data=switch(o.path){
         '/feed/folders'=>folders,
         '/feed/saved'=>{'items':[
-          {'id':'post','author':{'id':'a','name':'Nana Ama','username':'nana'},'content':'What’s a book you wish you could read again for the first time?','saved':true,'likes':32,'comments':8},
-          {'id':'book','author':{'id':'b','name':'Israel','username':'weaver'},'content':'Just finished the last chapter. I finally understand why everyone kept telling me to stick with it.','saved':true,'likes':14,'comments':3}
+          {'id':'post','author':{'id':'a','name':'Nana Ama','username':'nana'},'content':'What’s a book you wish you could read again for the first time?','savedByViewer':true,'likes':32,'comments':8},
+          {'id':'book','author':{'id':'b','name':'Israel','username':'weaver'},'content':'Just finished the last chapter. I finally understand why everyone kept telling me to stick with it.','savedByViewer':true,'likes':14,'comments':3}
         ]},
         '/feed/posts/post/folder'=>{'folderId':current},
         _=>{'items':[]},
@@ -81,6 +81,7 @@ void main() {
     }));
     await tester.pumpWidget(RepaintBoundary(key:root,child:ProviderScope(overrides:[signedInAs(),apiClientProvider.overrideWithValue(api)],child:MaterialApp(debugShowCheckedModeBanner:false,theme:KyronTheme.lightTheme,home:const PostCollectionScreen.saved()))));
     await tester.pumpAndSettle();
+    await shoot('posts');
     await tester.longPress(find.byIcon(Iconsax.archive_tick).first);
     await tester.pumpAndSettle();
     await shoot('picker');

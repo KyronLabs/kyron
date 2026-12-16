@@ -1,3 +1,4 @@
+import '../widgets/save_folders.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/screens/video_feed_screen.dart
@@ -819,6 +820,7 @@ class _Rail extends ConsumerWidget {
         tooltip: post.saved
             ? AppLocalizations.of(context).literalremoveFromSaved
             : AppLocalizations.of(context).save,
+        onHold:(anchor)=>showSaveFolders(anchor,post.id),
         onTap: () => report(context, notifier.toggleSave(post.id)),
       ),
       _RailButton(
@@ -869,9 +871,11 @@ class _RailButton extends StatelessWidget {
   final Color colour;
   final String tooltip;
   final VoidCallback onTap;
+  final ValueChanged<BuildContext>? onHold;
 
   const _RailButton({
     required this.icon,
+    this.onHold,
     this.label,
     this.colour = Colors.white,
     required this.tooltip,
@@ -881,11 +885,14 @@ class _RailButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
+      triggerMode:onHold==null?null:TooltipTriggerMode.manual,
       message: tooltip,
       child: Semantics(
         button: true,
+        onLongPressHint:onHold==null?null:'Save to folder',
         label: tooltip,
         child: InkWell(
+          onLongPress:onHold==null?null:()=>onHold!(context),
           onTap: () {
             HapticFeedback.selectionClick();
             onTap();
