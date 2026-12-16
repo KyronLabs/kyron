@@ -80,6 +80,7 @@ Future<void> showSaveFolders(BuildContext anchor,String postId)async{
           PopupMenuItem<String>(enabled:false,padding:EdgeInsets.zero,height:hairlineWidth(anchor),child:const Hairline()),
         ],
         const PopupMenuItem(value:'new',height:64,child:_Label(null)),
+        if(current!=null)PopupMenuItem<String>(enabled:false,padding:EdgeInsets.zero,height:hairlineWidth(anchor),child:const Hairline()),
         if(current!=null)const PopupMenuItem(value:'remove',child:Text('Remove from folder')),
       ]);
     if(!anchor.mounted||selected==null||selected==current)return;
@@ -116,7 +117,7 @@ class SaveFolderList extends ConsumerWidget{
         physics:const AlwaysScrollableScrollPhysics(),
         itemCount:folders.length+1,separatorBuilder:(_,__)=>const RuleLine(),
         itemBuilder:(context,i){
-          if(i==folders.length)return ListTile(title:const _Label(null),onTap:()=>_manage(context,ref,null));
+          if(i==folders.length)return ListTile(minTileHeight:64,title:const _Label(null),onTap:()=>_manage(context,ref,null));
           final folder=folders[i];
           return ListTile(minTileHeight:64,title:_Label(folder),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
             Text('${folder.count}',style:Theme.of(context).textTheme.bodySmall),
@@ -127,7 +128,7 @@ class SaveFolderList extends ConsumerWidget{
           ]),onTap:(){
             final source=PostListSource.folder(folder.id);
             ref.invalidate(postListProvider(source));
-            Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>Scaffold(appBar:KyronAppBar(title:Text(folder.name)),body:SafeArea(child:PostListView(source:source,emptyTitle:'No posts yet',emptyDetail:'Long press Save on a post to add it here.')))));
+            Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>Scaffold(appBar:KyronAppBar(leading:IconButton(icon:const Icon(Iconsax.arrow_left_copy),onPressed:()=>Navigator.pop(context)),title:Text(folder.name,overflow:TextOverflow.ellipsis)),body:SafeArea(child:PostListView(source:source,emptyTitle:'No posts yet',emptyDetail:'Long press Save on a post to add it here.')))));
           });
         })),
     );

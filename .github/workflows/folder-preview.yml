@@ -24,8 +24,9 @@ jobs:
           dart format lib test
           mkdir ../output
           cp -r lib test ../output/
+          flutter analyze --no-fatal-warnings --no-fatal-infos > ../output/analyze.txt 2>&1 || true
           flutter test test/render_folders.dart --dart-define=shots="$GITHUB_WORKSPACE/output" -r expanded > ../output/render.txt 2>&1 || tail -50 ../output/render.txt
-          flutter test test/saved_comments_test.dart test/design_system_test.dart -r expanded > ../output/checks.txt 2>&1 || tail -40 ../output/checks.txt
+          flutter test test/save_folders_test.dart test/saved_comments_test.dart test/design_system_test.dart -r expanded > ../output/checks.txt 2>&1 || tail -40 ../output/checks.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
