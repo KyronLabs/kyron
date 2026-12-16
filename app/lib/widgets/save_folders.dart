@@ -26,7 +26,7 @@ final _folders=FutureProvider.autoDispose<List<_Folder>>((ref)async{
 Future<_Folder?> _edit(BuildContext context,[_Folder? folder])async{
   final container=ProviderScope.containerOf(context,listen:false);
   var name=folder?.name??'';
-  final value=await showDialog<String>(context:context,builder:(dialog)=>StatefulBuilder(builder:(context,update)=>AlertDialog(
+  final value=await showDialog<String>(context:context,builder:(dialog)=>StatefulBuilder(builder:(context,update)=>AlertDialog(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(RadiusTokens.radius16)),
     title:Text(folder==null?'New folder':'Rename folder'),
     content:TextFormField(initialValue:name,autofocus:true,maxLength:48,decoration:const InputDecoration(hintText:'Folder name'),onChanged:(v)=>update(()=>name=v),onFieldSubmitted:(v){if(v.trim().isNotEmpty)Navigator.pop(dialog,v.trim());}),
     actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('Cancel')),TextButton(onPressed:name.trim().isEmpty?null:()=>Navigator.pop(dialog,name.trim()),child:Text(folder==null?'Create':'Rename'))],
@@ -98,7 +98,7 @@ class SaveFolderList extends ConsumerWidget{
   Future<void> _manage(BuildContext context,WidgetRef ref,_Folder? folder,{bool delete=false})async{
     try{
       if(!delete){await _edit(context,folder);return;}
-      final ok=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(title:const Text('Delete folder?'),content:const Text('Your posts will stay in Saved.'),actions:[
+      final ok=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(RadiusTokens.radius16)),title:const Text('Delete folder?'),content:const Text('Your posts will stay in Saved.'),actions:[
         TextButton(onPressed:()=>Navigator.pop(dialog),child:const Text('Cancel')),
         TextButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('Delete')),
       ]));

@@ -42,9 +42,11 @@ void main() {
     });
     final api = ApiClient()..dio.interceptors.clear();
     const root = ValueKey('composer-preview');
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = true);
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.padding = const FakeViewPadding(top: 94, bottom: 68);
 
     Future<void> shoot(String name) async {
       await tester.pump(const Duration(milliseconds: 400));
@@ -96,6 +98,9 @@ void main() {
     await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField),'Reading list');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:350));
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton,'Create')).onPressed,isNotNull);
     await shoot('create');
   });
 }
