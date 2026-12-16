@@ -68,20 +68,6 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Render Notes tools
-        run: |
-          mkdir -p shots
-          icons=$(python3 -c 'import json,urllib.parse; print(urllib.parse.urlparse(next(p["rootUri"] for p in json.load(open(".dart_tool/package_config.json"))["packages"] if p["name"]=="iconsax_flutter")).path)')
-          grep -rihE -B2 'ef91|effa|effd|efff|effb|ea18|ea1f' "$icons/lib" > shots/icons.txt || true
-          dart format lib/widgets/post_note_card.dart test/note_format_test.dart
-          cp lib/widgets/post_note_card.dart test/note_format_test.dart shots/
-          flutter test test/render_notes.dart --dart-define=shots=shots
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: toolbar-preview
-          path: app/shots/
-          retention-days: 1
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'
