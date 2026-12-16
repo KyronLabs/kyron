@@ -33,6 +33,14 @@ export const sr: Copy = {
   mod_removed_reply: 'Ваш одговор је уклоњен.',
   mod_removed_message: 'Ваша порука у ћаскању заједнице је уклоњена.',
   mod_removed_other: 'Нешто што сте објавили је уклоњено.',
+  mod_demoted_post:
+    'Manje će ljudi videti vašu objavu dok može kršiti pravila.',
+  mod_held_post_up: 'Твоја објава је сада видљива.',
+  mod_held_reply_up: 'Твој одговор је сада видљив.',
+  mod_strikes_review:
+    'Na vašem nalogu su ponovljene odluke i osoba će ih pregledati.',
+  mod_gate_start:
+    'Dok se stvari ne smire, ono što objavljujete se proverava pre nego što to vidi neko drugi.',
   mod_warned: 'Ваш налог има упозорење.',
   mod_suspended_until: 'Ваш налог је суспендован до {date}.',
   mod_banned: 'Ваш налог је забрањен.',

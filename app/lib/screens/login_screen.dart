@@ -109,6 +109,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading || _googleBusy) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isLoading = true);
@@ -128,14 +129,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       Navigator.pushNamedAndRemoveUntil(context, Routes.home, (_) => false);
     } else {
       final l10n = AppLocalizations.of(context);
+      final message = switch (authNotifier.loginError) {
+        'email_not_confirmed' => l10n.checkEmailConfirm,
+        'over_request_rate_limit' => 'Please wait a minute and try again.',
+        _ when authNotifier.loginDelay.blocked => 'Please wait and try again.',
+        _ when _googleHere =>
+          '${l10n.loginFailed}\n${l10n.ui('ui_login_google_hint', 'Signed up with Google? Use Sign in with Google instead.')}',
+        _ => l10n.loginFailed,
+      };
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            // The likeliest reason a right email fails: the account was made
-            // with Google and has no password to match.
-            _googleHere
-                ? '${l10n.loginFailed}\n${l10n.ui('ui_login_google_hint', 'Signed up with Google? Use Sign in with Google instead.')}'
-                : l10n.loginFailed,
+            message,
             style: const TextStyle(color: Colors.white),
           ),
           backgroundColor: Colors.red,

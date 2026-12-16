@@ -1,4 +1,5 @@
 // lib/screens/post_analytics_screen.dart
+import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -150,10 +151,12 @@ class _Report extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: SpacingTokens.space24),
-        _Heading(AppLocalizations.of(context).ui('analytics_gifts', 'GIFTS')),
-        const SizedBox(height: SpacingTokens.space12),
-        _Gifts(report: report),
+        if (financialFeaturesEnabled) ...[
+          const SizedBox(height: SpacingTokens.space24),
+          _Heading(AppLocalizations.of(context).ui('analytics_gifts', 'GIFTS')),
+          const SizedBox(height: SpacingTokens.space12),
+          _Gifts(report: report),
+        ],
         const SizedBox(height: SpacingTokens.space20),
         _Row(
           label: AppLocalizations.of(context)

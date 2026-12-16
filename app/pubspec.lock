@@ -793,7 +793,7 @@ packages:
     dependency: "direct main"
     description:
       name: in_app_purchase
-      sha256: "d8317ec2ed6fe33199957d67ee67e08a4fd4871ef93b91d7611d8ee560892afc"
+      sha256: d8317ec2ed6fe33199957d67ee67e08a4fd4871ef93b91d7611d8ee560892afc
       url: "https://pub.dev"
     source: hosted
     version: "3.3.1"
@@ -801,7 +801,7 @@ packages:
     dependency: "direct main"
     description:
       name: in_app_purchase_android
-      sha256: "b8af1b6f0e57076b5da5ede71e3af2d727017c0416ad2a41017c6ed2b102381d"
+      sha256: b8af1b6f0e57076b5da5ede71e3af2d727017c0416ad2a41017c6ed2b102381d
       url: "https://pub.dev"
     source: hosted
     version: "0.5.0"
@@ -817,7 +817,7 @@ packages:
     dependency: transitive
     description:
       name: in_app_purchase_storekit
-      sha256: "e9278eb778170ce65a9e2d17672924f41b0f2f3ad958cd9f6ea7ffc0826efa29"
+      sha256: e9278eb778170ce65a9e2d17672924f41b0f2f3ad958cd9f6ea7ffc0826efa29
       url: "https://pub.dev"
     source: hosted
     version: "0.4.17"
@@ -1166,6 +1166,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.0"
+  qr:
+    dependency: transitive
+    description:
+      name: qr
+      sha256: "2c0189dca64a3ab08dda7acd7911c89af2374f08eb4eaded3e8ef4609f3b9c8b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  qr_flutter:
+    dependency: "direct main"
+    description:
+      name: qr_flutter
+      sha256: "5095f0fc6e3f71d08adef8feccc8cea4f12eec18a2e31c2e8d82cb6019f4b097"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   realtime_client:
     dependency: transitive
     description:

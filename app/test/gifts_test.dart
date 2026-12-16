@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -108,6 +109,9 @@ Future<(_Gifts, List<SentGift?>)> _openSheet(
 }
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   // The app's Material localizations load the date data before anything is
   // drawn; these tests mount a notification row on its own, without them.
   // Loaded here so a notification over a week old -- shown as "29 Oct" --
@@ -316,7 +320,7 @@ void main() {
       expect(find.text('3'), findsNothing);
     });
 
-    testWidgets('still likes on a tap, with the tick a tap always had', (
+    testWidgets('still likes on a tap, with the count a tap now carries', (
       tester,
     ) async {
       final felt = haptics(tester);
@@ -331,7 +335,9 @@ void main() {
 
       expect(likes, 1);
       expect(gifts, 0);
-      expect(felt, ['HapticFeedbackType.selectionClick']);
+      // The like reports "counted" with a medium, the weight the video feed
+      // uses; the row's other taps keep the picker tick.
+      expect(felt, ['HapticFeedbackType.mediumImpact']);
     });
 
     test('the lift starts and ends at rest, and peaks in between', () {
@@ -636,7 +642,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('does not open gifts on a sustained press', (
+    testWidgets('opens the gifts sooner than the platform long press', (
       tester,
     ) async {
       var opened = 0;
@@ -644,7 +650,7 @@ void main() {
 
       // Under the platform's 500ms, past this one's 350.
       await hold(tester, const Duration(milliseconds: 400));
-      expect(opened, 0);
+      expect(opened, 1);
     });
 
     testWidgets('does not open on a slow tap', (tester) async {

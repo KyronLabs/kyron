@@ -36,6 +36,32 @@ void main() {
       expect(user.website, 'ada.example');
     });
 
+    test('reads the recorded date of birth off the own profile', () {
+      final user = CurrentUser.fromJson(const {
+        'user': {'id': 'u1'},
+        'profile': {
+          'country': 'GH',
+          'website': 'ada.example',
+          'dateOfBirth': '2000-01-01',
+        },
+        'stats': {'followers': 0, 'following': 0, 'posts': 0},
+      });
+
+      expect(user.dateOfBirth, '2000-01-01');
+    });
+
+    test('date of birth stays null when the read carries none', () {
+      // Public profiles never carry one, and cached copies written before
+      // the field existed do not either.
+      final user = CurrentUser.fromJson(const {
+        'user': {'id': 'u1'},
+        'profile': {'country': 'GH'},
+        'stats': {'followers': 0, 'following': 0, 'posts': 0},
+      });
+
+      expect(user.dateOfBirth, isNull);
+    });
+
     test('survives a response missing every optional block', () {
       final user = CurrentUser.fromJson(const {});
 

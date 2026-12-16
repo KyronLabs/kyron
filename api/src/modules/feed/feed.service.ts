@@ -5,12 +5,19 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { AccountStatus, MediaKind, Prisma, ReplyPolicy } from '@prisma/client';
+import {
+  AccountStatus,
+  MediaKind,
+  Prisma,
+  ReplyPolicy,
+  ReportTarget,
+} from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { CommentSort } from './dto/list-comments.dto';
 import { DeliveryService } from '../push/delivery.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import { giftType } from '../gifts/gift-catalogue';
 
 /** How many gifts a post stacks over its heart. */
@@ -37,11 +44,21 @@ const notBanned = {
 
 /** A post as the feed returns it, with just enough of its author to render. */
 export interface FeedPost {
+  note?: { title: string; body: string; paper: string; format?: number[] };
   id: string;
   content: string;
   createdAt: Date;
   /** When its words were last changed; null if never. */
   editedAt: Date | null;
+  /** The author only: the machine is looking at this post before anyone
+   * else sees it. A reader sees the post or does not, and is never told
+   * that a wait happened. See EnforcementService and
+   * docs/MODERATION_AUTOMATION.md, Phases 2 and 4. */
+  held: boolean;
+  /** The author only: the machine flagged it below the hold line, so it
+   * reaches fewer people. A reader sees the reach, never the flag. See
+   * docs/MODERATION_AUTOMATION.md, Phase 3. */
+  demoted: boolean;
   author: {
     id: string;
     name: string | null;
@@ -186,6 +203,14 @@ export interface FeedComment {
   /** Whether the reader wrote it, and so may delete it. */
   mine: boolean;
   /**
+   * Whether the machine is holding it before anyone may see it.
+   *
+   * The author's alone to know, the same as a held post's: to everyone else
+   * the comment simply is not there yet, so only the row's own writer ever
+   * reads true.
+   */
+  held: boolean;
+  /**
    * Whether the post's own author wrote it.
    *
    * Decided here rather than on the client, because a comment page can be
@@ -278,6 +303,9 @@ export interface TrendingTag {
 
 const DEFAULT_LIMIT = 20;
 
+/** How many words of a query are matched individually, before the rest is ignored. */
+const MAX_SEARCH_WORDS = 8;
+
 @Injectable()
 export class FeedService {
   private readonly logger = new Logger(FeedService.name);
@@ -287,6 +315,7 @@ export class FeedService {
     private readonly moderation: ModerationService,
     private readonly ranking: RankingService,
     private readonly delivery: DeliveryService,
+    private readonly scans: MediaScanQueue,
   ) {}
 
   /**
@@ -324,9 +353,16 @@ export class FeedService {
       }[];
       quotedPostId?: string;
       replyPolicy?: ReplyPolicy;
+      note?: FeedPost['note'];
       poll?: { options: string[]; durationMinutes: number };
       /** Topic slugs the author filed it under. */
       topics?: string[];
+      /**
+       * The client's id for one send. A repeat of the same pair returns the
+       * first post rather than writing a second one, because a client that
+       * retries a create cannot tell whether the first attempt landed.
+       */
+      clientRequestId?: string;
       /**
        * The community to write into, already checked. Resolved by the caller
        * rather than here: whether the author may post into it is the
@@ -339,6 +375,20 @@ export class FeedService {
     const media = input.media ?? [];
     const poll = normalisePoll(input.poll);
 
+    // A retry of a send the server may have already answered. Checked before
+    // anything else, so the replay is the first post and not an error about
+    // making it twice.
+    if (input.clientRequestId) {
+      const replayed = await this.prisma.post.findFirst({
+        where: {
+          authorId,
+          clientRequestId: input.clientRequestId,
+        },
+        select: this.shapeFor(authorId),
+      });
+      if (replayed) return this.toFeedPost(replayed, authorId);
+    }
+
     if (media.length > FeedService.maxMedia) {
       throw new BadRequestException(
         `A post can carry at most ${FeedService.maxMedia} attachments.`,
@@ -346,7 +396,18 @@ export class FeedService {
     }
     // A post has to say something. Media alone is a post; empty and unattached
     // is not, and the client should not be able to create one.
-    if (!content && media.length === 0 && !poll) {
+    if (
+      input.note &&
+      (!input.note.body.trim() ||
+        input.note.body.length > 100000 ||
+        input.note.title.length > 160)
+    ) {
+      throw new BadRequestException('Invalid note length.');
+    }
+    if (input.note?.format?.length) {
+      validateNoteFormat(input.note);
+    }
+    if (!content && media.length === 0 && !poll && !input.note) {
       throw new BadRequestException('A post needs text or an attachment.');
     }
     // A poll with no question is a set of buttons with nothing above them.
@@ -362,50 +423,97 @@ export class FeedService {
 
     const topicIds = await this.topicLinks(input.topics ?? []);
 
-    const post = await this.prisma.post.create({
-      data: {
-        authorId,
-        content,
-        communityId: input.communityId,
-        replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
-        quotedPostId: input.quotedPostId,
-        media: {
-          create: media.map((item, index) => ({
-            url: item.url,
-            kind: item.kind ?? MediaKind.IMAGE,
-            thumbnailUrl: item.thumbnailUrl,
-            durationMs: item.durationMs,
-            waveform: item.waveform ?? [],
-            width: item.width,
-            height: item.height,
-            alt: item.alt,
-            position: index,
-          })),
-        },
-        hashtags: { create: await this.hashtagLinks(content) },
-        topics: { create: topicIds.map((interestId) => ({ interestId })) },
-        poll: poll
-          ? {
-              create: {
-                closesAt: new Date(
-                  Date.now() + poll.durationMinutes * 60 * 1000,
-                ),
-                options: {
-                  create: poll.options.map((text, position) => ({
-                    text,
-                    position,
-                  })),
+    // The strike system's throttle: an account with repeated confirmed
+    // removals posts into the hold state, and its scan -- which is already
+    // queued below -- is the look that lets it out. See
+    // EnforcementService.uploadGated and docs/MODERATION_AUTOMATION.md,
+    // Phase 4. The author still sees their own held post, so the send
+    // behaves exactly as it does ungated from where they sit.
+    const held = (await this.moderation.uploadGated(authorId))
+      ? { heldAt: new Date() }
+      : {};
+
+    let post;
+    try {
+      post = await this.prisma.post.create({
+        data: {
+          authorId,
+          content,
+          ...(input.note && {
+            noteTitle: input.note.title,
+            noteFormat: input.note.format ?? [],
+            noteBody: input.note.body,
+            notePaper: input.note.paper,
+          }),
+          ...(input.clientRequestId
+            ? { clientRequestId: input.clientRequestId }
+            : {}),
+          communityId: input.communityId,
+          replyPolicy: input.replyPolicy ?? ReplyPolicy.EVERYONE,
+          quotedPostId: input.quotedPostId,
+          ...held,
+          media: {
+            create: media.map((item, index) => ({
+              url: item.url,
+              kind: item.kind ?? MediaKind.IMAGE,
+              thumbnailUrl: item.thumbnailUrl,
+              durationMs: item.durationMs,
+              waveform: item.waveform ?? [],
+              width: item.width,
+              height: item.height,
+              alt: item.alt,
+              position: index,
+            })),
+          },
+          hashtags: { create: await this.hashtagLinks(content) },
+          topics: { create: topicIds.map((interestId) => ({ interestId })) },
+          poll: poll
+            ? {
+                create: {
+                  closesAt: new Date(
+                    Date.now() + poll.durationMinutes * 60 * 1000,
+                  ),
+                  options: {
+                    create: poll.options.map((text, position) => ({
+                      text,
+                      position,
+                    })),
+                  },
                 },
-              },
-            }
-          : undefined,
-      },
-      select: this.shapeFor(authorId),
-    });
+              }
+            : undefined,
+        },
+        select: this.shapeFor(authorId),
+      });
+    } catch (error) {
+      // Two requests carrying the same send id crossed. The unique index on
+      // [authorId, clientRequestId] kept one of them out; that one is the
+      // replay, and its answer is the post that won.
+      if (
+        input.clientRequestId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const won = await this.prisma.post.findFirst({
+          where: { authorId, clientRequestId: input.clientRequestId },
+          select: this.shapeFor(authorId),
+        });
+        if (won) return this.toFeedPost(won, authorId);
+      }
+      throw error;
+    }
 
     this.logger.log(`post ${post.id} created by ${authorId}`);
     await this.tellMentioned(authorId, content, post.id);
-    return this.toFeedPost(post);
+    // The machine's second look happens after the post is up, never before
+    // it: enqueueing never throws, so a queue that cannot be reached does
+    // not unmake a send.
+    await this.scans.enqueue({
+      target: ReportTarget.POST,
+      targetId: post.id,
+      userId: authorId,
+    });
+    return this.toFeedPost(post, authorId);
   }
 
   /** How many topics one post may be filed under. */
@@ -655,6 +763,7 @@ export class FeedService {
         followed: viewer.followedIds.has(row.authorId),
         topicIds: (row.topics ?? []).map((t) => t.interestId),
         hashtagIds: (row.hashtags ?? []).map((h) => h.hashtagId),
+        demoted: row.demotedAt !== null,
       };
     });
 
@@ -685,7 +794,7 @@ export class FeedService {
       items: order
         .map((id) => byId.get(id))
         .filter((row): row is (typeof page)[number] => row !== undefined)
-        .map((row) => this.toFeedPost(row)),
+        .map((row) => this.toFeedPost(row, viewerId)),
       nextCursor,
     };
   }
@@ -713,6 +822,7 @@ export class FeedService {
       },
       topics: { select: { interestId: true } },
       hashtags: { select: { hashtagId: true } },
+      demotedAt: true,
       likeCount: true,
       commentCount: true,
       repostCount: true,
@@ -925,9 +1035,16 @@ export class FeedService {
       // back as they were.
       ...(where.author ? {} : { author: notBanned }),
       ...(excluded.length ? { authorId: { notIn: excluded } } : {}),
-      ...(hiddenIds.length || filters.mutedPhrases.length
-        ? {
-            AND: [
+      // Always an array, so the hold clause leads it and whatever the
+      // caller passed in -- a search's words -- is kept, not overwritten.
+      AND: [
+        // Something the machine held back is hidden from everybody but its
+        // author, who still sees it until a person decides. No notice goes
+        // out about a hold, so there is nothing here to explain itself yet.
+        { OR: [{ heldAt: null }, { authorId: viewerId }] },
+        ...((where.AND as Prisma.PostWhereInput[] | undefined) ?? []),
+        ...(hiddenIds.length || filters.mutedPhrases.length
+          ? [
               // A muted thread hides the post and everything quoting it.
               ...(hiddenIds.length
                 ? [
@@ -956,13 +1073,29 @@ export class FeedService {
                 (phrase) =>
                   ({
                     NOT: {
-                      content: { contains: phrase, mode: 'insensitive' },
+                      OR: [
+                        { content: { contains: phrase, mode: 'insensitive' } },
+                        {
+                          noteBody: {
+                            not: null,
+                            contains: phrase,
+                            mode: 'insensitive',
+                          },
+                        },
+                        {
+                          noteTitle: {
+                            not: null,
+                            contains: phrase,
+                            mode: 'insensitive',
+                          },
+                        },
+                      ],
                     },
                   }) as Prisma.PostWhereInput,
               ),
-            ],
-          }
-        : {}),
+            ]
+          : []),
+      ],
     };
   }
 
@@ -1169,7 +1302,7 @@ export class FeedService {
 
     const hasMore = rows.length > limit;
     const items = (hasMore ? rows.slice(0, limit) : rows).map((row) =>
-      this.toFeedPost(row),
+      this.toFeedPost(row, viewerId),
     );
 
     return {
@@ -1247,7 +1380,7 @@ export class FeedService {
     const page = hasMore ? rows.slice(0, limit) : rows;
 
     return {
-      items: page.map((row) => this.toFeedPost(row.post)),
+      items: page.map((row) => this.toFeedPost(row.post, viewerId)),
       nextCursor: hasMore ? page[page.length - 1].id : null,
     };
   }
@@ -1283,6 +1416,10 @@ export class FeedService {
         // The profile answers "banned" for such an account; its posts are
         // not to be had round the side of it by id.
         author: notBanned,
+        // This listing does not go through withFilters, so the hold is
+        // spelled here: the author still sees what the machine held back,
+        // nobody else does.
+        AND: [{ OR: [{ heldAt: null }, { authorId: viewerId }] }],
         ...(kinds ? { media: { some: { kind: { in: kinds } } } } : {}),
       },
       viewerId,
@@ -1399,6 +1536,7 @@ export class FeedService {
           likeCount: true,
           commentCount: true,
           repostCount: true,
+          demotedAt: true,
           topics: { select: { interestId: true } },
           hashtags: { select: { hashtagId: true } },
         },
@@ -1420,6 +1558,7 @@ export class FeedService {
         followed: followed.has(post.authorId),
         score:
           FeedService.exploreScore(post, now) *
+          (post.demotedAt ? RankingService.demotedMultiplier : 1) *
           InterestTaste.factor(
             {
               authorId: post.authorId,
@@ -1446,7 +1585,7 @@ export class FeedService {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const items = ids.flatMap((id) => {
       const row = byId.get(id);
-      return row ? [this.toFeedPost(row)] : [];
+      return row ? [this.toFeedPost(row, viewerId)] : [];
     });
 
     const next = offset + limit;
@@ -1629,7 +1768,17 @@ export class FeedService {
     // would have replaced the first and quietly dropped the search terms.
     const content: Prisma.PostWhereInput[] = [];
     if (text) {
-      content.push({ content: { contains: text, mode: 'insensitive' } });
+      // Each word must appear somewhere in the post: searching "kyron
+      // wallet" has to find "the wallet for Kyron", which a whole-phrase
+      // contains would miss. The words are capped, so a pasted paragraph
+      // cannot become a hundred filters.
+      const words = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, MAX_SEARCH_WORDS);
+      for (const word of words) {
+        content.push({ content: { contains: word, mode: 'insensitive' } });
+      }
     }
     if (options.has === 'link') {
       content.push({ content: { contains: 'http', mode: 'insensitive' } });
@@ -1948,7 +2097,7 @@ export class FeedService {
       select: this.shapeFor(viewerId),
     });
     if (!post) throw new NotFoundException('Post not found.');
-    return this.toFeedPost(post);
+    return this.toFeedPost(post, viewerId);
   }
 
   /**
@@ -2090,7 +2239,29 @@ export class FeedService {
       durationMs?: number;
       waveform?: number[];
     }[] = [],
+    /** The client's id for one send, as createPost takes for a post. */
+    clientRequestId?: string,
   ): Promise<FeedComment> {
+    // A retry of a reply the server may have already answered, answered with
+    // the first comment rather than a second one.
+    if (clientRequestId) {
+      const replayed = await this.prisma.comment.findFirst({
+        where: { authorId, clientRequestId },
+        select: this.commentShapeFor(authorId),
+      });
+      if (replayed) {
+        const host = await this.prisma.post.findUnique({
+          where: { id: replayed.postId },
+          select: { authorId: true },
+        });
+        return this.toFeedComment(
+          replayed,
+          authorId,
+          [],
+          host?.authorId ?? null,
+        );
+      }
+    }
     if (media.length > FeedService.maxCommentMedia) {
       throw new BadRequestException(
         `A comment can carry at most ${FeedService.maxCommentMedia} attachments.`,
@@ -2126,28 +2297,14 @@ export class FeedService {
       data: { commentCount: { increment: 1 } },
     });
 
-    const comment = await this.prisma.comment.create({
-      data: {
-        postId,
-        authorId,
-        parentId: threadParentId,
-        content: content.trim(),
-        media: {
-          create: media.map((item, index) => ({
-            url: item.url,
-            kind: item.kind ?? MediaKind.IMAGE,
-            thumbnailUrl: item.thumbnailUrl,
-            durationMs: item.durationMs,
-            waveform: item.waveform ?? [],
-            width: item.width,
-            height: item.height,
-            alt: item.alt,
-            position: index,
-          })),
-        },
-      },
-      select: this.commentShapeFor(authorId),
-    });
+    const comment = await this.writeComment(
+      postId,
+      authorId,
+      threadParentId,
+      content,
+      media,
+      clientRequestId,
+    );
     // The post's author hears about a comment; so does the person being
     // answered, when the reply is under somebody else's comment.
     this.tellAuthor(post.authorId, authorId, 'comment', postId, content);
@@ -2176,6 +2333,80 @@ export class FeedService {
     // comment they just wrote carries its badge without waiting for a
     // refresh to tell it.
     return this.toFeedComment(comment, authorId, [], post.authorId);
+  }
+
+  /**
+   * Writes the comment row, and answers a send that lost the race for its own
+   * client id with the comment that won rather than an error about losing.
+   */
+  private async writeComment(
+    postId: string,
+    authorId: string,
+    parentId: string | null,
+    content: string,
+    media: {
+      url: string;
+      kind?: MediaKind;
+      width?: number;
+      height?: number;
+      alt?: string;
+      thumbnailUrl?: string;
+      durationMs?: number;
+      waveform?: number[];
+    }[],
+    clientRequestId?: string,
+  ) {
+    // The same gate as a post: what a gated account says waits for its
+    // scan, like a held comment already does for everybody including its
+    // author.
+    const held = (await this.moderation.uploadGated(authorId))
+      ? { heldAt: new Date() }
+      : {};
+    try {
+      const comment = await this.prisma.comment.create({
+        data: {
+          postId,
+          authorId,
+          parentId,
+          content: content.trim(),
+          ...(clientRequestId ? { clientRequestId } : {}),
+          ...held,
+          media: {
+            create: media.map((item, index) => ({
+              url: item.url,
+              kind: item.kind ?? MediaKind.IMAGE,
+              thumbnailUrl: item.thumbnailUrl,
+              durationMs: item.durationMs,
+              waveform: item.waveform ?? [],
+              width: item.width,
+              height: item.height,
+              alt: item.alt,
+              position: index,
+            })),
+          },
+        },
+        select: this.commentShapeFor(authorId),
+      });
+      await this.scans.enqueue({
+        target: ReportTarget.COMMENT,
+        targetId: comment.id,
+        userId: authorId,
+      });
+      return comment;
+    } catch (error) {
+      if (
+        clientRequestId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const won = await this.prisma.comment.findFirst({
+          where: { authorId, clientRequestId },
+          select: this.commentShapeFor(authorId),
+        });
+        if (won) return won;
+      }
+      throw error;
+    }
   }
 
   /** Soft delete, and only by the author of the comment. */
@@ -2337,8 +2568,15 @@ export class FeedService {
     const skipped = offset === undefined ? 0 : Number(offset);
 
     const rows = await this.prisma.comment.findMany({
-      // A banned account's replies go with its posts.
-      where: { ...where, author: notBanned },
+      // A banned account's replies go with its posts, and a held comment
+      // waits for its person like a held post does -- visible to the hand
+      // that wrote it (which addComment already showed them) and to nobody
+      // else, until the team lets it up.
+      where: {
+        ...where,
+        author: notBanned,
+        OR: [{ heldAt: null }, { authorId: viewerId }],
+      },
       orderBy,
       take: limit + 1,
       cursor: cursor && order !== 'top' ? { id: cursor } : undefined,
@@ -2350,7 +2588,7 @@ export class FeedService {
     const page = hasMore ? rows.slice(0, limit) : rows;
     const ids = page.map((row) => row.id);
     const [faces, authorLikes] = await Promise.all([
-      this.replyFacesFor(ids),
+      this.replyFacesFor(ids, viewerId),
       this.authorLikesFor(ids, postAuthorId),
     ]);
 
@@ -2385,6 +2623,7 @@ export class FeedService {
    */
   private async replyFacesFor(
     parentIds: string[],
+    viewerId: string,
   ): Promise<Map<string, FeedComment['replyFaces']>> {
     const out = new Map<string, FeedComment['replyFaces']>();
     if (parentIds.length === 0) return out;
@@ -2392,7 +2631,13 @@ export class FeedService {
     const runs = await this.prisma.$transaction(
       parentIds.map((parentId) =>
         this.prisma.comment.findMany({
-          where: { parentId, deletedAt: null },
+          // Same rule as the page above: a held reply shows its face to the
+          // hand that wrote it, and to nobody else.
+          where: {
+            parentId,
+            deletedAt: null,
+            OR: [{ heldAt: null }, { authorId: viewerId }],
+          },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           take: FeedService.maxReplyFaces,
           select: { author: { select: this.authorShape } },
@@ -2428,6 +2673,10 @@ export class FeedService {
       postId: true,
       giftCount: true,
       giftTypes: true,
+      // The machine's hold on the comment. Selected for every reader and
+      // exposed to the author alone, in toFeedComment: that they are waiting
+      // is their business, and nobody else's.
+      heldAt: true,
       author: { select: this.authorShape },
       _count: { select: { replies: true, likes: true } },
       media: { select: this.mediaShape, orderBy: { position: 'asc' } },
@@ -2473,6 +2722,7 @@ export class FeedService {
       replyFaces,
       media: row.media,
       mine: row.authorId === viewerId,
+      held: row.authorId === viewerId && row.heldAt != null,
       byAuthor: postAuthorId !== null && row.authorId === postAuthorId,
       likes: row._count.likes ?? 0,
       liked: (row.likes?.length ?? 0) > 0,
@@ -2532,7 +2782,13 @@ export class FeedService {
    */
   async commentThread(viewerId: string, commentId: string) {
     const root = await this.prisma.comment.findFirst({
-      where: { id: commentId, deletedAt: null },
+      // The same author exception as the list: a held root opens for the
+      // hand that wrote it, and stays shut for everyone else.
+      where: {
+        id: commentId,
+        deletedAt: null,
+        OR: [{ heldAt: null }, { authorId: viewerId }],
+      },
       select: {
         ...this.commentShapeFor(viewerId),
         postId: true,
@@ -2550,7 +2806,11 @@ export class FeedService {
     for (let depth = 0; depth < FeedService.maxThreadDepth; depth++) {
       if (frontier.length === 0) break;
       const rows = await this.prisma.comment.findMany({
-        where: { parentId: { in: frontier }, deletedAt: null },
+        where: {
+          parentId: { in: frontier },
+          deletedAt: null,
+          OR: [{ heldAt: null }, { authorId: viewerId }],
+        },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: FeedService.maxThreadNodes,
         select: this.commentShapeFor(viewerId),
@@ -2797,6 +3057,7 @@ export class FeedService {
         createdAt: true,
         content: true,
         _count: { select: { media: true } },
+        notePaper: true,
         poll: { select: { id: true } },
       },
     });
@@ -2808,7 +3069,7 @@ export class FeedService {
     }
 
     const content = input.content.trim();
-    if (!content && post._count.media === 0) {
+    if (!content && !post.notePaper && post._count.media === 0) {
       throw new BadRequestException(
         'A post needs some words or an attachment.',
       );
@@ -2864,6 +3125,13 @@ export class FeedService {
       undefined,
       new Set(named.map((m) => m.userId)),
     );
+    // New words are new evidence: the same job row is re-queued, and the
+    // newest look is the one that counts.
+    await this.scans.enqueue({
+      target: ReportTarget.POST,
+      targetId: postId,
+      userId: authorId,
+    });
     return this.getPost(postId, authorId);
   }
 
@@ -2888,11 +3156,20 @@ export class FeedService {
    */
   private shapeFor(viewerId: string) {
     return {
+      noteFormat: true,
+      noteTitle: true,
+      noteBody: true,
+      notePaper: true,
       id: true,
       content: true,
       createdAt: true,
       editedAt: true,
       replyPolicy: true,
+      // The machine's two states on the post. Selected for every reader and
+      // exposed to the author alone, in toFeedPost: what they are waiting on
+      // and what it costs is their business, and nobody else's.
+      heldAt: true,
+      demotedAt: true,
       // Ranking needs these three and the shape is read everywhere, so they
       // are here rather than in a second query per page.
       authorId: true,
@@ -3005,13 +3282,26 @@ export class FeedService {
     waveform: true,
   } as const;
 
-  private toFeedPost(row: PostRow): FeedPost {
+  private toFeedPost(row: PostRow, viewerId: string): FeedPost {
     const quoted = row.quotedPost;
+    const own = row.authorId === viewerId;
     return {
       id: row.id,
       content: row.content,
+      ...(row.noteBody && {
+        note: {
+          title: row.noteTitle ?? '',
+          body: row.noteBody,
+          paper: row.notePaper ?? 'classic',
+          ...(row.noteFormat?.length ? { format: row.noteFormat } : {}),
+        },
+      }),
       createdAt: row.createdAt,
       editedAt: row.editedAt ?? null,
+      // The author sees the machine's two states on their own copy; a
+      // reader sees neither, whatever the row carries.
+      held: own && row.heldAt != null,
+      demoted: own && row.demotedAt != null,
       author: this.toAuthor(row.author),
       followingAuthor: (row.author.followers?.length ?? 0) > 0,
       likes: row.likeCount,
@@ -3061,6 +3351,8 @@ interface CommentRow {
   createdAt: Date;
   parentId: string | null;
   authorId: string;
+  /** Present in rows read through commentShape, which selects it. */
+  heldAt?: Date | null;
   author: {
     id: string;
     name: string | null;
@@ -3098,10 +3390,18 @@ interface PollRow {
 }
 
 interface PostRow {
+  noteFormat?: number[];
+  noteTitle?: string | null;
+  noteBody?: string | null;
+  notePaper?: string | null;
   id: string;
   content: string;
   createdAt: Date;
   editedAt?: Date | null;
+  authorId: string;
+  /** Present in rows read through shapeFor, which selects both. */
+  heldAt?: Date | null;
+  demotedAt?: Date | null;
   replyPolicy: ReplyPolicy;
   poll: PollRow | null;
   author: AuthorRow;
@@ -3232,4 +3532,43 @@ function normalisePoll(
   }
 
   return { options, durationMinutes: minutes };
+}
+
+// First value stores document defaults. Sorted triples use UTF-16 offsets
+// within the title (0..160) or body (starting at 161) and a style bitmask.
+export function validateNoteFormat(note: NonNullable<FeedPost['note']>) {
+  const values = note.format ?? [];
+  if (!values.length) return;
+  const fail = () => {
+    throw new BadRequestException('Invalid note formatting.');
+  };
+  const valid = (style: number) =>
+    Number.isInteger(style) &&
+    style >= 0 &&
+    style <= 16383 &&
+    ((style >> 5) & 7) <= 5 &&
+    ((style >> 8) & 7) <= 5;
+  if (values.length % 3 !== 1 || values.length > 12289 || !valid(values[0])) {
+    fail();
+  }
+  let last = 0;
+  for (let i = 1; i < values.length; i += 3) {
+    const start = values[i];
+    const end = values[i + 1];
+    const base = start >= 161 ? 161 : 0;
+    const text = base ? note.body : note.title;
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < last ||
+      start >= end ||
+      end > base + text.length ||
+      !valid(values[i + 2]) ||
+      /[\uDC00-\uDFFF]/.test(text.charAt(start - base)) ||
+      /[\uDC00-\uDFFF]/.test(text.charAt(end - base))
+    ) {
+      fail();
+    }
+    last = end;
+  }
 }

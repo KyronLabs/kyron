@@ -17,11 +17,14 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    // The mark breathes: it appears, then vanishes into the ground it came
+    // from, and appears again, for as long as the splash is up. A single
+    // fade-in that settles reads as a frozen frame; the loop is what says
+    // somebody is home.
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
-    );
-    _ctrl.forward();
+    )..repeat(reverse: true);
 
     // NO automatic navigation - RootScreen handles navigation
     // This prevents the "unmounted widget" error
@@ -38,7 +41,7 @@ class _SplashScreenState extends State<SplashScreen>
     return GradientScaffold(
       body: Center(
         child: FadeTransition(
-          opacity: _ctrl.drive(CurveTween(curve: Curves.easeOut)),
+          opacity: _ctrl.drive(CurveTween(curve: Curves.easeInOut)),
           child: const AppLogo.silhouette(size: 84),
         ),
       ),

@@ -21,6 +21,14 @@ export class CreateCommentDto {
   @MaxLength(500, { message: 'A comment is at most 500 characters.' })
   content!: string;
 
+  /**
+   * The client's id for one send, as CreatePostDto.clientRequestId is for a
+   * post: a retried reply meets the first comment rather than a second one.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'clientRequestId must be a UUID.' })
+  clientRequestId?: string;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(4, { message: 'A comment can carry at most 4 attachments.' })

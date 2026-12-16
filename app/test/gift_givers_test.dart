@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,9 @@ final _post = FeedPost(
 );
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('reads who gave what from the API', () {
@@ -137,12 +141,12 @@ void main() {
     expect(find.textContaining('route /'), findsOneWidget);
   });
 
-  testWidgets('holding the heart leaves gifts closed', (
+  testWidgets('holding the heart still opens the gifts to send', (
     tester,
   ) async {
     await card(tester);
     await tester.longPress(find.byIcon(Iconsax.heart_copy));
     await tester.pumpAndSettle();
-    expect(find.text('Pick a gift'), findsNothing);
+    expect(find.text('Pick a gift'), findsOneWidget);
   });
 }

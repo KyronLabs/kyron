@@ -33,6 +33,14 @@ export const cs: Copy = {
   mod_removed_reply: 'Vaše odpověď byla odstraněna.',
   mod_removed_message: 'Vaše zpráva v chatu komunity byla odstraněna.',
   mod_removed_other: 'Něco, co jste zveřejnili, bylo odstraněno.',
+  mod_demoted_post:
+    'Váš příspěvek uvidí méně lidí, dokud může porušovat pravidla.',
+  mod_held_post_up: 'Tvůj příspěvek je zveřejněn.',
+  mod_held_reply_up: 'Tvoje odpověď je zveřejněna.',
+  mod_strikes_review:
+    'Na vašem účtu jsou opakovaná rozhodnutí a člověk je přezkoumá.',
+  mod_gate_start:
+    'Dokud se věci uklidní, je to, co zveřejníte, zkontrolováno, než to uvidí kdokoli jiný.',
   mod_warned: 'Váš účet dostal varování.',
   mod_suspended_until: 'Váš účet je pozastaven do {date}.',
   mod_banned: 'Váš účet byl zablokován.',

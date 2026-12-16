@@ -168,7 +168,8 @@ class _Me extends CurrentUserNotifier {
   }
 }
 
-ReportCase _report({bool urgent = false, String id = 'p1'}) => ReportCase(
+ReportCase _report({bool urgent = false, String? boost, String id = 'p1'}) =>
+    ReportCase(
       target: ReportTarget.post,
       targetId: id,
       subject: _ada,
@@ -192,6 +193,7 @@ ReportCase _report({bool urgent = false, String id = 'p1'}) => ReportCase(
       ],
       firstAt: DateTime(2026, 10, 18),
       urgent: urgent,
+      boost: boost,
     );
 
 Future<_Team> _open(
@@ -245,6 +247,23 @@ void main() {
     expect(find.textContaining('emergency services'), findsOneWidget);
   });
 
+  testWidgets('a case that jumped the line says why, in list and detail', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      const ModerationQueueScreen(),
+      team: _Team(reports: [_report(boost: 'reports')]),
+    );
+    expect(find.textContaining('burst of reports'), findsOneWidget);
+
+    await _open(
+      tester,
+      ReportCaseScreen(item: _report(boost: 'reach')),
+    );
+    expect(find.textContaining('seen widely enough'), findsOneWidget);
+  });
+
   testWidgets('a reported chat message shows what it carried', (
     tester,
   ) async {
@@ -268,6 +287,34 @@ void main() {
     await _open(tester, ReportCaseScreen(item: item));
     expect(find.byType(MediaGrid), findsOneWidget);
     expect(find.byType(VoicePostPlayer), findsOneWidget);
+  });
+
+  testWidgets('an edited chat message still says what the reports were about', (
+    tester,
+  ) async {
+    // The message above the list is what it says now; what was there when
+    // the reports landed cannot be quietly edited away.
+    final item = ReportCase.fromJson({
+      'target': 'COMMUNITY_MESSAGE',
+      'targetId': 'm1',
+      'content': 'you are all lovely',
+      'edits': [
+        {
+          'body': 'you are all idiots',
+          'editedAt': '2026-10-18T12:00:00Z',
+        },
+      ],
+      'reasons': [
+        {'reason': 'HARASSMENT', 'count': 1},
+      ],
+      'reports': [],
+      'firstAt': '2026-10-18T00:00:00Z',
+    });
+    expect(item.edits.single.body, 'you are all idiots');
+    await _open(tester, ReportCaseScreen(item: item));
+    expect(find.text('you are all lovely'), findsOneWidget);
+    expect(find.text('What it said before'), findsOneWidget);
+    expect(find.text('you are all idiots'), findsOneWidget);
   });
 
   testWidgets('dismissing asks first, then closes the reports', (

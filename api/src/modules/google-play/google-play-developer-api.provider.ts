@@ -17,6 +17,7 @@ interface ServiceAccount {
 }
 
 export interface GooglePlayProductPurchaseV2 {
+  testPurchaseContext?: { fopType?: string };
   orderId?: string;
   purchaseCompletionTime?: string;
   obfuscatedExternalAccountId?: string;

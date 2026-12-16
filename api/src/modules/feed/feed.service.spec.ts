@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { InterestKind } from '@prisma/client';
+import { InterestKind, Prisma } from '@prisma/client';
 
 import { InterestTaste, TasteSignal } from './interest-taste';
 import { Test } from '@nestjs/testing';
@@ -10,6 +10,7 @@ import { FeedService, topGifts } from './feed.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { ModerationService } from '../moderation/moderation.service';
 import { MediaService } from '../media/media.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 import {
   RankingCandidate,
   RankingService,
@@ -184,6 +185,8 @@ describe('FeedService', () => {
         mutedPhrases: [] as string[],
       }),
     ),
+    // Nobody is behind the strike gate unless a test says so.
+    uploadGated: jest.fn(() => Promise.resolve(false)),
   };
 
   const relation = () => ({
@@ -242,6 +245,10 @@ describe('FeedService', () => {
       arg: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>),
     ) => (typeof arg === 'function' ? arg(prisma) : Promise.all(arg));
 
+    // The scan queue is only ever enqueued into; the specs below that pass
+    // through a create read it to say a post or comment was queued.
+    const scans = { enqueue: jest.fn(() => Promise.resolve()) };
+
     const moduleRef = await Test.createTestingModule({
       providers: [
         FeedService,
@@ -249,6 +256,7 @@ describe('FeedService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ModerationService, useValue: moderation },
         { provide: DeliveryService, useValue: delivery },
+        { provide: MediaScanQueue, useValue: scans },
       ],
     }).compile();
     return moduleRef.get(FeedService);
@@ -311,6 +319,87 @@ describe('FeedService', () => {
       ).createPost('u', { content: 'hi' });
 
       expect(created.author.avatarUrl).toBe('https://example.test/a.png');
+    });
+  });
+
+  describe('idempotent sends', () => {
+    // A v4 the client could have generated.
+    const requestId = '5f0c9d4e-1111-4222-8333-444455556666';
+
+    const raced = () =>
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+
+    it('answers a repeated post send with the first post, not a second one', async () => {
+      post.findFirst.mockResolvedValue(row('p1'));
+
+      const created = await (
+        await service()
+      ).createPost('u', {
+        content: 'hello',
+        clientRequestId: requestId,
+      });
+
+      expect(created.id).toBe('p1');
+      expect(post.create).not.toHaveBeenCalled();
+    });
+
+    it('does not look for a send id the client never sent', async () => {
+      post.create.mockResolvedValue(row('p1'));
+      await (await service()).createPost('u', { content: 'hello' });
+
+      expect(post.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('answers a send that lost the race for its own id with the post that won', async () => {
+      post.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row('p1'));
+      post.create.mockRejectedValue(raced());
+
+      const created = await (
+        await service()
+      ).createPost('u', {
+        content: 'hello',
+        clientRequestId: requestId,
+      });
+
+      expect(created.id).toBe('p1');
+    });
+
+    it('answers a repeated reply with the first comment', async () => {
+      comment.findFirst.mockResolvedValue(commentRow('c1'));
+      post.findUnique.mockResolvedValue({
+        id: 'p1',
+        authorId: 'u9',
+      } as unknown as { id: string });
+
+      const reply = await (
+        await service()
+      ).addComment('p1', 'u', 'hi', undefined, [], requestId);
+
+      expect(reply.id).toBe('c1');
+      expect(comment.create).not.toHaveBeenCalled();
+    });
+
+    it('answers a reply that lost the race for its own id with the comment that won', async () => {
+      post.findFirst.mockResolvedValue({
+        authorId: 'u9',
+        replyPolicy: 'EVERYONE',
+        content: '',
+      });
+      comment.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(commentRow('c1'));
+      comment.create.mockRejectedValue(raced());
+
+      const reply = await (
+        await service()
+      ).addComment('p1', 'u', 'hi', undefined, [], requestId);
+
+      expect(reply.id).toBe('c1');
     });
   });
 
@@ -571,6 +660,7 @@ describe('FeedService', () => {
         'authorId',
         'commentCount',
         'createdAt',
+        'demotedAt',
         'hashtags',
         'id',
         'impressions',
@@ -630,6 +720,9 @@ describe('FeedService', () => {
             authorId: 'author-9',
             deletedAt: null,
             author: { status: { not: 'BANNED' } },
+            // Held posts are spelled here, since this listing skips
+            // withFilters; the viewer sees none of them.
+            AND: [{ OR: [{ heldAt: null }, { authorId: VIEWER }] }],
           },
         }),
       );
@@ -1019,6 +1112,8 @@ describe('FeedService', () => {
             postId: 'p1',
             parentId: null,
             deletedAt: null,
+            // A held comment waits for its person -- who alone still sees it.
+            OR: [{ heldAt: null }, { authorId: VIEWER }],
             // Nor anything by a banned account.
             author: { status: { not: 'BANNED' } },
           },
@@ -1229,6 +1324,7 @@ describe('FeedService', () => {
           },
           { provide: ModerationService, useValue: moderation },
           { provide: DeliveryService, useValue: new RecordingDelivery() },
+          { provide: MediaScanQueue, useValue: { enqueue: jest.fn() } },
         ],
       }).compile();
 
@@ -1910,7 +2006,8 @@ describe('FeedService', () => {
       const args = post.findMany.mock.calls[0][0] as {
         where: { AND: { id?: { notIn: string[] } }[] };
       };
-      expect(args.where.AND[0].id).toEqual({
+      // AND[0] is the hold clause; what the reader hid comes after it.
+      expect(args.where.AND[1].id).toEqual({
         notIn: ['hidden-1', 'thread-1'],
       });
     });
@@ -1933,9 +2030,14 @@ describe('FeedService', () => {
       };
       // NOT at the clause level: Prisma's NestedStringFilter has no `mode`, so
       // `content: { not: { contains, mode } }` is rejected at query time and
-      // every feed request 500s once a word is muted.
-      expect(args.where.AND[0].NOT).toEqual({
-        content: { contains: 'spoiler', mode: 'insensitive' },
+      // every feed request 500s once a word is muted. AND[0] is the hold.
+      const match = { contains: 'spoiler', mode: 'insensitive' };
+      expect(args.where.AND[1].NOT).toEqual({
+        OR: [
+          { content: match },
+          { noteBody: { not: null, ...match } },
+          { noteTitle: { not: null, ...match } },
+        ],
       });
     });
 
@@ -1957,9 +2059,74 @@ describe('FeedService', () => {
             authorId: 'author-9',
             deletedAt: null,
             author: { status: { not: 'BANNED' } },
+            // Held posts are spelled here, since this listing skips
+            // withFilters; the viewer sees none of them.
+            AND: [{ OR: [{ heldAt: null }, { authorId: VIEWER }] }],
           },
         }),
       );
+    });
+  });
+
+  describe('searchPosts', () => {
+    it('matches every word of the query, not the whole phrase', async () => {
+      // "kyron wallet" has to find "the wallet for Kyron": a whole-phrase
+      // contains would miss it, which is why the search once came back empty
+      // for posts that plainly matched.
+      post.findMany.mockResolvedValue([]);
+
+      await (await service()).searchPosts(VIEWER, { q: 'kyron wallet' });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      // The hold clause leads the AND; the words are the rest.
+      expect(args.where.AND).toEqual([
+        { OR: [{ heldAt: null }, { authorId: VIEWER }] },
+        { content: { contains: 'kyron', mode: 'insensitive' } },
+        { content: { contains: 'wallet', mode: 'insensitive' } },
+      ]);
+    });
+
+    it('caps how many words become filters', async () => {
+      // A pasted paragraph is one query, not a hundred clauses.
+      post.findMany.mockResolvedValue([]);
+
+      const query = Array.from({ length: 12 }, (_, i) => `word${i}`).join(' ');
+      await (await service()).searchPosts(VIEWER, { q: query });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      // Seven words, plus the hold clause ahead of them.
+      expect(args.where.AND).toHaveLength(8 + 1);
+      expect(args.where.AND[0]).toEqual({
+        OR: [{ heldAt: null }, { authorId: VIEWER }],
+      });
+      expect(args.where.AND[8]).toEqual({
+        content: { contains: 'word7', mode: 'insensitive' },
+      });
+    });
+
+    it('keeps the has: link filter beside the words', async () => {
+      post.findMany.mockResolvedValue([]);
+
+      await (
+        await service()
+      ).searchPosts(VIEWER, {
+        q: 'reading list',
+        has: 'link',
+      });
+
+      const args = post.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toEqual([
+        { OR: [{ heldAt: null }, { authorId: VIEWER }] },
+        { content: { contains: 'reading', mode: 'insensitive' } },
+        { content: { contains: 'list', mode: 'insensitive' } },
+        { content: { contains: 'http', mode: 'insensitive' } },
+      ]);
     });
   });
 

@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/screens/notifications_screen.dart
@@ -7,14 +8,16 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 import '../models/notification_model.dart';
+import '../providers/auth_provider.dart';
 import '../providers/notifications_provider.dart';
 import '../routes.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/hairline.dart';
+import '../widgets/list_controls.dart';
 import '../widgets/notification_item.dart';
-import '../widgets/section_tabs.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/kyron_app_bar.dart';
+import 'wallet_transactions_screen.dart';
 
 /// What other people did to your posts and your account.
 ///
@@ -29,9 +32,8 @@ class NotificationsScreen extends ConsumerStatefulWidget {
       _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
-    with SingleTickerProviderStateMixin {
-  /// Null is All. Reposts have no tab of their own and show up under it.
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  /// Null is All. Reposts have no pill of their own and show up under it.
   static const _tabKinds = <NotificationType?>[
     null,
     NotificationType.like,
@@ -40,10 +42,55 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
     NotificationType.follow,
   ];
 
-  late final TabController _tabs = TabController(
-    length: _tabKinds.length,
-    vsync: this,
-  );
+  /// What the filter menu last chose; null is All.
+  NotificationType? _filter;
+
+  /// The pill pressed on top of it, cleared when the menu chooses again --
+  /// the messages screen's arrangement, so every list filters the same way.
+  NotificationType? _chip;
+
+  NotificationType? get _shown => _chip ?? _filter;
+
+  static String _kindName(AppLocalizations l10n, NotificationType? kind) =>
+      switch (kind) {
+        null => l10n.ui('ui_notif_tab_all', 'All'),
+        NotificationType.like => l10n.ui('ui_notif_tab_likes', 'Likes'),
+        NotificationType.comment => l10n.ui('ui_notif_tab_replies', 'Replies'),
+        NotificationType.mention =>
+          l10n.ui('ui_notif_tab_mentions', 'Mentions'),
+        NotificationType.follow => l10n.ui('ui_notif_tab_follows', 'Follows'),
+        _ => l10n.ui('ui_notif_tab_all', 'All'),
+      };
+
+  void _toggle(NotificationType? kind) =>
+      setState(() => _chip = _chip == kind ? null : kind);
+
+  Future<void> _chooseFilter(BuildContext anchor) async {
+    final l10n = AppLocalizations.of(context);
+    // All is left out of the menu because the menu answers null when it is
+    // dismissed, which must not be mistaken for All; the All pill is always
+    // beside the rest. With no kind in force nothing in the menu is ticked,
+    // because no option equals the null current.
+    final picked = await showListFilterMenu<NotificationType?>(
+      context: context,
+      anchor: anchor,
+      title: l10n.ui('ui_dm_filter', 'Filter'),
+      options: const [
+        NotificationType.like,
+        NotificationType.comment,
+        NotificationType.mention,
+        NotificationType.follow,
+      ],
+      current: _filter,
+      label: (kind) => _kindName(l10n, kind),
+      keyOf: (kind) => ValueKey('notif-filter-${kind!.name}'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _filter = picked;
+      _chip = null;
+    });
+  }
 
   @override
   void initState() {
@@ -64,13 +111,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
   }
 
   @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final filtered = _filter != null && _chip == null;
+
     return Scaffold(
       appBar: KyronAppBar(
         leading: IconButton(
@@ -82,25 +126,49 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
       ),
       body: Column(
         children: [
-          SectionTabs(
-            controller: _tabs,
-            labels: [
-              AppLocalizations.of(context).ui('ui_notif_tab_all', 'All'),
-              AppLocalizations.of(context).ui('ui_notif_tab_likes', 'Likes'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_replies', 'Replies'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_mentions', 'Mentions'),
-              AppLocalizations.of(context)
-                  .ui('ui_notif_tab_follows', 'Follows'),
+          ListChipRow(
+            children: [
+              Builder(
+                builder: (anchor) => ListChip(
+                  key: const ValueKey('notifications-filter'),
+                  selected: filtered,
+                  onTap: () => _chooseFilter(anchor),
+                  icon: Iconsax.filter_copy,
+                  label: filtered ? _kindName(l10n, _filter) : null,
+                  tooltip: l10n.ui('ui_dm_filter', 'Filter'),
+                ),
+              ),
+              const SizedBox(width: SpacingTokens.space8),
+              ListChip(
+                key: const ValueKey('notifications-kind-all'),
+                selected: _shown == null,
+                onTap: () => setState(() {
+                  _chip = null;
+                  _filter = null;
+                }),
+                label: _kindName(l10n, null),
+              ),
+              for (final kind in const [
+                NotificationType.like,
+                NotificationType.comment,
+                NotificationType.mention,
+                NotificationType.follow,
+              ]) ...[
+                const SizedBox(width: SpacingTokens.space8),
+                ListChip(
+                  key: ValueKey('notifications-kind-${kind.name}'),
+                  selected: _chip == kind,
+                  onTap: () => _toggle(kind),
+                  label: _kindName(l10n, kind),
+                ),
+              ],
             ],
           ),
+          const SizedBox(height: SpacingTokens.space8),
           Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: [
-                for (final kind in _tabKinds) _NotificationList(kind: kind),
-              ],
+            child: _NotificationList(
+              key: ValueKey(_shown),
+              kind: _shown,
             ),
           ),
         ],
@@ -112,7 +180,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
 class _NotificationList extends ConsumerStatefulWidget {
   final NotificationType? kind;
 
-  const _NotificationList({required this.kind});
+  const _NotificationList({super.key, required this.kind});
 
   @override
   ConsumerState<_NotificationList> createState() => _NotificationListState();
@@ -120,6 +188,11 @@ class _NotificationList extends ConsumerStatefulWidget {
 
 class _NotificationListState extends ConsumerState<_NotificationList> {
   final ScrollController _scroll = ScrollController();
+
+  /// The one row allowed aside, if any, shared by every row in the list. A
+  /// row long-pressed claims it; a long-press on another row -- or a scroll
+  /// of the list -- takes it back.
+  final ValueNotifier<String?> _revealedRow = ValueNotifier(null);
 
   @override
   void initState() {
@@ -131,10 +204,13 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _revealedRow.dispose();
     super.dispose();
   }
 
   void _onScroll() {
+    // A scroll of any kind puts a slid-aside row back where it was.
+    if (_revealedRow.value != null) _revealedRow.value = null;
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     if (position.pixels >= position.maxScrollExtent - 400) {
@@ -142,7 +218,32 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
     }
   }
 
+  /// The reader does not want this row again. The tab it was dismissed from
+  /// let go of it at once; every other loaded tab follows, and the badge is
+  /// recounted. A tab not loaded yet needs none of this -- the server holds
+  /// the dismissal and leaves the row out on its own.
+  Future<void> _delete(NotificationModel row) async {
+    final dismissed = await ref
+        .read(notificationListProvider(widget.kind).notifier)
+        .dismiss(row.id);
+    if (!dismissed || !mounted) return;
+    for (final kind in _NotificationsScreenState._tabKinds) {
+      if (kind == widget.kind) continue;
+      final provider = notificationListProvider(kind);
+      if (!ref.exists(provider)) continue;
+      ref.read(provider.notifier).hide(row.id);
+    }
+    ref.invalidate(unreadNotificationsProvider);
+  }
+
   void _open(NotificationModel row) {
+    if (!financialFeaturesEnabled &&
+        (row.type == NotificationType.gift ||
+            row.type == NotificationType.purchase ||
+            row.type == NotificationType.refund ||
+            row.type == NotificationType.withdrawal)) {
+      return;
+    }
     // Kyron's rows: what was decided is under Account status, and what came
     // of a report is with the rest of the reader's reports. The wallet rows
     // open the wallet, where the balance and the adjustments live.
@@ -156,7 +257,35 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
     }
     if (row.type == NotificationType.purchase ||
         row.type == NotificationType.refund) {
-      Navigator.pushNamed(context, Routes.wallet);
+      final order = row.wallet?.orderId;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => WalletTransactionsScreen(
+            userId: ref.read(currentAuthUserProvider)?.id ?? '',
+            focus: WalletTransactionFocus(
+              orderId: (order == null || order.isEmpty) ? null : order,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (row.type == NotificationType.withdrawal) {
+      final withdrawalId = row.withdrawal?.withdrawalId;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => WalletTransactionsScreen(
+            userId: ref.read(currentAuthUserProvider)?.id ?? '',
+            focus: WalletTransactionFocus(
+              withdrawalId: (withdrawalId == null || withdrawalId.isEmpty)
+                  ? null
+                  : withdrawalId,
+            ),
+          ),
+        ),
+      );
       return;
     }
     // A reply, or something in one: that reply, with its conversation.
@@ -222,6 +351,7 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
         NotificationType.gift ||
         NotificationType.purchase ||
         NotificationType.refund ||
+        NotificationType.withdrawal ||
         null =>
           EmptyState(
             art: EmptyArt.caughtUp,
@@ -327,6 +457,8 @@ class _NotificationListState extends ConsumerState<_NotificationList> {
                   onPost: _hasPost(row) ? () => _openPost(row) : null,
                   onContent:
                       row.commentId == null ? null : () => _openComment(row),
+                  onDelete: () => _delete(row),
+                  reveal: _revealedRow,
                 ),
                 const Hairline(),
               ],

@@ -57,16 +57,16 @@ class TopEdge extends StatelessWidget {
               key: const ValueKey('home-logo'),
               onTap: onLogoTap,
               behavior: HitTestBehavior.opaque,
-              // AppLogo, which draws the mark in its own colours. This used
-              // to be a bare SvgPicture under a `ColorFilter.mode(scheme
-              // .primary, srcIn)`, which flattened a leaf that runs teal into
-              // green down to one flat #4C8FFF -- so the mark at the top of the
-              // home screen was a solid blue shape with none of Kyron's colours
-              // left in it. The path was a parameter with exactly one caller
-              // passing exactly the file AppLogo already names, so it has gone
-              // with it.
-              child: logoBuilder?.call(const AppLogo(size: 32)) ??
-                  const AppLogo(size: 32),
+              // The mark as the artwork has it: the leaf with its gradient
+              // baked in, not the vector. This used to be a bare SvgPicture
+              // under a `ColorFilter.mode(scheme.primary, srcIn)`, which
+              // flattened a leaf that runs teal into green down to one flat
+              // #4C8FFF -- so the mark at the top of the home screen was a
+              // solid blue shape with none of Kyron's colours left in it. The
+              // path was a parameter with exactly one caller passing exactly
+              // the file AppLogo already names, so it has gone with it.
+              child: logoBuilder?.call(const AppLogo.artwork(size: 32)) ??
+                  const AppLogo.artwork(size: 32),
             ),
           ),
 
@@ -81,14 +81,14 @@ class TopEdge extends StatelessWidget {
                   icon: const Icon(Iconsax.search_normal_1_copy, size: 22),
                   tooltip: 'Search',
                   constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
+                    minWidth: 28,
+                    minHeight: 28,
                   ),
                   padding: EdgeInsets.zero,
                 ),
-                // The two used to sit 18 logical pixels apart -- the eight
-                // here plus each button's own five of padding -- which read as
-                // two unrelated controls rather than one pair.
+                // The two read as one pair, but their ripple circles still
+                // must not touch: a 2-pixel gap between the boxes keeps that
+                // true.
                 const SizedBox(width: 2),
                 _NotificationButton(onPressed: onNotificationTap),
               ],
@@ -130,7 +130,7 @@ class _NotificationButton extends ConsumerWidget {
         child: const Icon(Iconsax.notification_copy, size: 22),
       ),
       tooltip: unread == 0 ? 'Notifications' : 'Notifications, $unread unread',
-      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
       padding: EdgeInsets.zero,
     );
   }

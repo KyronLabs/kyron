@@ -806,6 +806,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Adresă de e-mail nouă"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Parolă nouă"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Citește mai mult"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Notă"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titlu (opțional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Începe să scrii…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Postare nouă"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Nu acum"),

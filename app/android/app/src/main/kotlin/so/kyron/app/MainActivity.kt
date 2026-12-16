@@ -88,6 +88,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        PostTranslator.register(flutterEngine.dartExecutor.binaryMessenger)
         // Lenses on video: see LensVideo and lib/services/lens_video.dart.
         LensVideo(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // A lens video's frames, encoded as they are tracked: see LensRecorder.

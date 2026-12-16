@@ -38,7 +38,8 @@ String notificationAction(
       NotificationType.account ||
       NotificationType.report ||
       NotificationType.purchase ||
-      NotificationType.refund =>
+      NotificationType.refund ||
+      NotificationType.withdrawal =>
         '',
     };
 
@@ -134,6 +135,26 @@ String reportedThing(AppLocalizations l10n, ReportTarget? target) =>
     return (
       headline: removed.replaceAll(r'$coins', '$coins'),
       detail: wallet?.orderId,
+    );
+  }
+  final withdrawal = row.withdrawal;
+  if (row.type == NotificationType.withdrawal) {
+    final coins = withdrawal?.coins ?? 0;
+    if (withdrawal?.failed ?? false) {
+      const failed = r'Your withdrawal of $coins coins did not go through';
+      return (
+        headline: l10n
+            .ui('ui_notif_withdrawal_failed', failed)
+            .replaceAll(r'$coins', '$coins'),
+        detail: null,
+      );
+    }
+    const paid = r'Your withdrawal of $coins coins was paid';
+    return (
+      headline: l10n
+          .ui('ui_notif_withdrawal_paid', paid)
+          .replaceAll(r'$coins', '$coins'),
+      detail: null,
     );
   }
   final account = row.account;

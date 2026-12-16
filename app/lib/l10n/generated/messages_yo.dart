@@ -802,6 +802,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Àdírẹ́sì ímeèlì tuntun"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Ọ̀rọ̀ aṣínà tuntun"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Ka síwájú"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Àkọsílẹ̀"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Àkọlé (bí o bá fẹ́)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Bẹ̀rẹ̀ sí í kọ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Ìfiránṣẹ́ tuntun"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Kì í ṣe báyìí"),

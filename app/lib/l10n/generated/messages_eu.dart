@@ -819,6 +819,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Helbide elektroniko berria"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Pasahitz berria"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Irakurri gehiago"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Oharra"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Izenburua (aukerakoa)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Hasi idazten…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Argitalpen berria"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Orain ez"),

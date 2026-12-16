@@ -4,9 +4,6 @@ How Kyron enforces its rules, who can do it, and what the account on the
 other end is told. The code is `api/src/modules/moderation/enforcement.*`,
 `api/src/common/guards/standing.ts`, and in the app
 `app/lib/screens/account_status_screen.dart` and `moderation_screens.dart`.
-What does not exist yet -- machines seeing what humans here only hear about
-through reports -- is set out as a proposal in
-[MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md).
 
 Before this existed, Kyron had a report button and nothing behind it: reports
 were written to a table nobody could read from the app, the account status
@@ -127,7 +124,11 @@ policy should say this** (see below).
 - One per person per thing. A second report from the same person updates the
   first, so a brigade cannot look like a consensus.
 - The queue groups reports by the thing reported, and lists **urgent ones
-  first** (child safety, self-harm, violence), then oldest first.
+  first** (child safety, self-harm, violence), then **cases that jumped the
+  line** -- a burst of reports within an hour, or a post seen widely enough
+  that what is said about it matters now
+  ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md), Phase 5) -- then
+  oldest first.
 - Every report pushes a notification to the team ("A report is waiting", or
   "An urgent report is waiting"). Volume is small today; revisit this when it
   is not.
@@ -212,20 +213,28 @@ holder is held to.
   from view; there is no separate image review. A community chat message's
   pictures are shown on its case (above), and kept when a community
   moderator deletes it; its author deleting it erases them, as it erases the
-  words.
-- **Earlier versions of an edited chat message are kept but not yet shown**
-  on the case. The snapshot is what it said when first reported.
+  words. What a public upload is, though, the machine now asks first: every
+  picture or clip attached to a post, and every profile picture or cover, is
+  matched against a shared hash list of material that cannot be on Kyron
+  before it is stored ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md),
+  Phase 1).
+- **Edited community chat messages are judged on everything they said.** A
+  case about one shows what each edit replaced, oldest first, alongside the
+  snapshot from when it was first reported -- an edit after a report cannot
+  quietly replace the words being judged. There is a limit of ten edits per
+  message; all of them are on the case.
 - **Community moderation is separate.** Community bans (`CommunityBan`) and
   deleting messages in a community's chats are run by each community's own
   moderators and are not covered here ([MESSAGING.md](MESSAGING.md#community-chats)).
   A community chat message deleted by a community moderator keeps its words,
   so a report about it can still be judged.
-- **Staff on an app from before community chats** see a community chat
-  message report as a post, and acting on it fails safely ("No such post"):
-  the app sends the message's id as a post's. Update the app to judge them.
-- **No automatic escalation.** Repeated warnings do not turn into a
-  suspension by themselves. The reviewer sees the account's record on every
-  case and decides.
+- **Escalation proposes, a person confirms.** The record escalates on its
+  own, but never into a restriction: at three decisions that still stand
+  within 180 days, one case is filed proposing that a person looks at the
+  account ([MODERATION_AUTOMATION.md](MODERATION_AUTOMATION.md), Phase 4),
+  and at two removals within 90 days what the account posts waits for its
+  scan. Overturn a decision and it stops counting that moment. Nothing here
+  suspends or bans without a person.
 - **Translated, except the team's own words.** Account status, a case, the
   appeal form, the ban screen, the report form, the rows in Notifications and
   Your reports, and the pushes are in every language the app has, dates

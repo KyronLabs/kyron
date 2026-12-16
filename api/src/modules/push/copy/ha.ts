@@ -33,6 +33,14 @@ export const ha: Copy = {
   mod_removed_reply: 'An cire amsarka.',
   mod_removed_message: "An cire saƙonka a hirar al'umma.",
   mod_removed_other: 'An cire wani abu da ka wallafa.',
+  mod_demoted_post:
+    'Kadan yiwuwar ya keta dokokin, mutanen da ba su da yawa za su ga sakonka.',
+  mod_held_post_up: 'An wallafa sakon ka.',
+  mod_held_reply_up: 'An wallafa amsar ka.',
+  mod_strikes_review:
+    'Akwai yanke shawuka masu maimaitawa a kan asusunka, kuma wani zai sake duba su.',
+  mod_gate_start:
+    'Sai idan yanayi ya shiga tsayin daka, abin da kake wallafa yana dubawa kafin wani ya gani.',
   mod_warned: 'Asusunka yana da gargaɗi.',
   mod_suspended_until: 'An dakatar da asusunka har zuwa {date}.',
   mod_banned: 'An haramta asusunka.',

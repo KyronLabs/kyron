@@ -131,6 +131,7 @@ class _PlayCoinPurchasePanelState extends ConsumerState<PlayCoinPurchasePanel>
   List<ProductDetails> _products = const [];
   String? _selectedProductId;
   _PurchaseMessage? _message;
+  String _playCountry = '—';
   bool _loading = false;
   bool _checking = false;
   bool _buying = false;
@@ -176,6 +177,16 @@ class _PlayCoinPurchasePanelState extends ConsumerState<PlayCoinPurchasePanel>
     if (_currentAccount) setState(() => _message = message);
   }
 
+  Future<String> _readPlayCountry() async {
+    try {
+      const limit = Duration(seconds: 2);
+      final code = await _billing.countryCode().timeout(limit);
+      return RegExp(r'^[A-Z]{2}$').hasMatch(code) ? code : '—';
+    } catch (_) {
+      return '—';
+    }
+  }
+
   Future<void> _load() async {
     if (!_currentAccount || _loading) return;
     setState(() {
@@ -199,6 +210,7 @@ class _PlayCoinPurchasePanelState extends ConsumerState<PlayCoinPurchasePanel>
         _show(_PurchaseMessage.unavailable);
         return;
       }
+      final country = _readPlayCountry();
       final details = await _billing.queryProductDetails(
         catalogue.coinsByProduct.keys.toSet(),
       );
@@ -213,7 +225,10 @@ class _PlayCoinPurchasePanelState extends ConsumerState<PlayCoinPurchasePanel>
           .toList()
         ..sort((a, b) => catalogue.coinsByProduct[a.id]!
             .compareTo(catalogue.coinsByProduct[b.id]!));
+      final playCountry = await country;
+      if (!_currentAccount) return;
       setState(() {
+        _playCountry = playCountry;
         _products = products;
         if (!products.any((product) => product.id == _selectedProductId)) {
           _selectedProductId = products.firstOrNull?.id;
@@ -392,12 +407,19 @@ class _PlayCoinPurchasePanelState extends ConsumerState<PlayCoinPurchasePanel>
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
+        if (_products.isNotEmpty)
+          Text(
+            'Google Play · $_playCountry',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         for (final product in _products) ...[
           const Hairline(),
           CoinPackOption(
             coins: _catalogue!.coinsByProduct[product.id]!,
             label: widget.coins(_catalogue!.coinsByProduct[product.id]!),
-            price: product.price,
+            price: product.price.contains(product.currencyCode)
+                ? product.price
+                : '${product.price} ${product.currencyCode}',
             selected: product.id == _selectedProductId,
             onTap: blocked
                 ? null

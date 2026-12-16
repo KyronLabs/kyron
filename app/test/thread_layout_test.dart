@@ -77,6 +77,17 @@ void main() {
       final t = capBranches([c('a', replies: 12)]);
       expect(ids(t), ['a']);
     });
+
+    test('a reply still going out is never the one folded away', () {
+      final t = capBranches([
+        c('a', replies: 3),
+        c('b', parent: 'a'),
+        c('live', parent: 'a'),
+        c('inflight', parent: 'a').copyWith(sendState: PostSendState.sending),
+      ]);
+
+      expect(ids(t), contains('inflight'));
+    });
   });
 
   group('buildThreadLayout', () {

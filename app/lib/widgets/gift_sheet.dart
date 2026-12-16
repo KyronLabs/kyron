@@ -1,4 +1,5 @@
 // lib/widgets/gift_sheet.dart
+import '../config/financial_features.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -83,6 +84,7 @@ abstract final class GiftSheet {
     GiftTarget target, {
     required void Function(SentGift sent) onSent,
   }) async {
+    if (!financialFeaturesEnabled) return;
     final outcome = await _show(heart, target);
     if (outcome == null) return;
     // Scrolled away or closed while the sheet was up: nothing to fly to.

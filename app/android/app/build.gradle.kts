@@ -149,6 +149,11 @@ android {
 
     packaging {
         jniLibs {
+            // Compress native libraries in standalone APKs, including ABI splits.
+            // Leave the Play bundle on its normal packaging path.
+            if (gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("assemble") }) {
+                useLegacyPackaging = true
+            }
             // Empty for the universal APK, which drops nothing.
             excludes += kyronDroppedAbis.map { "lib/$it/**" }
         }
@@ -174,6 +179,8 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     // enableEdgeToEdge() in MainActivity. It came in androidx.activity 1.8;
     // named here rather than left to whichever version the plugins happen to
     // pull in.

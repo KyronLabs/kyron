@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { walletEnabled } from './common/guards/wallet.guard';
 import { AppModule } from './app.module';
 import {
   FastifyAdapter,
@@ -60,7 +61,12 @@ async function bootstrap() {
     // useLogger() is ever reached, so buffered records are dropped and the boot
     // fails in total silence. Unbuffered costs some log ordering at startup and
     // buys knowing why the process died.
-    { bufferLogs: false },
+    //
+    // rawBody keeps the exact request bytes on the request: some payout
+    // providers sign the bytes they sent, and a re-serialised body never
+    // matches its own signature. Nest registers its own JSON parser for this
+    // during create(), so a hand-rolled replacement would collide with it.
+    { bufferLogs: false, rawBody: true },
   );
 
   app.useLogger(['error', 'warn', 'log', 'debug', 'verbose']);
@@ -95,9 +101,25 @@ async function bootstrap() {
       fieldSize: 1_000_000,
       fields: 10,
       fileSize: MediaService.maxBytes,
-      files: 1,
+      // A clip and the still the composer made of it, in one request. Two
+      // files is also two anywhere else, and the handlers that want one read
+      // one and drop the rest.
+      files: 2,
     },
   });
+
+  // A clip arriving in chunks travels as raw bytes, one acknowledged chunk
+  // per request, and Fastify's default body ceiling of one megabyte would
+  // refuse those before any handler saw them. The parser is given the same
+  // ceiling the upload advertises, so an oversized chunk is one request
+  // refused, not a body the client cannot explain.
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: MediaService.maxBytes },
+    (_req: unknown, body: Buffer, done: (err: null, body: Buffer) => void) =>
+      done(null, body),
+  );
 
   await app.register(rateLimit, {
     // Read and validated in one place. Passing `config.get<number>(...)`
@@ -190,6 +212,11 @@ async function bootstrap() {
   // reads as a loopback-only bind and is the first thing anyone checks when a
   // platform reports the app is not reachable on 0.0.0.0.
   logger.log(`🚀 Kyron API (Fastify) listening on 0.0.0.0:${port}`);
+  logger.log(
+    walletEnabled()
+      ? 'User wallet endpoints enabled.'
+      : 'User wallet, gifting, purchases and payouts disabled.',
+  );
   // Said at boot so a deploy's logs show whether staff tools are guarded.
   logger.log(
     secondFactorRequired()

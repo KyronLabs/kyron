@@ -246,100 +246,121 @@ export class CreatorEarningsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const lockedCreator = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM "User" WHERE id = ${input.creatorId}::uuid FOR UPDATE
-      `;
-      if (lockedCreator.length === 0) {
-        throw new NotFoundException('Creator account not found.');
-      }
-      const existing = await tx.creatorEarningReservation.findUnique({
-        where: { idempotencyKey: input.idempotencyKey },
-        include: { lines: true },
-      });
-      if (existing) {
-        if (
-          existing.creatorId !== input.creatorId ||
-          existing.amount !== input.amount
-        ) {
-          throw new ConflictException(
-            'The reservation idempotency key was already used for another request.',
-          );
-        }
-        return existing;
-      }
+    return this.prisma.$transaction((tx) =>
+      this.reserveWithinTransaction(tx, input),
+    );
+  }
 
-      const candidates = await tx.$queryRaw<ReservationCandidate[]>`
-        SELECT
-          e."id",
-          e."amount",
-          COALESCE((
-            SELECT SUM(l."amount")
-            FROM "CreatorEarningReservationLine" l
-            JOIN "CreatorEarningReservation" r ON r."id" = l."reservationId"
-            WHERE l."earningId" = e."id"
-              AND ${countedReservation(now)}
-          ), 0)::int AS "reservedAmount"
-        FROM "CreatorEarning" e
-        WHERE e."creatorId" = ${input.creatorId}::uuid
-          AND e."withdrawable" = TRUE
-          AND e."availableAt" <= ${now}
-          AND NOT EXISTS (
-            SELECT 1 FROM "CreatorEarningHold" h
-            WHERE h."earningId" = e."id" AND h."releasedAt" IS NULL
-          )
-        ORDER BY e."availableAt" ASC, e."createdAt" ASC, e."id" ASC
-        FOR UPDATE OF e
-      `;
-
-      let remaining = input.amount;
-      const allocations: Array<{ earningId: string; amount: number }> = [];
-      for (const candidate of candidates) {
-        const available = candidate.amount - Number(candidate.reservedAmount);
-        if (available <= 0) continue;
-        const allocated = Math.min(available, remaining);
-        allocations.push({ earningId: candidate.id, amount: allocated });
-        remaining -= allocated;
-        if (remaining === 0) break;
-      }
-      if (remaining > 0) {
-        throw new BadRequestException(
-          'The creator does not have enough available withdrawable earnings.',
+  /**
+   * The reservation body of `reserve`, usable inside a caller's transaction
+   * so a withdrawal re-quote can release an expired reservation and reserve
+   * the same coins afresh atomically: if the creator's earnings no longer
+   * cover the amount, the whole surrounding transaction rolls back.
+   */
+  async reserveWithinTransaction(
+    tx: Tx,
+    input: {
+      creatorId: string;
+      amount: number;
+      idempotencyKey: string;
+      expiresAt?: Date;
+      actorId?: string;
+      now?: Date;
+    },
+  ) {
+    const now = input.now ?? new Date();
+    const lockedCreator = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "User" WHERE id = ${input.creatorId}::uuid FOR UPDATE
+    `;
+    if (lockedCreator.length === 0) {
+      throw new NotFoundException('Creator account not found.');
+    }
+    const existing = await tx.creatorEarningReservation.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+      include: { lines: true },
+    });
+    if (existing) {
+      if (
+        existing.creatorId !== input.creatorId ||
+        existing.amount !== input.amount
+      ) {
+        throw new ConflictException(
+          'The reservation idempotency key was already used for another request.',
         );
       }
+      return existing;
+    }
 
-      const reservation = await tx.creatorEarningReservation.create({
-        data: {
-          creatorId: input.creatorId,
-          idempotencyKey: input.idempotencyKey,
+    const candidates = await tx.$queryRaw<ReservationCandidate[]>`
+      SELECT
+        e."id",
+        e."amount",
+        COALESCE((
+          SELECT SUM(l."amount")
+          FROM "CreatorEarningReservationLine" l
+          JOIN "CreatorEarningReservation" r ON r."id" = l."reservationId"
+          WHERE l."earningId" = e."id"
+            AND ${countedReservation(now)}
+        ), 0)::int AS "reservedAmount"
+      FROM "CreatorEarning" e
+      WHERE e."creatorId" = ${input.creatorId}::uuid
+        AND e."withdrawable" = TRUE
+        AND e."availableAt" <= ${now}
+        AND NOT EXISTS (
+          SELECT 1 FROM "CreatorEarningHold" h
+          WHERE h."earningId" = e."id" AND h."releasedAt" IS NULL
+        )
+      ORDER BY e."availableAt" ASC, e."createdAt" ASC, e."id" ASC
+      FOR UPDATE OF e
+    `;
+
+    let remaining = input.amount;
+    const allocations: Array<{ earningId: string; amount: number }> = [];
+    for (const candidate of candidates) {
+      const available = candidate.amount - Number(candidate.reservedAmount);
+      if (available <= 0) continue;
+      const allocated = Math.min(available, remaining);
+      allocations.push({ earningId: candidate.id, amount: allocated });
+      remaining -= allocated;
+      if (remaining === 0) break;
+    }
+    if (remaining > 0) {
+      throw new BadRequestException(
+        'The creator does not have enough available withdrawable earnings.',
+      );
+    }
+
+    const reservation = await tx.creatorEarningReservation.create({
+      data: {
+        creatorId: input.creatorId,
+        idempotencyKey: input.idempotencyKey,
+        amount: input.amount,
+        expiresAt: input.expiresAt ?? null,
+      },
+    });
+    await tx.creatorEarningReservationLine.createMany({
+      data: allocations.map((line) => ({
+        reservationId: reservation.id,
+        earningId: line.earningId,
+        amount: line.amount,
+      })),
+    });
+    await tx.financialAuditEvent.create({
+      data: {
+        actorId: input.actorId ?? input.creatorId,
+        eventType: 'CREATOR_EARNINGS_RESERVED',
+        subjectType: 'CREATOR_EARNING_RESERVATION',
+        subjectId: reservation.id,
+        requestId: input.idempotencyKey,
+        metadata: {
           amount: input.amount,
-          expiresAt: input.expiresAt ?? null,
+          allocationCount: allocations.length,
         },
-      });
-      await tx.creatorEarningReservationLine.createMany({
-        data: allocations.map((line) => ({
-          reservationId: reservation.id,
-          earningId: line.earningId,
-          amount: line.amount,
-        })),
-      });
-      await tx.financialAuditEvent.create({
-        data: {
-          actorId: input.actorId ?? input.creatorId,
-          eventType: 'CREATOR_EARNINGS_RESERVED',
-          subjectType: 'CREATOR_EARNING_RESERVATION',
-          subjectId: reservation.id,
-          requestId: input.idempotencyKey,
-          metadata: {
-            amount: input.amount,
-            allocationCount: allocations.length,
-          },
-        },
-      });
-      return tx.creatorEarningReservation.findUniqueOrThrow({
-        where: { id: reservation.id },
-        include: { lines: true },
-      });
+      },
+    });
+    return tx.creatorEarningReservation.findUniqueOrThrow({
+      where: { id: reservation.id },
+      include: { lines: true },
     });
   }
 

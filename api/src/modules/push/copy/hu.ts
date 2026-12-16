@@ -34,6 +34,14 @@ export const hu: Copy = {
   mod_removed_message:
     'A közösségi csevegőben küldött üzenetedet eltávolítottuk.',
   mod_removed_other: 'Eltávolítottunk valamit, amit közzétettél.',
+  mod_demoted_post:
+    'Kevesebb ember látja a bejegyzésedet, amíg az esetleg szabályt szeghet.',
+  mod_held_post_up: 'A bejegyzésed már látható.',
+  mod_held_reply_up: 'A válaszod már látható.',
+  mod_strikes_review:
+    'A fiókodon ismétlődő döntések szerepelnek, és egy személy áttekinti őket.',
+  mod_gate_start:
+    'Amíg a dolgok lecsillapodnak, az, amit közzéteszel, ellenőrzésen esik át, mielőtt más is látná.',
   mod_warned: 'A fiókod figyelmeztetést kapott.',
   mod_suspended_until: 'A fiókod {date}-ig fel van függesztve.',
   mod_banned: 'A fiókodat letiltottuk.',

@@ -20,9 +20,113 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+
+## [0.1.77] - 2026-12-16
+- **Record at your own pace.** Pause and continue voice posts and messages. Tap Stop to listen and scrub through your recording before you share it.
+- **Write longer posts with Notes.** Format your text, highlight a passage and choose a paper colour. Find saved drafts beside Post.
+- **More control in chat.** Send a voice note that opens once or mute notifications from the conversation profile.
+
+## [0.1.76] - 2026-12-15
+- **Voice posts and messages.** Pause and continue a recording, then tap Stop to listen before you share it.
+- **Simpler controls.** Wallet and gifts are turned off in this build. Tap the heart to like a post or comment.
+
+## [0.1.75] - 2026-12-15
+- **Pause and resume voice recordings.** Take a break while recording a post or message, then pick up where you left off.
+- **Listen before sharing.** Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat.
+- **Consistent chat controls.** View once and Mute notifications now use the same switch as Settings.
+
+## [0.1.74] - 2026-12-15
+- **Read Notes more easily.** Short Notes fit their text. Longer previews show Read more. The default typeface is now serif, and highlights have rounded, slanted ends.
+- **See where authors are from.** Post details show the country and flag beside the timestamp when the author shares a country.
+- **View once.** Opened photos and videos shrink into a small blurred message bubble.
+- **Smoother animation.** The swirls on Get verified now loop seamlessly.
+
+## [0.1.73] - 2026-12-15
+- **Format your Notes.** Select text to change its font, size or colour. Add bold, italics, underline or highlights.
+- **Choose from five solid papers.** New Notes start on Classic Grey. You can switch colours while writing.
+
+## [0.1.72] - 2026-12-14
+- **Write a Note.** Open Post, tap More and choose Note to share longer stories with a paper style or gradient.
+- **Find drafts beside Post.** The document icon opens your saved drafts. GIFs, hashtags and tagging are in More.
+
+## [0.1.71] - 2026-12-13
+- Wallet receipts put the amount first. Tap the copy icon in the black and red footer to copy the transaction reference.
+- The Get verified button keeps shimmering while the sidebar is open.
+
+## [0.1.70] - 2026-12-12
+- Behind-the-scenes internal build: the creator payout system's ledger, withdrawal approvals and payout reconciliation had a full security-audit pass. Nothing moves differently on your screen yet.
+
+## [0.1.69] - 2026-12-11
+- The sidebar retries when your profile is offline, and Settings uses the blue-grey Dim palette.
+- Get verified opens a separate eligibility checklist and application.
+- Opened view-once photos and videos collapse into a small italic receipt.
+
+## [0.1.68] - 2026-12-10
+- An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it -- the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.
+- The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.
+
+## [0.1.67] - 2026-12-10
+- Kyron now checks what goes up before it lands: uploads are matched against a shared list of material that cannot be here, posts and comments are scanned once stored, and anything the machine half-doubts either waits for a person or quietly loses reach -- its author always sees their own post either way.
+- Accounts that keep breaking the rules earn a look from the team, not an automatic punishment: decisions add up to strikes, and enough of them put what the account posts in front of a person first.
+- A burst of reports, or a reported post seen widely enough, jumps ahead in the review queue -- and the team's screens say why.
+- When a held post or reply is let go, its author is told it is up; until then they see it marked "being checked" wherever it appears, and a reader sees nothing at all.
+- A dropped network no longer restarts a clip: uploads resume a piece at a time from where they stopped.
+
+## [0.1.66] - 2026-12-09
+- Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.
+- The moments that matter -- sending a post, requesting a withdrawal, sharing your profile, picking an interest -- each have a feel of their own.
+
+## [0.1.65] - 2026-12-09
+- Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.
+- Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.
+
+## [0.1.64] - 2026-12-09
+- Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.
+- Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.
+- Notification tabs are pills now, like the messages screen's, with a filter menu beside them.
+- A notification's Delete stays hidden until you long-press the row, and it wears the like's red.
+- Tapping above the "Add an interest" sheet now closes it.
+
+## [0.1.63] - 2026-12-09
+- Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.
+- Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.
+- Bottomsheets now open with their titles at full size, and the Kyron toggle -- the Data Saver one -- replaces the system switch across settings, its on-state wearing the theme colour.
+- Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.
+
+## [0.1.62] - 2026-12-07
+- A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.
+- The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.
+- Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier -- MTN MoMo, Telecel Cash or AirtelTigo Cash -- instead of a bare reference.
+
+## [0.1.61] - 2026-12-07
+- The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.
+- The withdrawal sheet names where the payout goes and no longer lists the same destination twice.
+- Gift earnings in the transactions list carry the 100-coin icon.
+
+## [0.1.60] - 2026-12-07
+- The Payouts screen loads the withdrawal history again instead of showing a Retry button.
+- Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.
+- Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.
+
+## [0.1.59] - 2026-12-06
+- The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.
+
+## [0.1.58] - 2026-12-06
+- Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.
+
+## [0.1.57] - 2026-12-06
+- Tapping a purchase or refund notification now opens that transaction's detail screen directly, instead of the Wallet.
+- The transaction detail screen shows the quantity and the total charged including tax for a Play order, with Google's own purchase time.
+- The Wallet, the Transactions list and the transaction detail screen all refresh with a pull; the Wallet's refresh button is gone.
+
+## [0.1.56] - 2026-12-06
+- The wallet's Transactions list shows Play orders with their status and refund adjustments as rows of their own. Each transaction opens a detail screen with the date, the Play order, the adjustment reference, and the refund standing.
+- A purchase that hasn't been touched can request a refund on Google Play straight from its detail screen; any coin use from the account after the purchase ends its refund eligibility.
+- Wallet notification rows are green for a purchase and red for a refund.
+
+## [0.1.55] - 2026-12-06
 ### Added
-- **A plan for sending that does not wait.** [docs/SENDING.md](docs/SENDING.md) diagnoses why the Post button stays disabled while attachments upload (`canPost` and `_canSend` both require `!isUploading`) and lays out the fix in four phases: press Post whenever, an outbox that survives leaving the composer, honest states for the reader (sending, being checked, held), and a slimmer upload request. It joins the moderation hold states from docs/MODERATION_AUTOMATION.md and keeps the Messages section out of every automated check.
-- **A design proposal for automated moderation.** [docs/MODERATION_AUTOMATION.md](docs/MODERATION_AUTOMATION.md) sets out how the large platforms keep humans off almost all of their volume -- hash matching, classifiers, demotion, escalation -- and the five phases by which Kyron would join its decisions, appeals and record onto that funnel. Nothing is built yet; it is a proposal.
+- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
 
 ## [0.1.53] - 2026-12-06
 ### Added
@@ -2495,7 +2599,28 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.53...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.74...HEAD
+[0.1.74]: https://github.com/KyronLabs/kyron/compare/v0.1.73...v0.1.74
+[0.1.73]: https://github.com/KyronLabs/kyron/compare/v0.1.72...v0.1.73
+[0.1.72]: https://github.com/KyronLabs/kyron/compare/v0.1.71...v0.1.72
+[0.1.71]: https://github.com/KyronLabs/kyron/compare/v0.1.70...v0.1.71
+[0.1.70]: https://github.com/KyronLabs/kyron/compare/v0.1.69...v0.1.70
+[0.1.69]: https://github.com/KyronLabs/kyron/compare/v0.1.68...v0.1.69
+[0.1.68]: https://github.com/KyronLabs/kyron/compare/v0.1.67...v0.1.68
+[0.1.67]: https://github.com/KyronLabs/kyron/compare/v0.1.66...v0.1.67
+[0.1.66]: https://github.com/KyronLabs/kyron/compare/v0.1.65...v0.1.66
+[0.1.65]: https://github.com/KyronLabs/kyron/compare/v0.1.64...v0.1.65
+[0.1.64]: https://github.com/KyronLabs/kyron/compare/v0.1.63...v0.1.64
+[0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
+[0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
+[0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
+[0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
+[0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
+[0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58
+[0.1.57]: https://github.com/KyronLabs/kyron/compare/v0.1.56...v0.1.57
+[0.1.56]: https://github.com/KyronLabs/kyron/compare/v0.1.55...v0.1.56
+[0.1.55]: https://github.com/KyronLabs/kyron/compare/v0.1.54...v0.1.55
+[0.1.54]: https://github.com/KyronLabs/kyron/compare/v0.1.53...v0.1.54
 [0.1.53]: https://github.com/KyronLabs/kyron/compare/v0.1.52...v0.1.53
 [0.1.52]: https://github.com/KyronLabs/kyron/compare/v0.1.51...v0.1.52
 [0.1.51]: https://github.com/KyronLabs/kyron/compare/v0.1.50...v0.1.51

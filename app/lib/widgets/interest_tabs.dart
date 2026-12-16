@@ -2,6 +2,7 @@ import '../l10n/app_localizations.dart';
 
 // lib/widgets/interest_tabs.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -11,6 +12,7 @@ import '../providers/explore_provider.dart';
 import '../providers/feed_provider.dart';
 
 import 'empty_state.dart';
+import 'app_sheet.dart';
 import 'skeleton.dart';
 
 // State management
@@ -127,8 +129,13 @@ class _InterestTabsState extends ConsumerState<InterestTabs> {
                 return _TabPill(
                   label: _localizedTabLabel(context, tab),
                   isActive: tab == selected,
-                  onTap: () =>
-                      ref.read(selectedFeedTabProvider.notifier).state = tab,
+                  onTap: () {
+                    // The pill you are on stays silent; a pill only ticks
+                    // when the feed under it changes.
+                    if (tab == selected) return;
+                    HapticFeedback.selectionClick();
+                    ref.read(selectedFeedTabProvider.notifier).state = tab;
+                  },
                 );
               },
             ),
@@ -291,6 +298,11 @@ class _AddInterestSheetState extends ConsumerState<AddInterestSheet> {
     final scheme = Theme.of(context).colorScheme;
 
     return DraggableScrollableSheet(
+      // Not expanded: expanded, the sheet's own box covers the whole screen
+      // whether or not the drawn sheet does, and a tap on the dimmed part
+      // above it landed on nothing. Small, the tap reaches the modal barrier
+      // and closes the sheet, the way every other sheet here closes.
+      expand: false,
       initialChildSize: 0.6,
       minChildSize: 0.4,
       maxChildSize: 0.95,
@@ -331,16 +343,9 @@ class _AddInterestSheetState extends ConsumerState<AddInterestSheet> {
             // title takes its natural width, so at a large text size it
             // pushes Done off the edge of the sheet.
             Expanded(
-              child: Text(
+              child: SheetTitle(
                 AppLocalizations.of(context)
                     .ui('interest_add', 'Add an interest'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: TypographyTokens.fontSize5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
               ),
             ),
             TextButton(

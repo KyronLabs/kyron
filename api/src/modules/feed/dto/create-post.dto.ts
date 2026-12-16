@@ -5,6 +5,9 @@ import {
   IsArray,
   IsEnum,
   IsInt,
+  IsIn,
+  IsObject,
+  Matches,
   IsOptional,
   IsString,
   IsUUID,
@@ -101,7 +104,46 @@ export class CreatePollDto {
   durationMinutes!: number;
 }
 
+export class PostNoteDto {
+  @IsString()
+  @MaxLength(160)
+  title!: string;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(100000)
+  body!: string;
+
+  @IsIn([
+    'classic',
+    'sticky',
+    'stationery',
+    'aurora',
+    'sunset',
+    'midnight',
+    'graphite',
+    'pine',
+    'lemon',
+    'cream',
+  ])
+  paper!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12289)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(100161, { each: true })
+  format?: number[];
+}
+
 export class CreatePostDto {
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PostNoteDto)
+  note?: PostNoteDto;
+
   // Not IsNotEmpty: a post carrying only an image is a post. The service
   // rejects one that is empty *and* unattached.
   @IsString()
@@ -141,6 +183,15 @@ export class CreatePostDto {
   @ValidateNested()
   @Type(() => CreatePollDto)
   poll?: CreatePollDto;
+
+  /**
+   * The client's id for one send. A retry of the same send -- a timeout whose
+   * answer may or may not have landed -- carries the same id and meets the
+   * first post rather than a second one.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'clientRequestId must be a UUID.' })
+  clientRequestId?: string;
 
   // authorId used to be accepted here. With the route unguarded that let any
   // caller post as any user by naming them in the body; the author now comes

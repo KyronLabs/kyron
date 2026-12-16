@@ -1,3 +1,4 @@
+import 'package:kyron_app/config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -22,6 +23,7 @@ PostComment _reply({
   bool liked = false,
   bool saved = false,
   List<String> topGifts = const [],
+  bool held = false,
 }) =>
     PostComment(
       id: 'c1',
@@ -34,6 +36,7 @@ PostComment _reply({
       liked: liked,
       saved: saved,
       topGifts: topGifts,
+      held: held,
     );
 
 Future<void> _pump(
@@ -59,6 +62,9 @@ Future<void> _pump(
     );
 
 void main() {
+  setUp(() => debugFinancePreview = true);
+  tearDown(() => debugFinancePreview = false);
+
   group('a reply the post author liked', () {
     testWidgets("carries the author's face beside the menu", (tester) async {
       await _pump(tester, _reply(authorLike: _author));
@@ -75,6 +81,21 @@ void main() {
       await _pump(tester, _reply());
 
       expect(find.byType(AuthorLikedBadge), findsNothing);
+    });
+  });
+
+  group("a reply the team is holding, on its author's own screen", () {
+    testWidgets('says quietly that it is being checked', (tester) async {
+      await _pump(tester, _reply(held: true));
+
+      expect(find.text('Being checked by the team'), findsOneWidget);
+      expect(find.byIcon(Iconsax.clock_copy), findsOneWidget);
+    });
+
+    testWidgets('and a reply that is not held says nothing', (tester) async {
+      await _pump(tester, _reply());
+
+      expect(find.text('Being checked by the team'), findsNothing);
     });
   });
 
@@ -169,12 +190,12 @@ void main() {
       expect(find.byIcon(Iconsax.archive_tick), findsOneWidget);
     });
 
-    testWidgets('holding the heart does not open gifts', (tester) async {
+    testWidgets('holding the heart opens the gift sheet', (tester) async {
       var held = 0;
       await _pump(tester, _reply(), onGift: (_) => held++);
 
       await tester.longPress(find.byIcon(Iconsax.heart_copy));
-      expect(held, 0);
+      expect(held, 1);
     });
 
     testWidgets("wears the reply's gifts on its heart", (tester) async {

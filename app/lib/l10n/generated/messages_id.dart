@@ -800,6 +800,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Alamat email baru"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Kata sandi baru"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Baca selengkapnya"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Catatan"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Judul (opsional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Mulai menulis…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Postingan baru"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Jangan sekarang"),

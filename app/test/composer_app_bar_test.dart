@@ -5,6 +5,7 @@ import 'package:kyron_app/providers/api_client_provider.dart';
 import 'package:kyron_app/providers/composer_provider.dart';
 import 'package:kyron_app/services/api_client.dart';
 import 'package:kyron_app/screens/composer_screen.dart';
+import 'package:kyron_app/widgets/action_button.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,6 +57,17 @@ void main() {
     );
   });
 
+  testWidgets('Close and Post share the page margins', (tester) async {
+    await open(tester);
+    final bar = tester.getRect(find.byType(AppBar));
+    final icon = find.descendant(
+      of: find.byTooltip('Close'),
+      matching: find.byType(Icon),
+    );
+    expect(tester.getRect(icon).left - bar.left, 16);
+    expect(bar.right - tester.getRect(find.byType(ActionButton)).right, 16);
+  });
+
   testWidgets('Post is on the bar and can be seen', (tester) async {
     await open(tester);
 
@@ -77,7 +89,7 @@ void main() {
   ) async {
     await open(tester);
 
-    final drafts = tester.getRect(find.text('Drafts'));
+    final drafts = tester.getRect(find.byTooltip('Drafts'));
     final close = tester.getRect(find.byTooltip('Close'));
     final post = tester.getRect(find.text('Post'));
 

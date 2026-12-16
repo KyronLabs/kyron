@@ -33,6 +33,14 @@ export const es: Copy = {
   mod_removed_reply: 'Se eliminó tu respuesta.',
   mod_removed_message: 'Se eliminó tu mensaje en un chat de comunidad.',
   mod_removed_other: 'Se eliminó algo que publicaste.',
+  mod_demoted_post:
+    'Menos personas verán tu publicación mientras pueda incumplir las normas.',
+  mod_held_post_up: 'Tu publicación ya está publicada.',
+  mod_held_reply_up: 'Tu respuesta ya está publicada.',
+  mod_strikes_review:
+    'Hay decisiones repetidas en tu cuenta y una persona las revisará.',
+  mod_gate_start:
+    'Hasta que las cosas se calmen, lo que publicas se revisa antes de que nadie más lo vea.',
   mod_warned: 'Tu cuenta tiene una advertencia.',
   mod_suspended_until: 'Tu cuenta está suspendida hasta el {date}.',
   mod_banned: 'Tu cuenta ha sido bloqueada.',

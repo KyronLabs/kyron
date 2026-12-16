@@ -25,7 +25,7 @@ Kyron remains a modular monolith:
 - Prisma owns API-managed relational schema.
 - Supabase PostgreSQL remains the database.
 - Google Play is the first Android coin-purchase channel.
-- Bank payout provider selection is deferred; the model must not bind Kyron to an unselected vendor.
+- Bachs is the sole external payout provider (see `BACHS_PAYOUTS.md`); Paystack was rejected by its Acceptable Use Policy and is removed entirely, with no fallback or dormant integration.
 
 No separate financial microservice is introduced in this phase.
 
@@ -48,7 +48,7 @@ its currency. A phone's language and a Kyron profile location can differ from
 the tester's Play storefront. The app only offers products returned by both
 Google Play and Kyron's server catalogue.
 
-| Play product ID | Coins | Ghana reference price for Closed testing |
+| Play product ID | Coins | Base price input (GHS, before regional adjustments) |
 | --- | ---: | ---: |
 | `coins_100` | 100 | GH₵6 |
 | `coins_500` | 500 | GH₵30 |
@@ -58,9 +58,10 @@ The starter pack covers 20 Sparks at 5 coins each, 10 Roses at 10 coins
 each, or one Rocket at 100 coins. The gift catalogue sets coin costs
 for new gifts. Previously sent gifts retain their recorded coin amounts.
 
-Before activating test offers, confirm the testers' Play storefronts, including
-Türkiye and the applicable Congo storefronts. Review the local price and
-availability for each supported storefront in Play Console. Use matching
+Kyron targets every supported Play storefront. Display Google's localized
+price and currency for the buyer's storefront. Before activation, review
+availability, taxes and rounding across all regions. Check that larger packs
+cost no more per coin than smaller packs in each region. Use matching
 `productId` and `coins` values in the test API's `GOOGLE_PLAY_COIN_PRODUCTS`
 catalogue and verify the purchase with a Play-installed build and a license
 tester account. Check a supported storefront, a storefront with no offers,

@@ -213,6 +213,11 @@ class ViewOnce {
   /// Deleted, or too old to open. Nothing to open.
   final bool gone;
 
+  /// Where the sender's own copy sits on disk, while the file is still
+  /// there. Never from the wire: only the sending device knows it, and the
+  /// bubble blurs the real thing only while it lasts.
+  final String? localPath;
+
   const ViewOnce({
     required this.kind,
     this.duration,
@@ -221,6 +226,7 @@ class ViewOnce {
     this.openedCount = 0,
     this.recipients = 1,
     this.gone = false,
+    this.localPath,
   });
 
   /// From a message that says it is one. Its attachment carries no address,
@@ -261,6 +267,7 @@ class ViewOnce {
         openedCount: openedCount ?? this.openedCount,
         recipients: recipients,
         gone: gone ?? this.gone,
+        localPath: localPath,
       );
 }
 
@@ -407,6 +414,12 @@ class DirectMessage {
   /// it resolves the quote itself; see `ThreadState.answered`.
   final String? replyToId;
 
+  /// The client id the sender's send queue minted for it, echoed back on
+  /// everything the server holds. What lets a thread holding the optimistic
+  /// bubble of a send still in flight recognise the server's copy of the same
+  /// message, and never show one message twice.
+  final String? clientRequestId;
+
   /// Who reacted, and with what. One each at most.
   final List<MessageReaction> reactions;
 
@@ -443,6 +456,7 @@ class DirectMessage {
     this.linkCard,
     this.once,
     this.event,
+    this.clientRequestId,
   });
 
   bool get viewOnce => once != null;
@@ -469,6 +483,7 @@ class DirectMessage {
         seen: json['seen'] == true,
         media: PostMedia.listFrom(json['media']),
         replyToId: json['replyToId'] as String?,
+        clientRequestId: json['clientRequestId'] as String?,
         reactions: MessageReaction.listFrom(json['reactions']),
         linkCardRaw: json['linkCard'] as String?,
         keyShares: KeyShare.listFrom(json['keyShares']),
@@ -488,6 +503,7 @@ class DirectMessage {
     List<MessageReaction>? reactions,
     MessageLinkCard? linkCard,
     ViewOnce? once,
+    String? clientRequestId,
   }) =>
       DirectMessage(
         id: id,
@@ -508,6 +524,7 @@ class DirectMessage {
         linkCard: linkCard ?? this.linkCard,
         once: once ?? this.once,
         event: event,
+        clientRequestId: clientRequestId ?? this.clientRequestId,
       );
 }
 

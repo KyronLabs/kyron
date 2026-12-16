@@ -825,6 +825,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("പുതിയ ഇമെയിൽ വിലാസം"),
       "newPassword": MessageLookupByLibrary.simpleMessage("പുതിയ പാസ്‌വേഡ്"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("കൂടുതൽ വായിക്കുക"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("കുറിപ്പ്"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("തലക്കെട്ട് (നിർബന്ധമില്ല)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("എഴുതാൻ തുടങ്ങൂ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("പുതിയ പോസ്റ്റ്"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ഇപ്പോൾ വേണ്ട"),

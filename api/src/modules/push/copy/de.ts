@@ -34,6 +34,14 @@ export const de: Copy = {
   mod_removed_message:
     'Deine Nachricht in einem Community-Chat wurde entfernt.',
   mod_removed_other: 'Etwas, das du gepostet hast, wurde entfernt.',
+  mod_demoted_post:
+    'Weniger Menschen sehen deinen Beitrag, solange er möglicherweise gegen die Regeln verstößt.',
+  mod_held_post_up: 'Dein Beitrag ist jetzt online.',
+  mod_held_reply_up: 'Deine Antwort ist jetzt online.',
+  mod_strikes_review:
+    'Auf deinem Konto liegen wiederholte Entscheidungen, und eine Person wird sie prüfen.',
+  mod_gate_start:
+    'Bis sich die Lage beruhigt, wird geprüft, was du postest, bevor es jemand anderes sieht.',
   mod_warned: 'Dein Konto hat eine Verwarnung.',
   mod_suspended_until: 'Dein Konto ist bis {date} gesperrt.',
   mod_banned: 'Dein Konto wurde dauerhaft gesperrt.',

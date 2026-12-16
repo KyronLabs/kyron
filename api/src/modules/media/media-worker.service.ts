@@ -7,6 +7,7 @@ import {
 import { MediaJob } from '@prisma/client';
 import { MetricsService } from '../../infrastructure/observability/metrics.service';
 import { SupabaseService } from '../../infrastructure/supabase/supabase.service';
+import { MediaChunksService } from './media-chunks.service';
 import { MediaQueue } from './media-queue.service';
 import { TranscodeService } from './transcode.service';
 
@@ -38,6 +39,7 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     private readonly transcode: TranscodeService,
     private readonly storage: SupabaseService,
     private readonly metrics: MetricsService,
+    private readonly chunks: MediaChunksService,
   ) {}
 
   /**
@@ -49,6 +51,12 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
    * finds work keeps going until there is none.
    */
   static readonly tickMs = 5_000;
+
+  /** How rarely the abandoned-chunk sweep is looked at. An hour of ticks is
+   *  nothing to wait for; a day of chunks is the grace it grants. */
+  static readonly sweepEveryMs = 60 * 60 * 1000;
+
+  private lastSweep = 0;
 
   onModuleInit(): void {
     this.metrics.gauge(
@@ -98,10 +106,44 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.draining = false;
       await this.readDepth();
+      await this.maybeSweep();
     }
   }
 
-  /** One clip: fetch, re-encode, write back over the same path. */
+  /**
+   * Collects the pieces of uploads that never finished, about once an hour.
+   *
+   * A clip whose sender never came back leaves its chunks in the private
+   * bucket and a row saying how far it got; nothing else would ever collect
+   * them. The first tick after boot sweeps, so leftovers from before a
+   * restart are the first thing picked up.
+   */
+  private async maybeSweep(): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastSweep < MediaWorker.sweepEveryMs) return;
+    this.lastSweep = now;
+    try {
+      const swept = await this.chunks.sweep(now);
+      if (swept > 0) {
+        this.logger.log(
+          `swept the chunks of ${swept} uploads that never finished`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not sweep abandoned chunk uploads: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * One clip: the poster it owes, then the smaller file when it is worth one.
+   *
+   * Both write behind URLs handed out before this ran -- the clip over its
+   * own path, the poster beside it at `${path}.poster.jpg`, the address the
+   * upload response already made the feed's picture. See docs/MEDIA_JOBS.md
+   * for what overwriting costs.
+   */
   private async run(job: MediaJob): Promise<void> {
     const started = Date.now();
 
@@ -114,6 +156,41 @@ export class MediaWorker implements OnModuleInit, OnModuleDestroy {
       }
 
       const original = await this.storage.downloadFile(job.path);
+
+      // The poster goes first, and for every clip: where the composer sent a
+      // still, these bytes replace it with one cut from the clip that was
+      // actually stored; where it could not send one, this is the only
+      // picture the clip will ever have. Best effort -- a poster that will
+      // not cut or store costs the feed a picture, never the clip.
+      try {
+        const poster = await this.transcode.cutPoster(original);
+        if (poster) {
+          const still = await this.storage.uploadToPath(
+            `${job.path}.poster.jpg`,
+            poster,
+            'image/jpeg',
+          );
+          if (still.publicUrl) {
+            await this.queue.fillThumbnail(
+              this.storage.publicUrl(job.path) ?? '',
+              still.publicUrl,
+            );
+          }
+        }
+      } catch (error) {
+        this.logger.warn(`A clip keeps its poster as it was: ${String(error)}`);
+      }
+
+      // A clip already inside the ceiling needs nothing from the encoder,
+      // and H.264 over it can only lose. Known from the clip's own shape
+      // rather than from a flag the upload left, because the queue outlives
+      // the request that made it.
+      const shape = await this.transcode.probe(original);
+      if (shape && !TranscodeService.shouldReencode(shape)) {
+        await this.queue.skip(job.id, 'already within the ceiling');
+        return;
+      }
+
       const smaller = await this.transcode.reencode(original);
 
       if (!smaller) {

@@ -104,10 +104,22 @@ class ReportCase {
   /// a quarter of an hour. The team is not in the community and cannot open
   /// the chat, so this is the only way to look at a reported picture.
   final List<PostMedia> media;
+
+  /// What a reported community chat message said before each of its edits,
+  /// oldest first. An edit after a report would otherwise quietly replace
+  /// the words being judged; the case shows what was there. Empty for
+  /// anything that keeps no edit history.
+  final List<CaseMessageEdit> edits;
   final List<({ReportReason reason, int count})> reasons;
   final List<CaseReport> reports;
   final DateTime firstAt;
   final bool urgent;
+
+  /// Why this case jumped its arrival time, when it did: `reports` for a
+  /// crowd reporting the same thing within an hour, `reach` for a post seen
+  /// widely enough that what is said about it matters now. Null for a case
+  /// that is waiting its turn.
+  final String? boost;
 
   const ReportCase({
     required this.target,
@@ -120,7 +132,9 @@ class ReportCase {
     this.snapshot,
     this.postId,
     this.media = const [],
+    this.edits = const [],
     this.urgent = false,
+    this.boost,
   });
 
   /// The reason most of its reports give: what a decision starts from.
@@ -141,6 +155,10 @@ class ReportCase {
       snapshot: _text(json['snapshot']),
       postId: _text(json['postId']),
       media: PostMedia.listFrom(json['media']),
+      edits: [
+        for (final row in (json['edits'] as List<dynamic>? ?? const []))
+          if (row is Map<String, dynamic>) CaseMessageEdit.fromJson(row),
+      ],
       reasons: [
         for (final row in (json['reasons'] as List<dynamic>? ?? const []))
           if (row is Map)
@@ -155,6 +173,7 @@ class ReportCase {
       ],
       firstAt: _date(json['firstAt']) ?? DateTime.now(),
       urgent: json['urgent'] as bool? ?? false,
+      boost: json['boost'] as String?,
     );
   }
 }
@@ -240,5 +259,21 @@ class AccountRecord {
           for (final row in (json['actions'] as List<dynamic>? ?? const []))
             if (row is Map<String, dynamic>) CaseAction.fromJson(row),
         ],
+      );
+}
+
+/// What a reported community chat message said before one of its edits.
+/// Oldest first on the case, so the words a report was about are still on
+/// the record an edit cannot reach.
+class CaseMessageEdit {
+  final String body;
+  final DateTime editedAt;
+
+  const CaseMessageEdit({required this.body, required this.editedAt});
+
+  factory CaseMessageEdit.fromJson(Map<String, dynamic> json) =>
+      CaseMessageEdit(
+        body: _text(json['body']) ?? '',
+        editedAt: _date(json['editedAt']) ?? DateTime.now(),
       );
 }
