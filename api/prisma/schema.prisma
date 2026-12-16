@@ -146,6 +146,7 @@ model User {
   mentionsMade           Mention[]               @relation("mentioner")
   likes                  PostLike[]
   commentLikes           CommentLike[]
+  saveFolders            SaveFolder[]
   saves                  PostSave[]
   commentSaves           CommentSave[]
   comments               Comment[]
@@ -520,7 +521,19 @@ model PostLike {
   @@index([userId, createdAt(sort: Desc)])
 }
 
+model SaveFolder {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  name String @db.VarChar(48)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  saves PostSave[]
+  @@unique([userId, name])
+}
+
 model PostSave {
+  folderId String? @db.Uuid
+  folder SaveFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  @@index([folderId, createdAt(sort: Desc)])
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
   postId    String   @db.Uuid
