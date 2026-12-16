@@ -253,18 +253,13 @@ versioned releases create an AAB. It is checked before publication
 (`scripts/check-aab.sh`): signed with the upload key and carrying the version
 code derived from the release's build number.
 
-Once it is set up (below), which Play track a **versioned release** goes to
-follows from the line of the repository it was cut from, decided by what the
-app's built-in defaults point at. A release cut from `kyron-play-test` -- whose
-app pins the default API host to the isolated test server -- is sent to
-**internal testing** automatically, so its testers never touch production
-data. A release cut from `main` carries the production default and stops at
-the GitHub release: promoting it to a testing track, or to production, is a
-decision made in Play Console (**Publishing overview** shows where a release
-is). The upload script refuses the `production` track outright, keeping that
-decision out of CI. Closed and open testing releases are reviewed by Google
-before testers get them; internal testing is not. Development builds are not
-sent and no longer receive the upload key.
+Versioned releases from `main` submit the signed bundle to Google Play
+**production** and publish the GitHub release. Releases from `kyron-play-test`
+go to **internal testing** only. The tag must be on the matching branch's
+first-parent history and its API host must agree. Ordinary development
+builds never go to Play. The production rollout targets all users after
+Google approval, subject to managed publishing. Check Publishing overview
+if Google requires manual submission or publication.
 Use a versioned release for Play testing, or use the verified development
 APKs for sideload testing. With Play App Signing (the default), Google re-signs
 the AAB with the app signing key. Verify the release upload certificate against
@@ -274,7 +269,7 @@ Play Console's App integrity settings.
 
 Only an app's first bundle has to be uploaded by hand. After that,
 `scripts/play-upload.py` sends each release's through Play's Developer API,
-as a service account, from the "Send the bundle to Play testing" job in the
+as a service account, from the "Submit to Google Play" job in the
 Release workflow. Setting it up, once:
 
 1. **Google Cloud Console**, in the project linked to Play Console
@@ -285,8 +280,8 @@ Release workflow. Setting it up, once:
    **JSON**. A key file downloads.
 3. **Play Console** → Users and permissions → **Invite new users** → the
    service account's email (`…@….iam.gserviceaccount.com`) → App
-   permissions → Kyron → **Release apps to testing tracks**. Not admin, and
-   not production: a key that leaks can then reach testers and no one else.
+   permissions → Kyron → **Release apps to testing tracks** and
+   **Release to production** for this app. Keep access scoped to Kyron.
 4. **GitHub** → Settings → Secrets and variables → Actions → new repository
    secret **`PLAY_SERVICE_ACCOUNT_JSON`**, the whole key file pasted in.
    Then delete the downloaded file. Never commit it, paste it anywhere else,
@@ -295,8 +290,7 @@ Release workflow. Setting it up, once:
 The next versioned release sends its bundle. A newly invited service account
 can take up to a day before Play lets it in; until then the job fails with
 "The caller does not have permission", and the GitHub release is published
-regardless. Without the secret the job says so and does nothing, which is
-what a fork sees.
+regardless. Missing credentials fail the Play job explicitly.
 
 Three things follow from Google re-signing it:
 
