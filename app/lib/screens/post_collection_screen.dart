@@ -142,7 +142,7 @@ class _SavedTabsState extends State<_SavedTabs>
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         ),
         title: Text(widget.title),
-        bottom: PreferredSize(preferredSize: const Size.fromHeight(49),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        bottom: PreferredSize(preferredSize: const Size.fromHeight(48+RuleLine.weight),child:Column(mainAxisSize:MainAxisSize.min,children:[
           Padding(padding:const EdgeInsets.symmetric(vertical:SpacingTokens.space8),child:ListChipRow(children:[
           for(final (index,label) in [l10n.ui('ui_saved_tab_posts','Posts'),l10n.ui('ui_saved_tab_comments','Comments'),'Folders'].indexed)...[
             if(index>0) const SizedBox(width:SpacingTokens.space8),
