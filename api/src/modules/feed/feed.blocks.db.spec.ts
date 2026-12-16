@@ -59,6 +59,30 @@ run('hidden posts and blocks, against a real database', () => {
     await prisma?.$disconnect();
   });
 
+  it('keeps folders private and preserves the save across moves and deletion', async () => {
+    const post = await feed.createPost(ada, { content: 'keep this one' });
+    const a = await feed.writeFolder(cy, 'Reading');
+    const b = await feed.writeFolder(cy, 'Books');
+    await expect(feed.filePost(ben, post.id, a.id)).rejects.toThrow(
+      'Folder not found.',
+    );
+    await expect(feed.folderPosts(ben, a.id)).rejects.toThrow();
+    await expect(feed.writeFolder(ben, 'Other', a.id)).rejects.toThrow();
+    expect((await feed.deleteFolder(ben, a.id)).count).toBe(0);
+    await feed.filePost(cy, post.id, a.id);
+    await feed.filePost(cy, post.id, b.id);
+    expect((await feed.folderPosts(cy, a.id)).items).toHaveLength(0);
+    expect((await feed.folderPosts(cy, b.id)).items[0].id).toBe(post.id);
+    await feed.deleteFolder(cy, b.id);
+    expect((await feed.currentFolder(cy, post.id)).folderId).toBeNull();
+    expect((await feed.listSaved(cy)).items).toHaveLength(1);
+    await feed.filePost(cy, post.id, a.id);
+    await feed.unfilePost(cy, post.id);
+    expect((await feed.listSaved(cy)).items).toHaveLength(1);
+    await feed.setSaved(cy, post.id, false);
+    expect((await feed.listSaved(cy)).items).toHaveLength(0);
+  });
+
   it('hiding one post leaves an ordinary post in the feed', async () => {
     const hidden = await feed.createPost(ada, { content: 'hide me' });
     const plain = await feed.createPost(ada, { content: 'quotes nothing' });

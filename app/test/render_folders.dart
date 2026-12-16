@@ -1,3 +1,4 @@
+import 'support/signed_in_as.dart';
 import 'package:dio/dio.dart';
 import 'package:kyron_app/screens/post_collection_screen.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -78,7 +79,7 @@ void main() {
       };
       h.resolve(Response<dynamic>(data:data,requestOptions:o,statusCode:200));
     }));
-    await tester.pumpWidget(RepaintBoundary(key:root,child:ProviderScope(overrides:[apiClientProvider.overrideWithValue(api)],child:MaterialApp(debugShowCheckedModeBanner:false,theme:KyronTheme.lightTheme,home:const PostCollectionScreen.saved()))));
+    await tester.pumpWidget(RepaintBoundary(key:root,child:ProviderScope(overrides:[signedInAs(),apiClientProvider.overrideWithValue(api)],child:MaterialApp(debugShowCheckedModeBanner:false,theme:KyronTheme.lightTheme,home:const PostCollectionScreen.saved()))));
     await tester.pumpAndSettle();
     await tester.longPress(find.byIcon(Iconsax.archive_tick).first);
     await tester.pumpAndSettle();

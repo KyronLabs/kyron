@@ -6,3 +6,5 @@ CREATE TABLE "SaveFolder" (
 );
 ALTER TABLE "PostSave" ADD COLUMN "folderId" UUID REFERENCES "SaveFolder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 CREATE INDEX "PostSave_folderId_createdAt_idx" ON "PostSave" ("folderId", "createdAt" DESC);
+ALTER TABLE "SaveFolder" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "SaveFolder" FROM anon, authenticated;

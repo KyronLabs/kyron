@@ -1,4 +1,4 @@
-import { SaveFolderDto } from "./dto/save-folder.dto";
+import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
   Controller,
@@ -148,27 +148,45 @@ export class FeedController {
   }
 
   @Patch('folders/:id')
-  renameFolder(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: SaveFolderDto) {
+  renameFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SaveFolderDto,
+  ) {
     return this.svc.writeFolder(req.user.id, body.name, id);
   }
 
   @Delete('folders/:id')
-  deleteFolder(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string) {
+  deleteFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.svc.deleteFolder(req.user.id, id);
   }
 
   @Get('folders/:id/posts')
-  folderPosts(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: ListFeedDto) {
+  folderPosts(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListFeedDto,
+  ) {
     return this.svc.folderPosts(req.user.id, id, query.limit, query.cursor);
   }
 
   @Get('posts/:id/folder')
-  currentFolder(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string) {
+  currentFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.svc.currentFolder(req.user.id, id);
   }
 
   @Put('posts/:id/folder/:folderId')
-  filePost(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string, @Param('folderId', ParseUUIDPipe) folderId: string) {
+  filePost(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('folderId', ParseUUIDPipe) folderId: string,
+  ) {
     return this.svc.filePost(req.user.id, id, folderId);
   }
 

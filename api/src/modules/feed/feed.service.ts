@@ -1872,8 +1872,19 @@ export class FeedService {
   }
   async folders(userId: string) {
     return this.prisma.saveFolder.findMany({
-      where: { userId }, orderBy: { name: 'asc' },
-      select: { id: true, name: true, _count: { select: { saves: { where: { userId, post: { deletedAt: null, author: notBanned } } } } } },
+      where: { userId },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        _count: {
+          select: {
+            saves: {
+              where: { userId, post: { deletedAt: null, author: notBanned } },
+            },
+          },
+        },
+      },
     });
   }
 
@@ -1881,12 +1892,21 @@ export class FeedService {
     try {
       const select = { id: true, name: true };
       return id
-        ? await this.prisma.saveFolder.update({ where: { id, userId }, data: { name }, select })
-        : await this.prisma.saveFolder.create({ data: { userId, name }, select });
+        ? await this.prisma.saveFolder.update({
+            where: { id, userId },
+            data: { name },
+            select,
+          })
+        : await this.prisma.saveFolder.create({
+            data: { userId, name },
+            select,
+          });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2002') throw new BadRequestException('That folder already exists.');
-        if (error.code === 'P2025') throw new NotFoundException('Folder not found.');
+        if (error.code === 'P2002')
+          throw new BadRequestException('That folder already exists.');
+        if (error.code === 'P2025')
+          throw new NotFoundException('Folder not found.');
       }
       throw error;
     }
@@ -1896,18 +1916,29 @@ export class FeedService {
     return this.prisma.saveFolder.deleteMany({ where: { id, userId } });
   }
 
-  async folderPosts(userId: string, id: string, limit = DEFAULT_LIMIT, cursor?: string) {
+  async folderPosts(
+    userId: string,
+    id: string,
+    limit = DEFAULT_LIMIT,
+    cursor?: string,
+  ) {
     await this.requireFolder(userId, id);
     return this.pageByRelation('save', userId, limit, cursor, id);
   }
 
   private async requireFolder(userId: string, id: string) {
-    const folder = await this.prisma.saveFolder.findUnique({ where: { id, userId }, select: { id: true } });
+    const folder = await this.prisma.saveFolder.findUnique({
+      where: { id, userId },
+      select: { id: true },
+    });
     if (!folder) throw new NotFoundException('Folder not found.');
   }
 
   async currentFolder(userId: string, postId: string) {
-    const save = await this.prisma.postSave.findUnique({ where: { userId_postId: { userId, postId } }, select: { folderId: true } });
+    const save = await this.prisma.postSave.findUnique({
+      where: { userId_postId: { userId, postId } },
+      select: { folderId: true },
+    });
     return { folderId: save?.folderId ?? null };
   }
 
@@ -1916,14 +1947,18 @@ export class FeedService {
     await this.requireInteractable(postId, userId);
     return this.prisma.postSave.upsert({
       where: { userId_postId: { userId, postId } },
-      create: { userId, postId, folderId }, update: { folderId }, select: { folderId: true },
+      create: { userId, postId, folderId },
+      update: { folderId },
+      select: { folderId: true },
     });
   }
 
   async unfilePost(userId: string, postId: string) {
-    return this.prisma.postSave.updateMany({ where: { userId, postId }, data: { folderId: null } });
+    return this.prisma.postSave.updateMany({
+      where: { userId, postId },
+      data: { folderId: null },
+    });
   }
-
 
   async setSaved(viewerId: string, postId: string, saved: boolean) {
     if (saved) await this.requireInteractable(postId, viewerId);
