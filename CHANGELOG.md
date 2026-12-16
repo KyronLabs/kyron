@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.79] - 2026-12-16
+- **Organise saved posts into private folders.** Press and hold Save on a post to choose a folder or create one.
+- **Find your saves faster.** Switch between Posts, Comments and Folders in Saved. Rename a folder or delete it without losing your saved posts.
+
 ## [0.1.78] - 2026-12-16
 - **Format Notes more easily.** The redesigned toolbar puts fonts, bold, italics, underline, strikethrough, highlights and colours in one row.
 - **See your colour choices.** Separate Paper and Ink rows show which background and text colours are selected.

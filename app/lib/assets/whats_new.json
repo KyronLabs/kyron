@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.79",
+    "items": [
+      {
+        "title": "Organise saved posts into private folders.",
+        "detail": "Press and hold Save on a post to choose a folder or create one."
+      },
+      {
+        "title": "Find your saves faster.",
+        "detail": "Switch between Posts, Comments and Folders in Saved."
+      }
+    ]
+  },
+  {
     "version": "0.1.78",
     "items": [
       {
@@ -56,27 +69,6 @@
       {
         "title": "Consistent chat controls.",
         "detail": "View once and Mute notifications now use the same switch as Settings."
-      }
-    ]
-  },
-  {
-    "version": "0.1.74",
-    "items": [
-      {
-        "title": "Read Notes more easily.",
-        "detail": "Short Notes fit their text."
-      },
-      {
-        "title": "See where authors are from.",
-        "detail": "Post details show the country and flag beside the timestamp when the author shares a country."
-      },
-      {
-        "title": "View once.",
-        "detail": "Opened photos and videos shrink into a small blurred message bubble."
-      },
-      {
-        "title": "Smoother animation.",
-        "detail": "The swirls on Get verified now loop seamlessly."
       }
     ]
   }
