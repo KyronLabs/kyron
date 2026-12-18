@@ -258,6 +258,46 @@ void main() {
   });
 
   group('communities', () {
+    testWidgets(
+        'joins one of three suggestions and brings the next one into view',
+        (tester) async {
+      final groups = List.generate(
+          4,
+          (i) => Community(
+              id: 'g$i',
+              slug: 'group-$i',
+              name: 'Club $i',
+              members: 1250,
+              posts: 1));
+      final repo = _FakeCommunities(groups);
+      await _pump(tester, communities: repo);
+      expect(find.text('1.2K members  ·  1 post'), findsNWidgets(3));
+      expect(find.text('Club 3'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('explore-join-g0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsOneWidget);
+      expect(find.text('Club 0'), findsNothing);
+      expect(
+          find.byKey(const ValueKey('explore-all-communities')), findsNothing);
+    });
+
+    testWidgets('See all opens the full discovery list', (tester) async {
+      final groups = List.generate(
+          4,
+          (i) => Community(
+              id: 'g$i',
+              slug: 'group-$i',
+              name: 'Club $i',
+              members: 10,
+              posts: 1));
+      await _pump(tester, communities: _FakeCommunities(groups));
+      await tester.tap(find.byKey(const ValueKey('explore-all-communities')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsOneWidget);
+      Navigator.pop(tester.element(find.text('Club 3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsNothing);
+    });
     testWidgets('are cards to join, and a joined one leaves', (tester) async {
       final communities = _FakeCommunities(const [_chess]);
       await _pump(tester, communities: communities);
