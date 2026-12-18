@@ -1,3 +1,4 @@
+import 'package:kyron_app/widgets/community_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -231,6 +232,11 @@ void main() {
       expect(find.text('Ada Bello'), findsOneWidget);
       expect(find.text('@ada'), findsOneWidget);
 
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('explore-follow-a')),
+              matching: find.byType(Icon)),
+          findsNothing);
       await tester.tap(find.byKey(const ValueKey('explore-follow-a')));
       await tester.pumpAndSettle();
 
@@ -253,6 +259,102 @@ void main() {
   });
 
   group('communities', () {
+    testWidgets('headers align above details with full-width separators',
+        (tester) async {
+      const bio =
+          'Sketches, painting, and critiques from artists around the world. Share the work in progress too.';
+      await _pump(tester,
+          communities: _FakeCommunities(const [
+            Community(
+                id: 'art',
+                slug: 'art',
+                name: 'Art',
+                description: bio,
+                members: 20,
+                posts: 9),
+            _chess,
+            Community(
+                id: 'dance',
+                slug: 'dance',
+                name: 'Dance',
+                description: '   ',
+                members: 12,
+                posts: 1),
+          ]));
+      final title = tester.getRect(find.text('Art'));
+      final description = tester.getRect(find.text(bio));
+      expect(description.top, greaterThan(title.bottom));
+      expect(description.bottom,
+          lessThan(tester.getTopLeft(find.text('20 members  ·  9 posts')).dy));
+      expect(tester.widget<Text>(find.text(bio)).maxLines, 2);
+      expect(find.text('   '), findsNothing);
+      final panel =
+          tester.getRect(find.byKey(const ValueKey('explore-communities')));
+      for (final (id, name) in [
+        ('art', 'Art'),
+        ('c1', 'Lagos Chess'),
+        ('dance', 'Dance')
+      ]) {
+        final row = find.byKey(ValueKey('explore-community-$id'));
+        final picture = find.descendant(
+            of: row, matching: find.byType(CommunityPictureTile));
+        final y = tester.getCenter(find.text(name)).dy;
+        expect(tester.getCenter(picture).dy, closeTo(y, 0.01));
+        expect(tester.getCenter(find.byKey(ValueKey('explore-join-$id'))).dy,
+            closeTo(y, 0.01));
+      }
+      final lines = find.descendant(
+          of: find.byKey(const ValueKey('explore-communities')),
+          matching: find.byType(CommunityDiscoveryDivider));
+      expect(lines, findsNWidgets(2));
+      for (final line in [lines.first, lines.last]) {
+        expect(tester.getTopLeft(line).dx, panel.left);
+        expect(tester.getSize(line).width, panel.width);
+        expect(tester.getSize(line).height,
+            closeTo(1 / tester.view.devicePixelRatio, 0.001));
+      }
+    });
+
+    testWidgets(
+        'joins one of three suggestions and brings the next one into view',
+        (tester) async {
+      final groups = List.generate(
+          4,
+          (i) => Community(
+              id: 'g$i',
+              slug: 'group-$i',
+              name: 'Club $i',
+              members: 1250,
+              posts: 1));
+      final repo = _FakeCommunities(groups);
+      await _pump(tester, communities: repo);
+      expect(find.text('1.2K members  ·  1 post'), findsNWidgets(3));
+      expect(find.text('Club 3'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('explore-join-g0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsOneWidget);
+      expect(find.text('Club 0'), findsNothing);
+      expect(
+          find.byKey(const ValueKey('explore-all-communities')), findsNothing);
+    });
+
+    testWidgets('See all opens the full discovery list', (tester) async {
+      final groups = List.generate(
+          4,
+          (i) => Community(
+              id: 'g$i',
+              slug: 'group-$i',
+              name: 'Club $i',
+              members: 10,
+              posts: 1));
+      await _pump(tester, communities: _FakeCommunities(groups));
+      await tester.tap(find.byKey(const ValueKey('explore-all-communities')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsOneWidget);
+      Navigator.pop(tester.element(find.text('Club 3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Club 3'), findsNothing);
+    });
     testWidgets('are cards to join, and a joined one leaves', (tester) async {
       final communities = _FakeCommunities(const [_chess]);
       await _pump(tester, communities: communities);
@@ -260,6 +362,11 @@ void main() {
       expect(find.text('Communities to join'), findsOneWidget);
       expect(find.text('Lagos Chess'), findsOneWidget);
 
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('explore-join-c1')),
+              matching: find.byType(Icon)),
+          findsNothing);
       await tester.tap(find.byKey(const ValueKey('explore-join-c1')));
       await tester.pumpAndSettle();
 

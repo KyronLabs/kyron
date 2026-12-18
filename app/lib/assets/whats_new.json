@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.80",
+    "items": [
+      {
+        "title": "Find people to follow.",
+        "detail": "Explore and sign-up suggestions now have simpler cards and text-only Follow buttons."
+      },
+      {
+        "title": "Preview communities before joining.",
+        "detail": "Read a short description and see member and post counts together in Explore."
+      }
+    ]
+  },
+  {
     "version": "0.1.79",
     "items": [
       {

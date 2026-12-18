@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.80] - 2026-12-18
+- **Find people to follow.** Explore and sign-up suggestions now have simpler cards and text-only Follow buttons.
+- **Preview communities before joining.** Read a short description and see member and post counts together in Explore.
+
 ## [0.1.79] - 2026-12-16
 - **Organise saved posts into private folders.** Press and hold Save on a post to choose a folder or create one.
 - **Find your saves faster.** Switch between Posts, Comments and Folders in Saved. Rename a folder or delete it without losing your saved posts.
