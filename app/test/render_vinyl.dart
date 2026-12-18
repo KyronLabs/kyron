@@ -14,6 +14,10 @@ import 'package:kyron_app/screens/composer_screen.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kyron_app/models/feed_post.dart';
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/providers/feed_provider.dart';
+import 'package:kyron_app/widgets/post_card.dart';
 import 'support/fake_drafts.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -95,6 +99,44 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
         await tester.pump(const Duration(milliseconds: 120));
         await shoot('vinyl-$mode');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+
+        final post = FeedPost(
+          id: 'sample',
+          content: 'This one feels like home.',
+          author: const FeedAuthor(id: 'demo', name: 'Ama', username: 'ama'),
+          createdAt: DateTime.now().subtract(const Duration(minutes: 5)),
+          music: const MusicClip(0, lyrics: true),
+        );
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: root,
+            child: ProviderScope(
+              overrides: [
+                apiClientProvider.overrideWithValue(api),
+              ],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: dark ? KyronTheme.darkTheme : KyronTheme.lightTheme,
+                home: Scaffold(
+                  body: SafeArea(
+                    child: ListView(
+                      children: [
+                        PostCard(post: post, source: PostListSource.recent),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('Play').first);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pump(const Duration(milliseconds: 120));
+        await shoot('feed-$mode');
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
       }

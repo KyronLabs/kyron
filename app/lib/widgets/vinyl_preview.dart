@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:visibility_detector/visibility_detector.dart';
 import '../models/music_clip.dart';
+import 'app_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -47,7 +48,6 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => Padding(
         padding:
@@ -55,9 +55,10 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
         child: ListView(
           shrinkWrap: true,
           children: [
+            const SheetHandle(),
             const ListTile(
                 title: Text('Add music'),
-                subtitle: Text('Preview only · Original demos')),
+                subtitle: Text('Kyron originals')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
@@ -71,10 +72,19 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                   leading: _Sleeve(song, 44),
                   title: Text(song.title),
                   subtitle: const Text('Kyron'),
-                  trailing: song.lines.isEmpty
-                      ? null
-                      : Text('LYRICS',
-                          style: Theme.of(context).textTheme.labelSmall),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (song.lines.isNotEmpty)
+                        Text('LYRICS',
+                            style: Theme.of(context).textTheme.labelSmall),
+                      VinylPreview(
+                        key: ValueKey(song.id),
+                        clip: MusicClip(song.id),
+                        listenOnly: true,
+                      ),
+                    ],
+                  ),
                   onTap: () => Navigator.pop(context, song),
                 ),
             if (!PreviewSong.songs
@@ -140,7 +150,8 @@ class _Artwork extends CustomPainter {
           text: song.title.toUpperCase(),
           style: const TextStyle(
               color: Color(0xff152226),
-              fontWeight: FontWeight.w900,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w700,
               letterSpacing: 1.1)),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 172);
@@ -154,7 +165,13 @@ class _Artwork extends CustomPainter {
 }
 
 class VinylPreview extends StatefulWidget {
-  const VinylPreview({super.key, required this.clip, this.onChanged});
+  const VinylPreview({
+    super.key,
+    required this.clip,
+    this.onChanged,
+    this.listenOnly = false,
+  });
+  final bool listenOnly;
   final MusicClip clip;
   PreviewSong get song => PreviewSong.songs[clip.track];
   final ValueChanged<MusicClip?>? onChanged;
@@ -261,6 +278,13 @@ class _VinylPreviewState extends State<VinylPreview> {
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
+    if (widget.listenOnly) {
+      return IconButton(
+        tooltip: playing ? 'Pause' : 'Preview',
+        onPressed: MusicClip.enabled ? toggle : null,
+        icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
+      );
+    }
     final line = song.lineAt(offset + position ~/ _rate);
     return VisibilityDetector(
         key: visibilityKey,
