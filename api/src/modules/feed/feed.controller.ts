@@ -49,6 +49,7 @@ export class FeedController {
       media: dto.media,
       quotedPostId: dto.quotedPostId,
       replyPolicy: dto.replyPolicy,
+      ...(dto.music && { music: dto.music }),
       note: dto.note,
       poll: dto.poll,
       topics: dto.topics,
