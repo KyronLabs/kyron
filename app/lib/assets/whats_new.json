@@ -67,22 +67,5 @@
         "detail": "Wallet and gifts are turned off in this build."
       }
     ]
-  },
-  {
-    "version": "0.1.75",
-    "items": [
-      {
-        "title": "Pause and resume voice recordings.",
-        "detail": "Take a break while recording a post or message, then pick up where you left off."
-      },
-      {
-        "title": "Listen before sharing.",
-        "detail": "Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat."
-      },
-      {
-        "title": "Consistent chat controls.",
-        "detail": "View once and Mute notifications now use the same switch as Settings."
-      }
-    ]
   }
 ]
