@@ -510,7 +510,9 @@ class _VinylPreviewState extends State<VinylPreview>
               Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: AnimatedSwitcher(
-                    duration: Duration(milliseconds: _still ? 0 : 220),
+                    duration: Duration(milliseconds: _still ? 0 : 180),
+                    layoutBuilder: (current, previous) =>
+                        current ?? const SizedBox.shrink(),
                     transitionBuilder: (child, animation) => FadeTransition(
                       opacity: animation,
                       child: SlideTransition(
