@@ -287,6 +287,36 @@ describe('FeedService', () => {
   });
 
   describe('createPost', () => {
+    it('accepts only bundled 30s music selections when enabled', async () => {
+      const previous = process.env.KYRON_MUSIC_PREVIEW;
+      try {
+        const feed = await service();
+        const music = 'v1:0:15:1';
+        delete process.env.KYRON_MUSIC_PREVIEW;
+        await expect(
+          feed.createPost('u', { content: '', music }),
+        ).rejects.toThrow('Invalid music attachment');
+        process.env.KYRON_MUSIC_PREVIEW = 'true';
+        for (const invalid of ['v1:0:16:1', 'v1:1:0:1', 'v1:2:0:0', 'url']) {
+          await expect(
+            feed.createPost('u', { content: '', music: invalid }),
+          ).rejects.toThrow('Invalid music attachment');
+        }
+        expect(post.create).not.toHaveBeenCalled();
+        post.create.mockResolvedValue({ ...row('p1'), music });
+        const saved = await feed.createPost('u', { content: '', music });
+        expect(saved.music).toBe(music);
+        expect(post.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ music }) as unknown,
+          }),
+        );
+      } finally {
+        if (previous === undefined) delete process.env.KYRON_MUSIC_PREVIEW;
+        else process.env.KYRON_MUSIC_PREVIEW = previous;
+      }
+    });
+
     it('takes the author from its argument, never from the caller', async () => {
       // The route used to accept authorId in the body while unguarded, so any
       // caller could post as anyone. The author is now the token's subject and

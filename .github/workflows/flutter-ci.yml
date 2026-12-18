@@ -68,20 +68,9 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Render wallet
-        env:
-          WALLET_PREVIEW: '1'
-        run: flutter test test/wallet_screen_test.dart
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: wallet-preview
-          path: app/wallet-*.png
-
       - name: Render vinyl on the preview branch
         if: github.head_ref == 'feature/music-vinyl-preview'
         run: |
-          dart format --output=show lib/widgets/vinyl_preview.dart >/dev/null
           mkdir -p /tmp/vinyl
           dart format -o none lib test > /tmp/kyron-format || true
           while read -r _ file; do
@@ -94,6 +83,16 @@ jobs:
         with:
           name: vinyl-preview
           path: /tmp/vinyl/*.png
+
+      - name: Render wallet
+        env:
+          WALLET_PREVIEW: '1'
+        run: flutter test test/wallet_screen_test.dart
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wallet-preview
+          path: app/wallet-*.png
 
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed lib test

@@ -88,6 +88,11 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var vinyl: VinylPreview? = null
 
+    override fun onResume() {
+        super.onResume()
+        vinyl?.resume()
+    }
+
     override fun onPause() {
         vinyl?.pause()
         super.onPause()
@@ -101,7 +106,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        vinyl = VinylPreview(flutterEngine.dartExecutor.binaryMessenger)
+        vinyl = VinylPreview(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         PostTranslator.register(flutterEngine.dartExecutor.binaryMessenger)
         // Lenses on video: see LensVideo and lib/services/lens_video.dart.
         LensVideo(applicationContext, flutterEngine.dartExecutor.binaryMessenger)

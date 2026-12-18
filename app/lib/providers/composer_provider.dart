@@ -729,12 +729,12 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     }
   }
 
-  void setMusic(MusicClip? music) {
+  Future<void> setMusic(MusicClip? music) async {
     state = state.copyWith(music: music, clearMusic: music == null, hasUnsavedChanges: true);
     if (music == null && !state.hasContent && state.quoting == null && state.topics.isEmpty) {
       final id = _draftService.currentDraftId;
       _markSaved();
-      if (id != null) unawaited(_draftService.deleteDraft(id));
+      if (id != null) await _draftService.deleteDraft(id);
     }
   }
 

@@ -1,5 +1,7 @@
 package so.kyron.app
 
+import android.content.Context
+import android.media.AudioManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -7,11 +9,36 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
-internal class VinylPreview(messenger: BinaryMessenger) {
+@Suppress("DEPRECATION")
+internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "so.kyron.app/vinyl")
     @Volatile private var current: VinylTransport? = null
     @Volatile private var generation = 0
     @Volatile private var failed = false
+
+    private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var foreground = true
+    private var focused = false
+    private val listener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change < 0) silence()
+    }
+
+    private fun focus(): Boolean {
+        if (!foreground) return false
+        if (!focused) {
+            focused = manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+        return focused
+    }
+
+    private fun silence() {
+        current?.play(false)
+        if (focused) {
+            focused = false
+            manager.abandonAudioFocus(listener)
+        }
+    }
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -19,12 +46,13 @@ internal class VinylPreview(messenger: BinaryMessenger) {
             when (call.method) {
                 "load" -> load(n)
                 "offset" -> current?.select(n)
-                "play" -> current?.play(n == 1)
-                "seek" -> current?.seek(n)
+                "play" -> if (n == 1 && focus()) current?.play(true) else silence()
+                "seek" -> if (focus()) current?.seek(n)
                 "release" -> current?.release()
                 "close" -> stop()
                 "state" -> {
                     val player = current
+                    if (focused && player?.active() != true) silence()
                     result.success(listOf(player?.position() ?: 0, player?.playing() == true, player != null, failed))
                     return@setMethodCallHandler
                 }
@@ -37,8 +65,13 @@ internal class VinylPreview(messenger: BinaryMessenger) {
         }
     }
 
-    fun pause() { current?.play(false) }
+    fun resume() { foreground = true }
+    fun pause() {
+        foreground = false
+        silence()
+    }
     @Synchronized fun stop() {
+        silence()
         generation++
         current = null
         failed = false
