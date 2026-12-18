@@ -18,12 +18,7 @@ class MusicClip {
   static const limits=[15,15,175,95];
 
   static MusicClip? read(Object? value) {
-    if (value is! String || !RegExp(r'^v[12]:[0-3]:(0|[1-9][0-9]{0,2}):[01]
-    return MusicClip(int.parse(fields[1]),
-        offset: int.parse(fields[2]), lyrics: fields[3] == '1');
-  }
-}
-).hasMatch(value)) return null;
+    if (value is! String || !RegExp(r'^v[12]:[0-3]:(0|[1-9][0-9]{0,2}):[01]$').hasMatch(value)) return null;
     final fields = value.split(':');
     final id=int.parse(fields[1]);
     if(fields[0]!=(id<2?'v1':'v2') || int.parse(fields[2])>limits[id] || (id!=0 && fields[3]=='1')) return null;
