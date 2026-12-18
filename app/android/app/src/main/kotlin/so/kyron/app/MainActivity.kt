@@ -86,8 +86,22 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
+    private var vinyl: VinylPreview? = null
+
+    override fun onPause() {
+        vinyl?.pause()
+        super.onPause()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        vinyl?.stop()
+        vinyl = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        vinyl = VinylPreview(flutterEngine.dartExecutor.binaryMessenger)
         PostTranslator.register(flutterEngine.dartExecutor.binaryMessenger)
         // Lenses on video: see LensVideo and lib/services/lens_video.dart.
         LensVideo(applicationContext, flutterEngine.dartExecutor.binaryMessenger)

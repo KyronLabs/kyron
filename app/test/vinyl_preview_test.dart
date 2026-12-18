@@ -1,0 +1,34 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kyron_app/widgets/vinyl_preview.dart';
+
+void main() {
+  test('timing follows absolute recording time and handles missing lyrics', () {
+    final song = PreviewSong.songs.first;
+    expect(song.lineAt(-1), isNull);
+    expect(song.lineAt(4), song.lines.first);
+    expect(song.lineAt(5), song.lines[1]);
+    expect(song.lineAt(44), song.lines.last);
+    expect(song.lineAt(45), isNull);
+    expect(PreviewSong.songs.last.lineAt(0), isNull);
+  });
+
+  testWidgets('only timed tracks have a badge and search filters results', (tester) async {
+    PreviewSong? picked;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () async { picked = await chooseMusic(context); },
+        child: const Text('Open'),
+      ),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('LYRICS'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'SEA');
+    await tester.pumpAndSettle();
+    expect(find.text('LYRICS'), findsNothing);
+    await tester.tap(find.text('Sea glass'));
+    await tester.pumpAndSettle();
+    expect(picked, PreviewSong.songs.last);
+  });
+}

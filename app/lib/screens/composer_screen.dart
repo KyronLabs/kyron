@@ -3,7 +3,9 @@ import '../l10n/app_localizations.dart';
 // lib/screens/composer_screen.dart
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import '../widgets/vinyl_preview.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -77,6 +79,13 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   late final ComposerNotifier _notifier;
 
   int _draftCount = 0;
+  PreviewSong? _preview;
+
+  Future<void> _chooseMusic() async {
+    FocusScope.of(context).unfocus();
+    final song = await chooseMusic(context);
+    if (mounted && song != null) setState(() => _preview = song);
+  }
 
   @override
   void initState() {
@@ -242,7 +251,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
                 label: AppLocalizations.of(context).post,
                 compact: true,
                 busy: state.isPosting,
-                onPressed: state.canPost ? _handlePost : null,
+                onPressed: state.canPost && _preview == null ? _handlePost : null,
               ),
             ),
           ],
@@ -253,7 +262,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
               if (state.error != null)
                 _ErrorBanner(
                   message: state.error!,
-                  onRetry: state.canPost ? _handlePost : null,
+                  onRetry: state.canPost && _preview == null ? _handlePost : null,
                 )
               else if (state.onlyFailedMedia)
                 _ErrorBanner(
@@ -278,6 +287,11 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
                           state.note!,
                           edit: _editNote,
                           remove: _confirmRemoveNote,
+                        ),
+                      if (_preview != null)
+                        VinylPreview(
+                          song: _preview!,
+                          remove: () => setState(() => _preview = null),
                         ),
                       MediaTray(
                         media: state.media,
@@ -365,10 +379,19 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             enabled: state.canAddMedia,
             onTap: () => _addMedia(video: true),
           ),
+          if (const bool.fromEnvironment('KYRON_MUSIC_PREVIEW') &&
+              !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            _tool(
+              icon: Iconsax.music_copy,
+              tooltip: 'Add music',
+              active: _preview != null,
+              enabled: !state.hasVoice,
+              onTap: _chooseMusic,
+            ),
           _tool(
             icon: Iconsax.microphone_copy,
             tooltip: AppLocalizations.of(context).literalrecordAVoicePost,
-            enabled: !state.hasVoice,
+            enabled: !state.hasVoice && _preview == null,
             onTap: _recordVoice,
           ),
           _tool(
