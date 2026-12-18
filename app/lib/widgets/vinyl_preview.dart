@@ -128,35 +128,63 @@ class _Artwork extends CustomPainter {
     c.clipPath(paper);
     c.scale(s / 180);
     final p = Paint();
-    final warm = song.id == 0;
-    c.drawColor(warm ? const Color(0xfff2ac65) : const Color(0xffa1dbcf),
-        BlendMode.srcOver);
-    c.drawCircle(const Offset(104, 77), 48, p..color = const Color(0xfffff0c4));
-    c.drawCircle(const Offset(104, 77), 39, p..color = song.ink);
-    for (int i = 0; i < 7; i++) {
-      final y = 91.0 + i * 12;
-      final wave = Path()
-        ..moveTo(0, y)
-        ..cubicTo(54, y - 48, 105, y + 34, 180, y - 19)
-        ..lineTo(180, 180)
-        ..lineTo(0, 180)
-        ..close();
-      c.drawPath(
-          wave, p..color = i.isEven ? const Color(0xff152226) : song.ink);
+    final stock = song.id == 0 ? 0xff272525 : 0xff183536;
+    c.drawColor(Color(stock), BlendMode.srcOver);
+    final random = math.Random(song.id);
+    for (final color in [0x26ffffff, 0x55000000]) {
+      p.color = Color(color);
+      p.strokeWidth = .65;
+      for (var i = 0; i < 2200; i++) {
+        final at = Offset(random.nextDouble() * 180, random.nextDouble() * 180);
+        c.drawLine(at, at + const Offset(.6, 0), p);
+      }
     }
+    // Fold and paper seam along the spine.
+    p.color = Colors.black38;
+    c.drawLine(const Offset(5, 0), const Offset(5, 180), p);
+    p.color = Colors.white12;
+    c.drawLine(const Offset(6, 0), const Offset(6, 180), p);
+    c.drawLine(const Offset(0, 2), const Offset(180, 2), p);
+    const foil = Color(0xffe0d1b9);
     final title = TextPainter(
       text: TextSpan(
-          text: song.title.toUpperCase(),
-          style: const TextStyle(
-              color: Color(0xff152226),
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1)),
+        text: song.id == 0 ? 'Last bus\nto Osu' : 'Sea\nglass',
+        style: const TextStyle(
+          color: foil,
+          fontFamily: 'Newsreader',
+          fontWeight: FontWeight.w500,
+          height: .98,
+        ),
+      ),
+      textScaler: const TextScaler.linear(2.5),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 172);
-    title.paint(c, const Offset(8, 7));
+    )..layout(maxWidth: 160);
+    title.paint(c, const Offset(16, 24));
     title.dispose();
+    p.color = foil;
+    c.drawLine(const Offset(16, 145), const Offset(164, 145), p);
+    final imprint = TextPainter(
+      text: const TextSpan(
+        text: 'KYRON     /     STEREO                33 RPM',
+        style: TextStyle(
+          color: foil,
+          fontFamily: 'Inter',
+          letterSpacing: .8,
+        ),
+      ),
+      textScaler: const TextScaler.linear(.5),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    imprint.paint(c, const Offset(16, 153));
+    imprint.dispose();
     c.restore();
+    c.drawPath(
+      paper,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .6
+        ..color = Colors.white24,
+    );
   }
 
   @override
@@ -306,13 +334,13 @@ class _VinylPreviewState extends State<VinylPreview> {
                       icon: const Icon(Iconsax.close_circle_copy)),
             ),
             LayoutBuilder(builder: (context, constraints) {
-              final size = math.min(168.0, constraints.maxWidth / 1.56);
+              final size = math.min(116.0, constraints.maxWidth / 1.56);
               double direction(Offset p) =>
                   (p - Offset(size / 2, size / 2)).direction;
               return SizedBox(
                 width: size * 1.56,
                 height: size,
-                child: Stack(children: [
+                child: Stack(clipBehavior: Clip.none, children: [
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 320),
                     curve: Curves.easeOutCubic,
@@ -343,15 +371,19 @@ class _VinylPreviewState extends State<VinylPreview> {
                       },
                       onPanEnd: (_) => release(),
                       onPanCancel: release,
-                      child: Transform.rotate(
-                        angle: position / (_rate * 1.8) * 2 * math.pi,
-                        child: CustomPaint(
+                      child: CustomPaint(
+                        painter: const _Pressing(),
+                        child: Transform.rotate(
+                          angle: position / (_rate * 1.8) * 2 * math.pi,
+                          child: CustomPaint(
                             size: Size.square(size),
-                            painter: _Record(song.ink)),
+                            painter: _Record(song.ink),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  _Sleeve(song, size),
+                  RepaintBoundary(child: _Sleeve(song, size)),
                 ]),
               );
             }),
@@ -397,6 +429,44 @@ class _VinylPreviewState extends State<VinylPreview> {
   }
 }
 
+// The highlight stays under the light as the label turns beneath it.
+class _Pressing extends CustomPainter {
+  const _Pressing();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final center = Offset(r, r);
+    final p = Paint()..color = const Color(0xff09090a);
+    canvas.drawCircle(center, r, p);
+    p.style = PaintingStyle.stroke;
+    p.strokeWidth = r / 140;
+    p.color = const Color(0xff505052);
+    canvas.drawCircle(center, r * .99, p);
+    final rng = math.Random(31);
+    for (var i = 48; i < 136; i++) {
+      final radius = r * i / 140;
+      final gap = i == 63 || i == 91 || i == 116;
+      final opacity = gap ? .01 : rng.nextDouble() * .1;
+      p.color = Colors.white.withValues(alpha: opacity);
+      canvas.drawCircle(center, radius, p);
+      if (gap) continue;
+      final band = Rect.fromCircle(center: center, radius: radius);
+      final sheen = .08 + rng.nextDouble() * .14;
+      for (final axis in [-.87, .48, 2.27, 3.62]) {
+        for (var j = 1; j <= 5; j++) {
+          final width = j * .067;
+          p.color = Colors.white.withValues(alpha: sheen / (j + 1));
+          canvas.drawArc(band, axis - width, width * 2, false, p);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Pressing oldDelegate) => false;
+}
+
 class _Record extends CustomPainter {
   const _Record(this.ink);
   final Color ink;
@@ -405,24 +475,24 @@ class _Record extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = size.width / 2;
     final center = Offset(r, r);
-    canvas.drawCircle(center, r, Paint()..color = const Color(0xff101010));
-    final groove = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .6
-      ..color = const Color(0xff393939);
-    for (var i = 10; i < 32; i++) {
-      groove.color =
-          i % 6 == 0 ? const Color(0xff070707) : const Color(0xff343434);
-      canvas.drawCircle(center, r * i / 33, groove);
-      final band = Rect.fromCircle(center: center, radius: r * i / 33);
-      groove.color = const Color(0xff626262);
-      canvas.drawArc(band, -.8, .38, false, groove);
-      canvas.drawArc(band, math.pi - .8, .38, false, groove);
+    final p = Paint()..color = ink;
+    canvas.drawCircle(center, r * .292, p);
+    p.style = PaintingStyle.stroke;
+    p.strokeWidth = .5;
+    p.color = Colors.white38;
+    canvas.drawCircle(center, r * .275, p);
+    canvas.drawCircle(center, r * .115, p);
+    p.color = Colors.white70;
+    for (var i = 0; i < 4; i++) {
+      final y = r * (.16 + i * .021);
+      final x = r * (.12 - i * .012);
+      canvas.drawLine(center + Offset(-x, y), center + Offset(x, y), p);
     }
-    canvas.drawCircle(center, r * .29, Paint()..color = ink);
-    canvas.drawCircle(
-        center - Offset(0, r * .18), r * .04, Paint()..color = Colors.white);
-    canvas.drawCircle(center, r * .045, Paint()..color = Colors.black);
+    p.style = PaintingStyle.fill;
+    p.color = const Color(0xffe7d8bd);
+    canvas.drawCircle(center - Offset(0, r * .19), r * .045, p);
+    p.color = Colors.black;
+    canvas.drawCircle(center, r * .026, p);
   }
 
   @override
