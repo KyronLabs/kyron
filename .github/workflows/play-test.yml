@@ -221,6 +221,7 @@ jobs:
             local stage_started=$SECONDS
             echo "::group::Building $stage APKs"
             scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
+                --dart-define=KYRON_MUSIC_PREVIEW=true \
                 --build-number "$KYRON_BUILD_NUMBER" \
                 ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
             echo "$stage completed in $((SECONDS-stage_started)) seconds."
