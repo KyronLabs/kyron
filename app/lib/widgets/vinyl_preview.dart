@@ -165,7 +165,7 @@ class _Artwork extends CustomPainter {
     c.drawLine(const Offset(16, 145), const Offset(164, 145), p);
     final imprint = TextPainter(
       text: const TextSpan(
-        text: 'KYRON     /     STEREO                33 RPM',
+        text: 'KYRON     /     STEREO          33 RPM',
         style: TextStyle(
           color: foil,
           fontFamily: 'Inter',
