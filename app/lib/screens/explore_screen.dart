@@ -24,7 +24,6 @@ import '../widgets/bottom_nav_v4.dart';
 import '../widgets/community_rows.dart';
 import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
-import '../utils/format_count.dart';
 import 'communities_screen.dart' show DiscoverCommunityList;
 import '../widgets/empty_state.dart';
 import '../widgets/list_controls.dart';
@@ -511,6 +510,9 @@ class _PersonCardState extends ConsumerState<_PersonCard> {
   }
 }
 
+const _communityPictureSize = 48.0;
+const _communityInset = SpacingTokens.space12;
+
 /// Communities the reader is not in. They were only to be found two taps
 /// into Communities.
 class _CommunitySuggestions extends ConsumerWidget {
@@ -572,7 +574,8 @@ class _CommunitySuggestions extends ConsumerWidget {
                 if (i > 0)
                   const Padding(
                       padding: EdgeInsetsDirectional.only(
-                          start: 72, end: SpacingTokens.space12),
+                          start: _communityPictureSize + 2 * _communityInset,
+                          end: _communityInset),
                       child: Hairline()),
                 _CommunityCard(
                     key: ValueKey('explore-community-${community.id}'),
@@ -619,24 +622,16 @@ class _CommunityCardState extends ConsumerState<_CommunityCard> {
   @override
   Widget build(BuildContext context) {
     final community = widget.community;
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-
-    final english = Localizations.localeOf(context).languageCode == 'en';
-    final members = english
-        ? countOf(community.members, 'member')
-        : '${l10n.ui('ui_community_members', 'Members:')} ${formatCount(community.members)}';
-    final posts = english
-        ? countOf(community.posts, 'post')
-        : '${l10n.ui('ui_community_posts', 'Posts:')} ${formatCount(community.posts)}';
     return InkWell(
       onTap: () => Navigator.pushNamed(context, Routes.community,
           arguments: community.slug),
       child: Padding(
-        padding: const EdgeInsets.all(SpacingTokens.space12),
+        padding: const EdgeInsets.all(_communityInset),
         child: Row(children: [
-          CommunityPictureTile(community: community, size: 48),
-          const SizedBox(width: SpacingTokens.space12),
+          CommunityPictureTile(
+              community: community, size: _communityPictureSize),
+          const SizedBox(width: _communityInset),
           Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -648,10 +643,7 @@ class _CommunityCardState extends ConsumerState<_CommunityCard> {
                         fontSize: TypographyTokens.fontSize3,
                         fontWeight: FontWeight.w600)),
                 const SizedBox(height: SpacingTokens.space4),
-                Text('$members  ·  $posts',
-                    style: TextStyle(
-                        fontSize: TypographyTokens.fontSize1,
-                        color: scheme.onSurface.withValues(alpha: 0.65))),
+                CommunityDiscoveryDetails(community: community),
               ])),
           const SizedBox(width: SpacingTokens.space8),
           ConstrainedBox(
