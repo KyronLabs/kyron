@@ -77,7 +77,12 @@ jobs:
             echo "FMT:$file"
             dart format -o show --summary=none "$file" | gzip | base64 -w 2000 | sed 's/^/FMTDATA:/'
           done < <(grep '^Changed ' /tmp/kyron-format)
+          flutter test test/music_persistence_test.dart test/vinyl_preview_test.dart --reporter expanded
           flutter test test/render_vinyl.dart --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
+          for img in /tmp/vinyl/*.png; do
+            echo "SHOT:$(basename "$img")"
+            base64 -w 3000 "$img" | sed 's/^/PNGDATA:/'
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && github.head_ref == 'feature/music-vinyl-preview'
         with:

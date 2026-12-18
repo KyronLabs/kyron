@@ -303,7 +303,8 @@ describe('FeedService', () => {
           ).rejects.toThrow('Invalid music attachment');
         }
         expect(post.create).not.toHaveBeenCalled();
-        post.create.mockResolvedValue({ ...row('p1'), music });
+        const musicRow = { ...row('p1'), music };
+        post.create.mockResolvedValue(musicRow);
         const saved = await feed.createPost('u', { content: '', music });
         expect(saved.music).toBe(music);
         expect(post.create).toHaveBeenCalledWith(

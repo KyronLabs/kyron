@@ -267,7 +267,9 @@ class PostCard extends ConsumerWidget {
                                 optimistic: optimistic,
                               ),
                             ],
-                            if (post.music != null) VinylPreview(key: ValueKey(post.id), clip: post.music!),
+                            if (post.music != null)
+                              VinylPreview(
+                                  key: ValueKey(post.id), clip: post.music!),
                             if (post.note != null) PostNoteCard(post.note!),
                             if (post.poll != null && !optimistic)
                               PollCard(

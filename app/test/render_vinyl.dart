@@ -15,7 +15,6 @@ import 'package:kyron_design_system/kyron_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_drafts.dart';
-import 'package:kyron_app/l10n/app_localizations.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 /// Not a test -- a tool, like render_community.dart:
@@ -40,7 +39,8 @@ void main() {
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('so.kyron.app/vinyl'),
-      (call) async => call.method == 'state' ? [180000, true, true, false] : null,
+      (call) async =>
+          call.method == 'state' ? [180000, true, true, false] : null,
     );
     final api = ApiClient()..dio.interceptors.clear();
     const root = ValueKey('composer-preview');
@@ -75,8 +75,6 @@ void main() {
               ],
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
                 theme: dark ? KyronTheme.darkTheme : KyronTheme.lightTheme,
                 home: const ComposerScreen(),
               ),
@@ -84,7 +82,8 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
-        await tester.enterText(find.byType(TextField).first, 'This one feels like home.');
+        await tester.enterText(
+            find.byType(TextField).first, 'This one feels like home.');
         await tester.tap(find.byTooltip('Add music'));
         await tester.pumpAndSettle();
         await shoot('picker-$mode');

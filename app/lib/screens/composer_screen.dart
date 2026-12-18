@@ -80,7 +80,6 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
 
   int _draftCount = 0;
 
-
   Future<void> _chooseMusic() async {
     FocusScope.of(context).unfocus();
     final song = await chooseMusic(context);

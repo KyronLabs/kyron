@@ -22,9 +22,15 @@ class PreviewSong {
   static const songs = [
     // Original sample text timed to the instrumental for layout testing.
     PreviewSong(0, 'Last bus to Osu', Color(0xff963022), [
-      'I left a light on', 'Above the corner shop', 'You waved across the road',
-      'The last bus didn’t stop', 'So we walked home', 'Through the waking town',
-      'And when the sun came up', 'We took the long way round', 'The long way round',
+      'I left a light on',
+      'Above the corner shop',
+      'You waved across the road',
+      'The last bus didn’t stop',
+      'So we walked home',
+      'Through the waking town',
+      'And when the sun came up',
+      'We took the long way round',
+      'The long way round',
     ]),
     PreviewSong(1, 'Sea glass', Color(0xff194440), []),
   ];
@@ -44,11 +50,14 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     showDragHandle: true,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('Add music'), subtitle: Text('Preview only · Original demos')),
+            const ListTile(
+                title: Text('Add music'),
+                subtitle: Text('Preview only · Original demos')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
@@ -62,11 +71,14 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                   leading: _Sleeve(song, 44),
                   title: Text(song.title),
                   subtitle: const Text('Kyron'),
-                  trailing: song.lines.isEmpty ? null : Text('LYRICS',
-                      style: Theme.of(context).textTheme.labelSmall),
+                  trailing: song.lines.isEmpty
+                      ? null
+                      : Text('LYRICS',
+                          style: Theme.of(context).textTheme.labelSmall),
                   onTap: () => Navigator.pop(context, song),
                 ),
-            if (!PreviewSong.songs.any((s) => s.title.toLowerCase().contains(query)))
+            if (!PreviewSong.songs
+                .any((s) => s.title.toLowerCase().contains(query)))
               const ListTile(title: Text('No songs found')),
           ],
         ),
@@ -82,9 +94,9 @@ class _Sleeve extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: CustomPaint(painter: _Artwork(song)),
-  );
+        dimension: size,
+        child: CustomPaint(painter: _Artwork(song)),
+      );
 }
 
 class _Artwork extends CustomPainter {
@@ -94,31 +106,45 @@ class _Artwork extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     final s = size.width;
-    final paper = Path.combine(PathOperation.difference,
-      Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(s * .018))),
-      Path()..addOval(Rect.fromCircle(center: Offset(s,s/2), radius: s*.045)));
+    final paper = Path.combine(
+        PathOperation.difference,
+        Path()
+          ..addRRect(RRect.fromRectAndRadius(
+              Offset.zero & size, Radius.circular(s * .018))),
+        Path()
+          ..addOval(
+              Rect.fromCircle(center: Offset(s, s / 2), radius: s * .045)));
     c.drawShadow(paper, Colors.black54, 3, false);
     c.save();
     c.clipPath(paper);
     c.scale(s / 180);
     final p = Paint();
     final warm = song.id == 0;
-    c.drawColor(warm ? const Color(0xfff2ac65) : const Color(0xffa1dbcf), BlendMode.srcOver);
+    c.drawColor(warm ? const Color(0xfff2ac65) : const Color(0xffa1dbcf),
+        BlendMode.srcOver);
     c.drawCircle(const Offset(104, 77), 48, p..color = const Color(0xfffff0c4));
     c.drawCircle(const Offset(104, 77), 39, p..color = song.ink);
     for (int i = 0; i < 7; i++) {
       final y = 91.0 + i * 12;
-      final wave = Path()..moveTo(0,y)
-        ..cubicTo(54,y-48,105,y+34,180,y-19)
-        ..lineTo(180,180)..lineTo(0,180)..close();
-      c.drawPath(wave, p..color = i.isEven ? const Color(0xff152226) : song.ink);
+      final wave = Path()
+        ..moveTo(0, y)
+        ..cubicTo(54, y - 48, 105, y + 34, 180, y - 19)
+        ..lineTo(180, 180)
+        ..lineTo(0, 180)
+        ..close();
+      c.drawPath(
+          wave, p..color = i.isEven ? const Color(0xff152226) : song.ink);
     }
     final title = TextPainter(
-      text: TextSpan(text: song.title.toUpperCase(), style: const TextStyle(
-        color: Color(0xff152226), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+      text: TextSpan(
+          text: song.title.toUpperCase(),
+          style: const TextStyle(
+              color: Color(0xff152226),
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.1)),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 172);
-    title.paint(c, const Offset(8,7));
+    title.paint(c, const Offset(8, 7));
     title.dispose();
     c.restore();
   }
@@ -179,11 +205,13 @@ class _VinylPreviewState extends State<VinylPreview> {
   @override
   void didUpdateWidget(VinylPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.song != widget.song || offset != oldWidget.clip.offset) stop();
+    if (oldWidget.song != widget.song || offset != oldWidget.clip.offset)
+      stop();
   }
 
   void change(int seconds, bool show) {
-    widget.onChanged?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
+    widget.onChanged
+        ?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
   }
 
   Future<void> poll() async {
@@ -192,7 +220,11 @@ class _VinylPreviewState extends State<VinylPreview> {
     polling = true;
     try {
       final state = await _audio.invokeListMethod<Object>('state');
-      if (!mounted || owner != this || requested != widget.song || state == null || angle != null) return;
+      if (!mounted ||
+          owner != this ||
+          requested != widget.song ||
+          state == null ||
+          angle != null) return;
       if (!ready && state[2] == true) {
         ready = true;
         send('offset', offset);
@@ -200,8 +232,10 @@ class _VinylPreviewState extends State<VinylPreview> {
         setState(() {});
         return;
       }
-      if (position == state[0] && playing == state[1] &&
-          ready == state[2] && failed == state[3]) return;
+      if (position == state[0] &&
+          playing == state[1] &&
+          ready == state[2] &&
+          failed == state[3]) return;
       setState(() {
         position = state[0] as int;
         playing = state[1] as bool;
@@ -229,83 +263,108 @@ class _VinylPreviewState extends State<VinylPreview> {
     final song = widget.song;
     final line = song.lineAt(offset + position ~/ _rate);
     return VisibilityDetector(
-      key: visibilityKey,
-      onVisibilityChanged: (info) {
-        if (mounted && info.visibleFraction == 0 && owner == this) setState(stop);
-      },
-      child: Column(
-      children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(song.title),
-          subtitle: Text(failed ? 'Audio unavailable' : 'Kyron • 0:30'),
-          trailing: widget.onChanged == null ? null : IconButton(onPressed: () => widget.onChanged!(null), tooltip: 'Remove music',
-              icon: const Icon(Iconsax.close_circle_copy)),
-        ),
-        LayoutBuilder(builder: (context, constraints) {
-          final size = math.min(168.0, constraints.maxWidth / 1.56);
-          double direction(Offset p) => (p - Offset(size / 2, size / 2)).direction;
-          return SizedBox(
-            width: size * 1.56,
-            height: size,
-            child: Stack(children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
-                left: size * (playing || position > 0 || angle != null ? .56 : .23),
-                top: 0,
-                child: GestureDetector(
-                  onPanDown: ready ? (d) {
-                    angle = direction(d.localPosition);
-                    send('seek', position);
-                  } : null,
-                  onPanUpdate: (d) {
-                    if (angle == null) return;
-                    final next = direction(d.localPosition);
-                    final delta = (next - angle! + math.pi) % (2 * math.pi) - math.pi;
-                    angle = next;
-                    setState(() {
-                      position = (position + delta * _rate * 1.8 / (2 * math.pi))
-                          .round().clamp(0, _length - 1).toInt();
-                    });
-                    send('seek', position);
-                  },
-                  onPanEnd: (_) => release(),
-                  onPanCancel: release,
-                  child: Transform.rotate(
-                    angle: position / (_rate * 1.8) * 2 * math.pi,
-                    child: CustomPaint(size: Size.square(size), painter: _Record(song.ink)),
-                  ),
-                ),
-              ),
-              _Sleeve(song, size),
-            ]),
-          );
-        }),
-        if (lyrics && line != null)
-          Padding(padding: const EdgeInsets.only(top: 12), child: Text(line, style: Theme.of(context).textTheme.titleMedium)),
-        Row(children: [
-          IconButton(
-            tooltip: playing ? 'Pause' : 'Play',
-            onPressed: MusicClip.enabled ? toggle : null,
-            icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
-          ),
-          Expanded(child: LinearProgressIndicator(value: position / _length, minHeight: 2)),
-          if (widget.onChanged != null && song.lines.isNotEmpty)
-            TextButton(
-              onPressed: () => change(offset, !lyrics),
-              child: Text(lyrics ? 'Hide lyrics' : 'Show lyrics'),
+        key: visibilityKey,
+        onVisibilityChanged: (info) {
+          if (mounted && info.visibleFraction == 0 && owner == this)
+            setState(stop);
+        },
+        child: Column(
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(song.title),
+              subtitle: Text(failed ? 'Audio unavailable' : 'Kyron • 0:30'),
+              trailing: widget.onChanged == null
+                  ? null
+                  : IconButton(
+                      onPressed: () => widget.onChanged!(null),
+                      tooltip: 'Remove music',
+                      icon: const Icon(Iconsax.close_circle_copy)),
             ),
-        ]),
-        if (widget.onChanged != null) Row(children: [
-          Text('Clip  0:${offset.toString().padLeft(2, '0')} – 0:${offset + 30}'),
-          Expanded(child: Slider(
-            value: offset.toDouble(), max: 15, divisions: 15,
-            onChanged: (v) => change(v.round(), lyrics),
-          )),
-        ]),
-      ],
-    ));
+            LayoutBuilder(builder: (context, constraints) {
+              final size = math.min(168.0, constraints.maxWidth / 1.56);
+              double direction(Offset p) =>
+                  (p - Offset(size / 2, size / 2)).direction;
+              return SizedBox(
+                width: size * 1.56,
+                height: size,
+                child: Stack(children: [
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutCubic,
+                    left: size *
+                        (playing || position > 0 || angle != null ? .56 : .23),
+                    top: 0,
+                    child: GestureDetector(
+                      onPanDown: ready
+                          ? (d) {
+                              angle = direction(d.localPosition);
+                              send('seek', position);
+                            }
+                          : null,
+                      onPanUpdate: (d) {
+                        if (angle == null) return;
+                        final next = direction(d.localPosition);
+                        final delta =
+                            (next - angle! + math.pi) % (2 * math.pi) - math.pi;
+                        angle = next;
+                        setState(() {
+                          position =
+                              (position + delta * _rate * 1.8 / (2 * math.pi))
+                                  .round()
+                                  .clamp(0, _length - 1)
+                                  .toInt();
+                        });
+                        send('seek', position);
+                      },
+                      onPanEnd: (_) => release(),
+                      onPanCancel: release,
+                      child: Transform.rotate(
+                        angle: position / (_rate * 1.8) * 2 * math.pi,
+                        child: CustomPaint(
+                            size: Size.square(size),
+                            painter: _Record(song.ink)),
+                      ),
+                    ),
+                  ),
+                  _Sleeve(song, size),
+                ]),
+              );
+            }),
+            if (lyrics && line != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(line,
+                      style: Theme.of(context).textTheme.titleMedium)),
+            Row(children: [
+              IconButton(
+                tooltip: playing ? 'Pause' : 'Play',
+                onPressed: MusicClip.enabled ? toggle : null,
+                icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
+              ),
+              Expanded(
+                  child: LinearProgressIndicator(
+                      value: position / _length, minHeight: 2)),
+              if (widget.onChanged != null && song.lines.isNotEmpty)
+                TextButton(
+                  onPressed: () => change(offset, !lyrics),
+                  child: Text(lyrics ? 'Hide lyrics' : 'Show lyrics'),
+                ),
+            ]),
+            if (widget.onChanged != null)
+              Row(children: [
+                Text(
+                    'Clip  0:${offset.toString().padLeft(2, '0')} – 0:${offset + 30}'),
+                Expanded(
+                    child: Slider(
+                  value: offset.toDouble(),
+                  max: 15,
+                  divisions: 15,
+                  onChanged: (v) => change(v.round(), lyrics),
+                )),
+              ]),
+          ],
+        ));
   }
 }
 
@@ -323,7 +382,8 @@ class _Record extends CustomPainter {
       ..strokeWidth = .6
       ..color = const Color(0xff393939);
     for (var i = 10; i < 32; i++) {
-      groove.color = i % 6 == 0 ? const Color(0xff070707) : const Color(0xff343434);
+      groove.color =
+          i % 6 == 0 ? const Color(0xff070707) : const Color(0xff343434);
       canvas.drawCircle(center, r * i / 33, groove);
       final band = Rect.fromCircle(center: center, radius: r * i / 33);
       groove.color = const Color(0xff626262);
@@ -331,7 +391,8 @@ class _Record extends CustomPainter {
       canvas.drawArc(band, math.pi - .8, .38, false, groove);
     }
     canvas.drawCircle(center, r * .29, Paint()..color = ink);
-    canvas.drawCircle(center - Offset(0, r * .18), r * .04, Paint()..color = Colors.white);
+    canvas.drawCircle(
+        center - Offset(0, r * .18), r * .04, Paint()..color = Colors.white);
     canvas.drawCircle(center, r * .045, Paint()..color = Colors.black);
   }
 

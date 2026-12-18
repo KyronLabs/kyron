@@ -254,7 +254,8 @@ class ComposerState {
       content.trim().isNotEmpty ||
       media.isNotEmpty ||
       poll != null ||
-      music != null || note != null;
+      music != null ||
+      note != null;
 
   /// A poll takes the whole post: an answer people are meant to pick between
   /// should not be competing with four photographs above it.
@@ -293,7 +294,10 @@ class ComposerState {
   /// flight, and no words -- still does, because it would name no bytes at
   /// all.
   bool get canPost =>
-      (content.trim().isNotEmpty || hasReadyMedia || note != null || music != null) &&
+      (content.trim().isNotEmpty ||
+          hasReadyMedia ||
+          note != null ||
+          music != null) &&
       // A poll needs a question above it and two answers under it, so the
       // Post button is inert until both are there rather than the server
       // rejecting it after the fact.
@@ -730,8 +734,12 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   }
 
   Future<void> setMusic(MusicClip? music) async {
-    state = state.copyWith(music: music, clearMusic: music == null, hasUnsavedChanges: true);
-    if (music == null && !state.hasContent && state.quoting == null && state.topics.isEmpty) {
+    state = state.copyWith(
+        music: music, clearMusic: music == null, hasUnsavedChanges: true);
+    if (music == null &&
+        !state.hasContent &&
+        state.quoting == null &&
+        state.topics.isEmpty) {
       final id = _draftService.currentDraftId;
       _markSaved();
       if (id != null) await _draftService.deleteDraft(id);

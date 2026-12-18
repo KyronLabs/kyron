@@ -550,7 +550,10 @@ class SendOutbox {
       }
     }
 
-    if (send.content.trim().isEmpty && settled.isEmpty && send.note == null && send.music == null) {
+    if (send.content.trim().isEmpty &&
+        settled.isEmpty &&
+        send.note == null &&
+        send.music == null) {
       // Said here rather than spent on a request the server has already
       // refused once: the writer only sends when something is there, so this
       // is what is left when every attachment failed on the way.

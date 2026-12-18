@@ -22,11 +22,16 @@ void main() {
     expect(PreviewSong.songs.last.lineAt(0), isNull);
   });
 
-  testWidgets('only timed tracks have a badge and search filters results', (tester) async {
+  testWidgets('only timed tracks have a badge and search filters results',
+      (tester) async {
     PreviewSong? picked;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
       builder: (context) => TextButton(
-        onPressed: () async { picked = await chooseMusic(context); },
+        onPressed: () async {
+          picked = await chooseMusic(context);
+        },
         child: const Text('Open'),
       ),
     ))));
