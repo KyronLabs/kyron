@@ -81,17 +81,50 @@ class _Sleeve extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    color: song.ink,
-    alignment: Alignment.center,
-    child: Transform.rotate(
-      angle: -.45,
-      child: Icon(song.id == 0 ? Iconsax.sun_1_copy : Iconsax.moon_copy,
-          color: Colors.white, size: size * .55),
-    ),
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _Artwork(song)),
   );
+}
+
+class _Artwork extends CustomPainter {
+  const _Artwork(this.song);
+  final PreviewSong song;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final s = size.width;
+    final paper = Path.combine(PathOperation.difference,
+      Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(s * .018))),
+      Path()..addOval(Rect.fromCircle(center: Offset(s,s/2), radius: s*.045)));
+    c.drawShadow(paper, Colors.black54, 3, false);
+    c.save();
+    c.clipPath(paper);
+    c.scale(s / 180);
+    final p = Paint();
+    final warm = song.id == 0;
+    c.drawColor(warm ? const Color(0xfff2ac65) : const Color(0xffa1dbcf), BlendMode.srcOver);
+    c.drawCircle(const Offset(104, 77), 48, p..color = const Color(0xfffff0c4));
+    c.drawCircle(const Offset(104, 77), 39, p..color = song.ink);
+    for (int i = 0; i < 7; i++) {
+      final y = 91.0 + i * 12;
+      final wave = Path()..moveTo(0,y)
+        ..cubicTo(54,y-48,105,y+34,180,y-19)
+        ..lineTo(180,180)..lineTo(0,180)..close();
+      c.drawPath(wave, p..color = i.isEven ? const Color(0xff152226) : song.ink);
+    }
+    final title = TextPainter(
+      text: TextSpan(text: song.title.toUpperCase(), style: const TextStyle(
+        color: Color(0xff152226), fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 172);
+    title.paint(c, const Offset(8,7));
+    title.dispose();
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Artwork old) => old.song != song;
 }
 
 class VinylPreview extends StatefulWidget {
@@ -290,7 +323,12 @@ class _Record extends CustomPainter {
       ..strokeWidth = .6
       ..color = const Color(0xff393939);
     for (var i = 10; i < 32; i++) {
+      groove.color = i % 6 == 0 ? const Color(0xff070707) : const Color(0xff343434);
       canvas.drawCircle(center, r * i / 33, groove);
+      final band = Rect.fromCircle(center: center, radius: r * i / 33);
+      groove.color = const Color(0xff626262);
+      canvas.drawArc(band, -.8, .38, false, groove);
+      canvas.drawArc(band, math.pi - .8, .38, false, groove);
     }
     canvas.drawCircle(center, r * .29, Paint()..color = ink);
     canvas.drawCircle(center - Offset(0, r * .18), r * .04, Paint()..color = Colors.white);
