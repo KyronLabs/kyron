@@ -141,12 +141,22 @@ void main() {
         await tester.pump();
         cursor = 110400;
         if (!dark && const bool.fromEnvironment('motion')) {
+          final travel = <double>[];
           for (var i = 0; i < 130; i++) {
             if (i == 6 || i == 78) await tester.tap(find.byTooltip('Play'));
             if (i == 54 || i == 108) await tester.tap(find.byTooltip('Pause'));
             if (running) cursor += 960;
             await shoot('frame-${i.toString().padLeft(3, '0')}', ms: 40);
+            final slide = tester.widget<Transform>(
+              find.byKey(const ValueKey('vinyl-travel')),
+            );
+            travel.add(slide.transform.getTranslation().x);
           }
+          expect(travel[11] - travel[4], greaterThan(53));
+          expect(travel[11] - travel[13], greaterThan(5));
+          expect(travel[18], closeTo(travel[11], .1));
+          expect(travel[70], closeTo(travel[4], .1));
+          expect(travel[95], closeTo(travel[18], .1));
         }
         await tester.tap(find.byTooltip('Play').first);
         await tester.pump(const Duration(milliseconds: 120));
