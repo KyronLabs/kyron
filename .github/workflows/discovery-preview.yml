@@ -23,8 +23,8 @@ jobs:
         run: bash ../scripts/flutter-pub-get-ci.sh
       - run: |
           mkdir ../shots
-          dart format test/explore_screen_test.dart lib/widgets/community_rows.dart lib/screens/{explore_screen,onboard_step3_screen}.dart test/render_discovery.dart
-          cp test/explore_screen_test.dart lib/widgets/community_rows.dart lib/screens/{explore_screen,onboard_step3_screen}.dart ../shots
+          dart format test/explore_screen_test.dart lib/widgets/community_rows.dart lib/screens/{explore_screen,communities_screen}.dart test/render_discovery.dart
+          cp test/explore_screen_test.dart lib/widgets/community_rows.dart lib/screens/{explore_screen,communities_screen}.dart ../shots
           flutter test --no-pub test/render_discovery.dart --dart-define=shots="$GITHUB_WORKSPACE/shots" -r expanded > ../shots/preview.txt 2>&1 || { cat ../shots/preview.txt; exit 1; }
       - if: always()
         run: flutter test --no-pub test/explore_screen_test.dart test/design_system_test.dart test/button_height_test.dart test/communities_list_test.dart test/communities_test.dart -r expanded > ../shots/tests.txt 2>&1
