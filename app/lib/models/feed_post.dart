@@ -1,4 +1,5 @@
 import 'post_media.dart';
+import 'music_clip.dart';
 import 'post_note.dart';
 import 'poll.dart';
 import '../widgets/create_post/url_preview.dart' show firstLinkIn;
@@ -99,6 +100,7 @@ class FeedPost {
   final bool saved;
   final bool reposted;
 
+  final MusicClip? music;
   final PostNote? note;
 
   /// The poll attached to it, or null. Most posts have none.
@@ -136,6 +138,7 @@ class FeedPost {
     this.liked = false,
     this.saved = false,
     this.reposted = false,
+    this.music,
     this.note,
     this.poll,
     this.community,
@@ -175,6 +178,7 @@ class FeedPost {
         liked: json['likedByViewer'] == true,
         saved: json['savedByViewer'] == true,
         reposted: json['repostedByViewer'] == true,
+        music: MusicClip.read(json['music']),
         note: PostNote.read(json['note']),
         poll: json['poll'] is Map<String, dynamic>
             ? Poll.fromJson(json['poll'] as Map<String, dynamic>)
@@ -220,6 +224,7 @@ class FeedPost {
         liked: liked ?? this.liked,
         saved: saved ?? this.saved,
         reposted: reposted ?? this.reposted,
+        music: music,
         note: note,
         poll: poll ?? this.poll,
         community: community,

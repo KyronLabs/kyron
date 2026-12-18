@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:visibility_detector/visibility_detector.dart';
+import '../models/music_clip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -93,34 +95,62 @@ class _Sleeve extends StatelessWidget {
 }
 
 class VinylPreview extends StatefulWidget {
-  const VinylPreview({super.key, required this.song, required this.remove});
-  final PreviewSong song;
-  final VoidCallback remove;
+  const VinylPreview({super.key, required this.clip, this.onChanged});
+  final MusicClip clip;
+  PreviewSong get song => PreviewSong.songs[clip.track];
+  final ValueChanged<MusicClip?>? onChanged;
 
   @override
   State<VinylPreview> createState() => _VinylPreviewState();
 }
 
 class _VinylPreviewState extends State<VinylPreview> {
-  late final Timer timer;
+  static _VinylPreviewState? owner;
+  Timer? timer;
   int position = 0;
-  int offset = 0;
-  bool lyrics = false;
+  int get offset => widget.clip.offset;
+  bool get lyrics => widget.clip.lyrics;
   bool playing = false;
   bool ready = false;
   bool failed = false;
-  bool polling = false;
   double? angle;
+  bool polling = false;
+  final visibilityKey = UniqueKey();
 
   void send(String action, [int value = 0]) {
-    unawaited(_audio.invokeMethod<void>(action, value));
+    if (owner == this) unawaited(_audio.invokeMethod<void>(action, value));
+  }
+
+  void stop() {
+    timer?.cancel();
+    send('close');
+    if (owner == this) owner = null;
+    ready = playing = failed = false;
+    position = 0;
+    angle = null;
+  }
+
+  void toggle() {
+    if (owner == this && ready) {
+      send('play', playing ? 0 : 1);
+      return;
+    }
+    final old = owner;
+    if (old != null && old.mounted) old.setState(old.stop);
+    owner = this;
+    send('load', widget.song.id);
+    timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
+    setState(() {});
   }
 
   @override
-  void initState() {
-    super.initState();
-    send('load', widget.song.id);
-    timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
+  void didUpdateWidget(VinylPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.song != widget.song || offset != oldWidget.clip.offset) stop();
+  }
+
+  void change(int seconds, bool show) {
+    widget.onChanged?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
   }
 
   Future<void> poll() async {
@@ -129,7 +159,14 @@ class _VinylPreviewState extends State<VinylPreview> {
     polling = true;
     try {
       final state = await _audio.invokeListMethod<Object>('state');
-      if (!mounted || requested != widget.song || state == null || angle != null) return;
+      if (!mounted || owner != this || requested != widget.song || state == null || angle != null) return;
+      if (!ready && state[2] == true) {
+        ready = true;
+        send('offset', offset);
+        send('play', 1);
+        setState(() {});
+        return;
+      }
       if (position == state[0] && playing == state[1] &&
           ready == state[2] && failed == state[3]) return;
       setState(() {
@@ -143,17 +180,6 @@ class _VinylPreviewState extends State<VinylPreview> {
     }
   }
 
-  @override
-  void didUpdateWidget(VinylPreview oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.song != widget.song) {
-      offset = position = 0;
-      lyrics = playing = ready = failed = false;
-      angle = null;
-      send('load', widget.song.id);
-    }
-  }
-
   void release() {
     angle = null;
     send('release');
@@ -161,8 +187,7 @@ class _VinylPreviewState extends State<VinylPreview> {
 
   @override
   void dispose() {
-    timer.cancel();
-    send('close');
+    stop();
     super.dispose();
   }
 
@@ -170,13 +195,18 @@ class _VinylPreviewState extends State<VinylPreview> {
   Widget build(BuildContext context) {
     final song = widget.song;
     final line = song.lineAt(offset + position ~/ _rate);
-    return Column(
+    return VisibilityDetector(
+      key: visibilityKey,
+      onVisibilityChanged: (info) {
+        if (mounted && info.visibleFraction == 0 && owner == this) setState(stop);
+      },
+      child: Column(
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(song.title),
-          subtitle: Text(failed ? 'Audio unavailable' : 'Preview only · Remove before posting'),
-          trailing: IconButton(onPressed: widget.remove, tooltip: 'Remove music',
+          subtitle: Text(failed ? 'Audio unavailable' : 'Kyron • 0:30'),
+          trailing: widget.onChanged == null ? null : IconButton(onPressed: () => widget.onChanged!(null), tooltip: 'Remove music',
               icon: const Icon(Iconsax.close_circle_copy)),
         ),
         LayoutBuilder(builder: (context, constraints) {
@@ -220,32 +250,29 @@ class _VinylPreviewState extends State<VinylPreview> {
           );
         }),
         if (lyrics && line != null)
-          Padding(padding: const EdgeInsets.only(top: 12), child: Text('Sample · $line')),
+          Padding(padding: const EdgeInsets.only(top: 12), child: Text(line, style: Theme.of(context).textTheme.titleMedium)),
         Row(children: [
           IconButton(
             tooltip: playing ? 'Pause' : 'Play',
-            onPressed: ready ? () => send('play', playing ? 0 : 1) : null,
+            onPressed: MusicClip.enabled ? toggle : null,
             icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
           ),
           Expanded(child: LinearProgressIndicator(value: position / _length, minHeight: 2)),
-          if (song.lines.isNotEmpty)
+          if (widget.onChanged != null && song.lines.isNotEmpty)
             TextButton(
-              onPressed: () => setState(() => lyrics = !lyrics),
+              onPressed: () => change(offset, !lyrics),
               child: Text(lyrics ? 'Hide lyrics' : 'Show lyrics'),
             ),
         ]),
-        Row(children: [
+        if (widget.onChanged != null) Row(children: [
           Text('Clip  0:${offset.toString().padLeft(2, '0')} – 0:${offset + 30}'),
           Expanded(child: Slider(
             value: offset.toDouble(), max: 15, divisions: 15,
-            onChanged: !ready ? null : (v) {
-              setState(() => offset = v.round());
-              send('offset', offset);
-            },
+            onChanged: (v) => change(v.round(), lyrics),
           )),
         ]),
       ],
-    );
+    ));
   }
 }
 

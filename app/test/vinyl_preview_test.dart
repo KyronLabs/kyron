@@ -1,8 +1,17 @@
+import 'package:kyron_app/models/music_clip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/widgets/vinyl_preview.dart';
 
 void main() {
+  test('single bundled clip round trip and bounds', () {
+    for (final value in ['v1:0:15:1', 'v1:1:0:0']) {
+      expect(MusicClip.read(value)?.toJson(), value);
+    }
+    for (final value in ['v1:1:0:1', 'v1:0:16:0', 'x', 'v1:2:0:0']) {
+      expect(MusicClip.read(value), isNull);
+    }
+  });
   test('timing follows absolute recording time and handles missing lyrics', () {
     final song = PreviewSong.songs.first;
     expect(song.lineAt(-1), isNull);

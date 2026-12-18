@@ -44,6 +44,7 @@ const notBanned = {
 
 /** A post as the feed returns it, with just enough of its author to render. */
 export interface FeedPost {
+  music?: string;
   note?: { title: string; body: string; paper: string; format?: number[] };
   id: string;
   content: string;
@@ -353,6 +354,7 @@ export class FeedService {
       }[];
       quotedPostId?: string;
       replyPolicy?: ReplyPolicy;
+      music?: string;
       note?: FeedPost['note'];
       poll?: { options: string[]; durationMinutes: number };
       /** Topic slugs the author filed it under. */
@@ -407,7 +409,18 @@ export class FeedService {
     if (input.note?.format?.length) {
       validateNoteFormat(input.note);
     }
-    if (!content && media.length === 0 && !poll && !input.note) {
+    if (
+      input.music != null &&
+      (process.env.KYRON_MUSIC_PREVIEW !== 'true' ||
+        !/^v1:(0:(?:[0-9]|1[0-5]):[01]|1:(?:[0-9]|1[0-5]):0)$/.test(
+          input.music,
+        ) ||
+        poll ||
+        media.some((item) => item.kind === MediaKind.VOICE))
+    ) {
+      throw new BadRequestException('Invalid music attachment.');
+    }
+    if (!content && !media.length && !poll && !input.note && !input.music) {
       throw new BadRequestException('A post needs text or an attachment.');
     }
     // A poll with no question is a set of buttons with nothing above them.
@@ -439,6 +452,7 @@ export class FeedService {
         data: {
           authorId,
           content,
+          ...(input.music && { music: input.music }),
           ...(input.note && {
             noteTitle: input.note.title,
             noteFormat: input.note.format ?? [],
@@ -3153,6 +3167,7 @@ export class FeedService {
         createdAt: true,
         content: true,
         _count: { select: { media: true } },
+        music: true,
         notePaper: true,
         poll: { select: { id: true } },
       },
@@ -3165,7 +3180,7 @@ export class FeedService {
     }
 
     const content = input.content.trim();
-    if (!content && !post.notePaper && post._count.media === 0) {
+    if (!content && !post.notePaper && !post.music && !post._count.media) {
       throw new BadRequestException(
         'A post needs some words or an attachment.',
       );
@@ -3255,6 +3270,7 @@ export class FeedService {
       noteFormat: true,
       noteTitle: true,
       noteBody: true,
+      music: true,
       notePaper: true,
       id: true,
       content: true,
@@ -3384,6 +3400,7 @@ export class FeedService {
     return {
       id: row.id,
       content: row.content,
+      ...(row.music && { music: row.music }),
       ...(row.noteBody && {
         note: {
           title: row.noteTitle ?? '',
@@ -3489,6 +3506,7 @@ interface PostRow {
   noteFormat?: number[];
   noteTitle?: string | null;
   noteBody?: string | null;
+  music?: string | null;
   notePaper?: string | null;
   id: string;
   content: string;
