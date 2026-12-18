@@ -16,7 +16,8 @@ class KyronProgressBar extends StatelessWidget {
   final Color? backgroundColor;
   final Color? color;
 
-  static const caps = BorderRadius.all(Radius.circular(RadiusTokens.radiusFull));
+  static const caps =
+      BorderRadius.all(Radius.circular(RadiusTokens.radiusFull));
 
   @override
   Widget build(BuildContext context) {

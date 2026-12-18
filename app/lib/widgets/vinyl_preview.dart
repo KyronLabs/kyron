@@ -390,38 +390,37 @@ class _VinylPreviewState extends State<VinylPreview>
               double direction(Offset p) =>
                   (p - Offset(size / 2, size / 2)).direction;
               final disc = GestureDetector(
-                      onPanDown: ready && playing
-                          ? (d) {
-                              angle = direction(d.localPosition);
-                              _speed = 0;
-                              HapticFeedback.selectionClick();
-                              send('seek', position);
-                            }
-                          : null,
-                      onPanUpdate: (d) {
-                        if (angle == null) return;
-                        final next = direction(d.localPosition);
-                        final delta =
-                            (next - angle! + math.pi) % (2 * math.pi) - math.pi;
-                        angle = next;
-                        setState(() {
-                          final before = position;
-                          position =
-                              (position + delta * _rate * 1.8 / (2 * math.pi))
-                                  .round()
-                                  .clamp(0, _length - 1)
-                                  .toInt();
-                          final movement = (position - before) / (_rate * 1.8);
-                          _rotation += movement * 2 * math.pi;
-                          if (before != position &&
-                              (position == 0 || position == _length - 1)) {
-                            HapticFeedback.lightImpact();
-                          }
-                        });
+                onPanDown: ready && playing
+                    ? (d) {
+                        angle = direction(d.localPosition);
+                        _speed = 0;
+                        HapticFeedback.selectionClick();
                         send('seek', position);
-                      },
-                      onPanEnd: (_) => release(),
-                      onPanCancel: release,
+                      }
+                    : null,
+                onPanUpdate: (d) {
+                  if (angle == null) return;
+                  final next = direction(d.localPosition);
+                  final delta =
+                      (next - angle! + math.pi) % (2 * math.pi) - math.pi;
+                  angle = next;
+                  setState(() {
+                    final before = position;
+                    position = (position + delta * _rate * 1.8 / (2 * math.pi))
+                        .round()
+                        .clamp(0, _length - 1)
+                        .toInt();
+                    final movement = (position - before) / (_rate * 1.8);
+                    _rotation += movement * 2 * math.pi;
+                    if (before != position &&
+                        (position == 0 || position == _length - 1)) {
+                      HapticFeedback.lightImpact();
+                    }
+                  });
+                  send('seek', position);
+                },
+                onPanEnd: (_) => release(),
+                onPanCancel: release,
                 child: CustomPaint(
                   painter: const _Pressing(),
                   child: AnimatedBuilder(
