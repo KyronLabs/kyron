@@ -459,7 +459,7 @@ class _DiscoverListState extends ConsumerState<DiscoverCommunityList> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(bottom: _listFootroom(context)),
               itemCount: state.items.length,
-              separatorBuilder: (_, __) => const Hairline(),
+              separatorBuilder: (_, __) => const CommunityDiscoveryDivider(),
               itemBuilder: (context, index) {
                 final community = state.items[index];
                 return DiscoverCommunityRow(

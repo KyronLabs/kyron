@@ -1,4 +1,4 @@
-import 'package:kyron_app/widgets/hairline.dart';
+import 'package:kyron_app/widgets/community_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +259,7 @@ void main() {
   });
 
   group('communities', () {
-    testWidgets('descriptions precede counts and separators align with names',
+    testWidgets('headers align above details with full-width separators',
         (tester) async {
       const bio =
           'Sketches, painting, and critiques from artists around the world. Share the work in progress too.';
@@ -288,12 +288,28 @@ void main() {
           lessThan(tester.getTopLeft(find.text('20 members  ·  9 posts')).dy));
       expect(tester.widget<Text>(find.text(bio)).maxLines, 2);
       expect(find.text('   '), findsNothing);
+      final panel =
+          tester.getRect(find.byKey(const ValueKey('explore-communities')));
+      for (final (id, name) in [
+        ('art', 'Art'),
+        ('c1', 'Lagos Chess'),
+        ('dance', 'Dance')
+      ]) {
+        final row = find.byKey(ValueKey('explore-community-$id'));
+        final picture = find.descendant(
+            of: row, matching: find.byType(CommunityPictureTile));
+        final y = tester.getCenter(find.text(name)).dy;
+        expect(tester.getCenter(picture).dy, closeTo(y, 0.01));
+        expect(tester.getCenter(find.byKey(ValueKey('explore-join-$id'))).dy,
+            closeTo(y, 0.01));
+      }
       final lines = find.descendant(
           of: find.byKey(const ValueKey('explore-communities')),
-          matching: find.byType(Hairline));
+          matching: find.byType(CommunityDiscoveryDivider));
       expect(lines, findsNWidgets(2));
       for (final line in [lines.first, lines.last]) {
-        expect(tester.getTopLeft(line).dx, title.left);
+        expect(tester.getTopLeft(line).dx, panel.left);
+        expect(tester.getSize(line).width, panel.width);
         expect(tester.getSize(line).height,
             closeTo(1 / tester.view.devicePixelRatio, 0.001));
       }

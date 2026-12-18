@@ -22,7 +22,6 @@ import '../widgets/action_button.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_v4.dart';
 import '../widgets/community_rows.dart';
-import '../widgets/hairline.dart';
 import '../widgets/kyron_app_bar.dart';
 import 'communities_screen.dart' show DiscoverCommunityList;
 import '../widgets/empty_state.dart';
@@ -510,9 +509,6 @@ class _PersonCardState extends ConsumerState<_PersonCard> {
   }
 }
 
-const _communityPictureSize = 48.0;
-const _communityInset = SpacingTokens.space12;
-
 /// Communities the reader is not in. They were only to be found two taps
 /// into Communities.
 class _CommunitySuggestions extends ConsumerWidget {
@@ -571,12 +567,7 @@ class _CommunitySuggestions extends ConsumerWidget {
             clipBehavior: Clip.antiAlias,
             child: Column(children: [
               for (final (i, community) in state.items.take(limit).indexed) ...[
-                if (i > 0)
-                  const Padding(
-                      padding: EdgeInsetsDirectional.only(
-                          start: _communityPictureSize + 2 * _communityInset,
-                          end: _communityInset),
-                      child: Hairline()),
+                if (i > 0) const CommunityDiscoveryDivider(),
                 _CommunityCard(
                     key: ValueKey('explore-community-${community.id}'),
                     community: community),
@@ -623,40 +614,16 @@ class _CommunityCardState extends ConsumerState<_CommunityCard> {
   Widget build(BuildContext context) {
     final community = widget.community;
     final l10n = AppLocalizations.of(context);
-    return InkWell(
+    return CommunityDiscoveryLayout(
+      community: community,
       onTap: () => Navigator.pushNamed(context, Routes.community,
           arguments: community.slug),
-      child: Padding(
-        padding: const EdgeInsets.all(_communityInset),
-        child: Row(children: [
-          CommunityPictureTile(
-              community: community, size: _communityPictureSize),
-          const SizedBox(width: _communityInset),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(community.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: TypographyTokens.fontSize3,
-                        fontWeight: FontWeight.w600)),
-                const SizedBox(height: SpacingTokens.space4),
-                CommunityDiscoveryDetails(community: community),
-              ])),
-          const SizedBox(width: SpacingTokens.space8),
-          ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.30),
-              child: ActionButton(
-                key: ValueKey('explore-join-${community.id}'),
-                compact: true,
-                label: l10n.ui('ui_join', 'Join'),
-                busy: _busy,
-                onPressed: _join,
-              )),
-        ]),
+      action: ActionButton(
+        key: ValueKey('explore-join-${community.id}'),
+        compact: true,
+        label: l10n.ui('ui_join', 'Join'),
+        busy: _busy,
+        onPressed: _join,
       ),
     );
   }
