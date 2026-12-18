@@ -360,8 +360,7 @@ class _Strip extends StatelessWidget {
   }
 }
 
-/// The card both strips are made of: the same size, the same hairline, the
-/// same button at the foot, so the two read as one kind of thing.
+/// Shared solid surface for people and communities in Explore.
 class _Card extends StatelessWidget {
   final double width;
   final VoidCallback onTap;
@@ -380,10 +379,9 @@ class _Card extends StatelessWidget {
     return SizedBox(
       width: width,
       child: Material(
-        color: scheme.surface,
+        color: scheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
-          side: BorderSide(color: scheme.outline.withValues(alpha: 0.18)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -500,7 +498,6 @@ class _PersonCardState extends ConsumerState<_PersonCard> {
             key: ValueKey('explore-follow-${person.id}'),
             compact: true,
             label: AppLocalizations.of(context).ui('ui_follow', 'Follow'),
-            icon: Iconsax.add,
             busy: _busy,
             onPressed: _follow,
           ),
@@ -608,7 +605,6 @@ class _CommunityCardState extends ConsumerState<_CommunityCard> {
             key: ValueKey('explore-join-${community.id}'),
             compact: true,
             label: l10n.ui('ui_join', 'Join'),
-            icon: Iconsax.add,
             busy: _busy,
             onPressed: _join,
           ),
