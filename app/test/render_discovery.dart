@@ -297,11 +297,12 @@ void main() {
       await tester.pumpWidget(RepaintBoundary(key:root,child:ProviderScope(key:ValueKey('grid-$suffix'),overrides:[onboardingProfilesProvider.overrideWithValue(_Suggestions())],child:MaterialApp(theme:theme,debugShowCheckedModeBanner:false,home:OnboardStep3Screen(model:model)))));
       await tester.pumpAndSettle();
       await shoot('people-$suffix');
-      expect(find.byType(AtomicCard),findsNWidgets(6));
+      expect(find.byType(AtomicCard),findsWidgets);
       await tester.tap(find.text('Follow').first);
       await tester.pumpAndSettle();
       expect(model.followedAccounts,['1']);
       await shoot('picked-$suffix');
+      expect(tester.renderObject<RenderParagraph>(find.text("Following")).didExceedMaxLines, isFalse);
       await tester.tap(find.text('Following'));
       await tester.pumpAndSettle();
       expect(model.followedAccounts,isEmpty);

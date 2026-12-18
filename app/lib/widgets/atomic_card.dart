@@ -56,6 +56,29 @@ class AtomicCard extends StatefulWidget {
         ActionButton.compactHeight;
   }
 
+  /// Keep both action labels readable, including after a selection.
+  static int columns(BuildContext context, double width, double gap) {
+    final l10n = AppLocalizations.of(context);
+    final style = TextStyle(
+      fontFamily: Theme.of(context).textTheme.labelLarge?.fontFamily,
+      fontSize: TypographyTokens.fontSize2,
+      fontWeight: FontWeight.w600,
+    );
+    double minimum = 0;
+    for (final label in [l10n.ui('ui_follow', 'Follow'), l10n.following]) {
+      final measure = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      // Horizontal card insets plus compact text button padding.
+      final requiredWidth = measure.width.ceilToDouble() + 2 * (SpacingTokens.space8 + 14);
+      measure.dispose();
+      if (requiredWidth > minimum) minimum = requiredWidth;
+    }
+    return ((width + gap) / (minimum + gap)).floor().clamp(1, 3);
+  }
+
   static const double _avatar = 44;
   static const double _padding = 12;
 
@@ -88,7 +111,7 @@ class _AtomicCardState extends State<AtomicCard> {
           onLongPress: widget.onLongPress,
           borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
           child: Padding(
-            padding: const EdgeInsets.all(AtomicCard._padding),
+            padding: const EdgeInsets.symmetric(vertical: AtomicCard._padding, horizontal: SpacingTokens.space8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -137,17 +160,17 @@ class _AtomicCardState extends State<AtomicCard> {
                         ),
                 ),
                 const SizedBox(height: 10),
-                ActionButton(
+                SizedBox(width: double.infinity,child: ActionButton(
                   compact: true,
                   expand: false,
                   label: _following
                       ? AppLocalizations.of(context).following
                       : AppLocalizations.of(context).ui('ui_follow', 'Follow'),
                   kind: _following
-                      ? ActionButtonKind.outlined
+                      ? ActionButtonKind.tonal
                       : ActionButtonKind.primary,
                   onPressed: _toggle,
-                ),
+                )),
               ],
             ),
           ),
