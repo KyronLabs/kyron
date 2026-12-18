@@ -9,10 +9,22 @@ import 'package:flutter/material.dart';
 import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:kyron_design_system/kyron_design_system.dart';
 
 const _audio = MethodChannel('so.kyron.app/vinyl');
 const _rate = 24000;
 const _length = 30 * _rate;
+
+const _titleStyle = TextStyle(
+  fontSize: TypographyTokens.fontSize3,
+  fontWeight: FontWeight.w700,
+);
+
+TextStyle _artistStyle(BuildContext context) => TextStyle(
+      fontSize: TypographyTokens.fontSize2,
+      fontWeight: FontWeight.w400,
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .55),
+    );
 
 class PreviewSong {
   const PreviewSong(this.id, this.title, this.ink, this.lines);
@@ -71,8 +83,8 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
               if (song.title.toLowerCase().contains(query))
                 ListTile(
                   leading: _Sleeve(song, 44),
-                  title: Text(song.title),
-                  subtitle: const Text('Kyron'),
+                  title: Text(song.title, style: _titleStyle),
+                  subtitle: Text('Kyron', style: _artistStyle(context)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -121,7 +133,7 @@ class _Artwork extends CustomPainter {
         PathOperation.difference,
         Path()
           ..addRRect(RRect.fromRectAndRadius(
-              Offset.zero & size, Radius.circular(s * .018))),
+              Offset.zero & size, Radius.circular(s * .058))),
         Path()
           ..addOval(
               Rect.fromCircle(center: Offset(s, s / 2), radius: s * .045)));
@@ -215,6 +227,10 @@ class _VinylPreviewState extends State<VinylPreview>
   final _frame = ValueNotifier<int>(0);
   Duration _last = Duration.zero;
   double _extension = 0;
+  bool _loading = false;
+  bool _opening = false;
+  double _start = 0;
+  double _travel = 0;
   double _speed = 0;
   double _rotation = 0;
   bool _still = false;
@@ -228,11 +244,18 @@ class _VinylPreviewState extends State<VinylPreview>
 
   void _syncMotion() {
     if (widget.listenOnly) return;
+    final open = playing || _loading;
+    if (_opening != open) {
+      _opening = open;
+      _start = _extension;
+      _travel = 0;
+    }
     if (_still) {
       _ticker.stop();
-      _extension = playing ? 1 : 0;
+      _extension = _start = open ? 1 : 0;
+      _travel = 1;
       _speed = 0;
-    } else if (!_ticker.isActive && (playing || _extension > 0)) {
+    } else if (!_ticker.isActive && (open || _extension > 0 || _speed > 0)) {
       _last = Duration.zero;
       _ticker.start();
     }
@@ -241,18 +264,27 @@ class _VinylPreviewState extends State<VinylPreview>
   void _tick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1000000;
     _last = elapsed;
-    final duration = playing ? .55 : (position == 0 ? .75 : .5);
-    final step = dt / duration;
-    final distance = playing ? step : -step;
     if (angle == null) {
-      _extension = (_extension + distance).clamp(0.0, 1.0).toDouble();
-      final target = playing ? Curves.easeIn.transform(_extension) : 0.0;
-      final change = (target - _speed).clamp(-dt * 3, dt * 4);
-      _speed += change;
+      _travel += dt;
+      if (!_opening) {
+        final t = (_travel / .26).clamp(0.0, 1.0).toDouble();
+        _extension = _start * (1 - Curves.easeInOut.transform(t));
+      } else if (_travel < .20) {
+        final t = Curves.easeOutQuad.transform(_travel / .20);
+        _extension = _start + (1 - _start) * t;
+      } else if (_travel < .38) {
+        // One inward recoil of roughly eight logical pixels, then settle.
+        final phase = (_travel - .20) / .18;
+        _extension = 1.0 - .14 * math.pow(math.sin(math.pi * phase), 2);
+      } else {
+        _extension = 1;
+      }
+      final target = playing ? 1.0 : 0.0;
+      _speed += (target - _speed).clamp(-dt * 5, dt * 6);
       _rotation = (_rotation + dt * _speed * 2 * math.pi / 1.8) % (2 * math.pi);
     }
     _frame.value++;
-    if (!playing && _extension == 0 && _speed == 0) _ticker.stop();
+    if (!_opening && _extension == 0 && _speed == 0) _ticker.stop();
   }
 
   static _VinylPreviewState? owner;
@@ -278,18 +310,29 @@ class _VinylPreviewState extends State<VinylPreview>
     ready = playing = failed = false;
     position = 0;
     angle = null;
+    _loading = _opening = false;
     _extension = _speed = _rotation = 0;
     if (!widget.listenOnly) _ticker.stop();
   }
 
   void toggle() {
+    if (owner == this && _loading) {
+      setState(stop);
+      return;
+    }
     if (owner == this && ready) {
-      send('play', playing ? 0 : 1);
+      setState(() {
+        playing = !playing;
+        _syncMotion();
+      });
+      send('play', playing ? 1 : 0);
       return;
     }
     final old = owner;
     if (old != null && old.mounted) old.setState(old.stop);
     owner = this;
+    _loading = true;
+    _syncMotion();
     send('load', widget.song.id);
     timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
     setState(() {});
@@ -310,16 +353,19 @@ class _VinylPreviewState extends State<VinylPreview>
   Future<void> poll() async {
     if (polling || angle != null || failed) return;
     final requested = widget.song;
+    final session = timer;
     polling = true;
     try {
       final state = await _audio.invokeListMethod<Object>('state');
       if (!mounted ||
           owner != this ||
           requested != widget.song ||
+          session != timer ||
           state == null ||
           angle != null) return;
       if (!ready && state[2] == true) {
-        ready = true;
+        _loading = false;
+        ready = playing = true;
         send('offset', offset);
         send('play', 1);
         setState(() {});
@@ -334,6 +380,7 @@ class _VinylPreviewState extends State<VinylPreview>
         playing = state[1] as bool;
         ready = state[2] as bool;
         failed = state[3] as bool;
+        if (failed) _loading = false;
         _syncMotion();
       });
     } finally {
@@ -376,8 +423,11 @@ class _VinylPreviewState extends State<VinylPreview>
           children: [
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(song.title),
-              subtitle: Text(failed ? 'Audio unavailable' : 'Kyron • 0:30'),
+              title: Text(song.title, style: _titleStyle),
+              subtitle: Text(
+                failed ? 'Audio unavailable' : 'Kyron • 0:30',
+                style: _artistStyle(context),
+              ),
               trailing: widget.onChanged == null
                   ? null
                   : IconButton(
@@ -421,18 +471,18 @@ class _VinylPreviewState extends State<VinylPreview>
                 },
                 onPanEnd: (_) => release(),
                 onPanCancel: release,
-                child: CustomPaint(
-                  painter: const _Pressing(),
-                  child: AnimatedBuilder(
-                    animation: _frame,
+                child: AnimatedBuilder(
+                  animation: _frame,
+                  child: RepaintBoundary(
                     child: CustomPaint(
+                      painter: const _Pressing(),
+                      foregroundPainter: _Record(song.ink),
                       size: Size.square(size),
-                      painter: _Record(song.ink),
                     ),
-                    builder: (context, label) => Transform.rotate(
-                      angle: _rotation,
-                      child: label,
-                    ),
+                  ),
+                  builder: (context, disc) => Transform.rotate(
+                    angle: _rotation,
+                    child: disc,
                   ),
                 ),
               );
@@ -444,8 +494,9 @@ class _VinylPreviewState extends State<VinylPreview>
                     animation: _frame,
                     child: disc,
                     builder: (context, child) {
-                      final amount = Curves.easeInOut.transform(_extension);
+                      final amount = _extension;
                       return Transform.translate(
+                        key: const ValueKey('vinyl-travel'),
                         offset: Offset(size * (.07 + .49 * amount), 0),
                         child: child,
                       );
@@ -517,7 +568,7 @@ class _VinylPreviewState extends State<VinylPreview>
   }
 }
 
-// The highlight stays under the light as the label turns beneath it.
+// Paint the grooves, glints and paper label on the same rotating surface.
 class _Pressing extends CustomPainter {
   const _Pressing();
 
@@ -543,8 +594,9 @@ class _Pressing extends CustomPainter {
       final sheen = .08 + rng.nextDouble() * .14;
       for (final axis in [-.87, .48, 2.27, 3.62]) {
         for (var j = 1; j <= 5; j++) {
-          final width = j * .067;
-          p.color = Colors.white.withValues(alpha: sheen / (j + 1));
+          final width = j * (axis < 0 ? .075 : .052);
+          final strength = axis == .48 || axis == 3.62 ? .58 : 1.0;
+          p.color = Colors.white.withValues(alpha: strength * sheen / (j + 1));
           canvas.drawArc(band, axis - width, width * 2, false, p);
         }
       }
