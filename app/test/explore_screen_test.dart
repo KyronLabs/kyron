@@ -231,6 +231,7 @@ void main() {
       expect(find.text('Ada Bello'), findsOneWidget);
       expect(find.text('@ada'), findsOneWidget);
 
+      expect(find.descendant(of: find.byKey(const ValueKey('explore-follow-a')), matching: find.byType(Icon)), findsNothing);
       await tester.tap(find.byKey(const ValueKey('explore-follow-a')));
       await tester.pumpAndSettle();
 
@@ -260,6 +261,7 @@ void main() {
       expect(find.text('Communities to join'), findsOneWidget);
       expect(find.text('Lagos Chess'), findsOneWidget);
 
+      expect(find.descendant(of: find.byKey(const ValueKey('explore-join-c1')), matching: find.byType(Icon)), findsNothing);
       await tester.tap(find.byKey(const ValueKey('explore-join-c1')));
       await tester.pumpAndSettle();
 

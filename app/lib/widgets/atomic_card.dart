@@ -81,17 +81,13 @@ class _AtomicCardState extends State<AtomicCard> {
       button: true,
       label: widget.handle,
       child: Material(
-        color: scheme.surface,
+        color: scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
         child: InkWell(
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
-              border: Border.all(color: scheme.outline.withValues(alpha: 0.22)),
-            ),
+          child: Padding(
             padding: const EdgeInsets.all(AtomicCard._padding),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -146,7 +142,7 @@ class _AtomicCardState extends State<AtomicCard> {
                   expand: false,
                   label: _following
                       ? AppLocalizations.of(context).following
-                      : 'Follow',
+                      : AppLocalizations.of(context).ui('ui_follow', 'Follow'),
                   kind: _following
                       ? ActionButtonKind.outlined
                       : ActionButtonKind.primary,

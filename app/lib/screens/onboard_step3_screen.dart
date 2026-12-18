@@ -13,6 +13,8 @@ import '../widgets/kyron_app_bar.dart';
 
 import '../l10n/app_localizations.dart';
 
+final onboardingProfilesProvider = Provider((ref) => ProfileService());
+
 class OnboardStep3Screen extends ConsumerStatefulWidget {
   final OnboardingModel model;
   const OnboardStep3Screen({super.key, required this.model});
@@ -22,7 +24,7 @@ class OnboardStep3Screen extends ConsumerStatefulWidget {
 }
 
 class _OnboardStep3ScreenState extends ConsumerState<OnboardStep3Screen> {
-  final _profileService = ProfileService();
+  late final _profileService = ref.read(onboardingProfilesProvider);
 
   /// See [_OnboardStep1ScreenState]: a 401 while the session is valid is the
   /// server refusing a good token, not an expired sign-in.
