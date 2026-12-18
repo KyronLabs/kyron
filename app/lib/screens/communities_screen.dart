@@ -194,7 +194,7 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
               context: context,
               removeTop: true,
               child: _discovering
-                  ? _DiscoverList(query: _search.text.trim())
+                  ? DiscoverCommunityList(query: _search.text.trim())
                   : _MyList(
                       key: ValueKey(_filter),
                       filter: _filter,
@@ -363,16 +363,16 @@ class _MyListState extends ConsumerState<_MyList> {
 
 /// Communities the reader is not in, busiest first, searched on the server
 /// as the box is typed into.
-class _DiscoverList extends ConsumerStatefulWidget {
+class DiscoverCommunityList extends ConsumerStatefulWidget {
   final String query;
 
-  const _DiscoverList({required this.query});
+  const DiscoverCommunityList({required this.query});
 
   @override
-  ConsumerState<_DiscoverList> createState() => _DiscoverListState();
+  ConsumerState<DiscoverCommunityList> createState() => _DiscoverListState();
 }
 
-class _DiscoverListState extends ConsumerState<_DiscoverList> {
+class _DiscoverListState extends ConsumerState<DiscoverCommunityList> {
   Timer? _debounce;
 
   @override
@@ -389,7 +389,7 @@ class _DiscoverListState extends ConsumerState<_DiscoverList> {
   }
 
   @override
-  void didUpdateWidget(_DiscoverList old) {
+  void didUpdateWidget(DiscoverCommunityList old) {
     super.didUpdateWidget(old);
     if (old.query == widget.query) return;
     // Not a request per keystroke.
@@ -459,7 +459,7 @@ class _DiscoverListState extends ConsumerState<_DiscoverList> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.only(bottom: _listFootroom(context)),
               itemCount: state.items.length,
-              separatorBuilder: (_, __) => const Hairline(),
+              separatorBuilder: (_, __) => const CommunityDiscoveryDivider(),
               itemBuilder: (context, index) {
                 final community = state.items[index];
                 return DiscoverCommunityRow(

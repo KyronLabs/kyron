@@ -245,19 +245,11 @@ class _DiscoverCommunityRowState extends ConsumerState<DiscoverCommunityRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final community = widget.community;
-    final description = community.description?.trim();
-
-    return _Row(
+    return CommunityDiscoveryLayout(
       community: community,
+      padding: _rowPadding,
       onTap: widget.onOpen,
-      meta: Text(
-        _members(l10n, community.members),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: _metaStyle(context),
-      ),
       action: ActionButton(
         key: ValueKey('discover-join-${community.id}'),
         compact: true,
@@ -265,19 +257,106 @@ class _DiscoverCommunityRowState extends ConsumerState<DiscoverCommunityRow> {
         busy: _busy,
         onPressed: _join,
       ),
-      below: description == null || description.isEmpty
-          ? null
-          : Text(
-              description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: TypographyTokens.fontSize3,
-                height: 1.35,
-                color: scheme.onSurface.withValues(alpha: 0.85),
-              ),
-            ),
     );
+  }
+}
+
+/// One full-width physical pixel against the solid community surface.
+class CommunityDiscoveryDivider extends StatelessWidget {
+  const CommunityDiscoveryDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+        width: double.infinity,
+        height: hairlineWidth(context),
+        color: scheme.onSurface.withValues(alpha: 0.22));
+  }
+}
+
+/// Keep the picture, name and Join on one axis regardless of description length.
+class CommunityDiscoveryLayout extends StatelessWidget {
+  const CommunityDiscoveryLayout(
+      {super.key,
+      required this.community,
+      required this.onTap,
+      required this.action,
+      this.padding = const EdgeInsets.all(SpacingTokens.space12)});
+  final Community community;
+  final VoidCallback onTap;
+  final Widget action;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = ActionButton.compactHeight;
+    const gap = SpacingTokens.space12;
+    return InkWell(
+        onTap: onTap,
+        child: Padding(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  CommunityPictureTile(community: community, size: size),
+                  const SizedBox(width: gap),
+                  Expanded(
+                      child: Text(community.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: TypographyTokens.fontSize3,
+                              fontWeight: FontWeight.w600))),
+                  const SizedBox(width: SpacingTokens.space8),
+                  ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width * 0.30),
+                      child: action),
+                ]),
+                Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                        start: size + gap, top: SpacingTokens.space4),
+                    child: CommunityDiscoveryDetails(community: community)),
+              ],
+            )));
+  }
+}
+
+/// Under the name in Explore and in the full discovery list.
+class CommunityDiscoveryDetails extends StatelessWidget {
+  const CommunityDiscoveryDetails({super.key, required this.community});
+  final Community community;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final l10n = AppLocalizations.of(context);
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    final members = english
+        ? countOf(community.members, 'member')
+        : _members(l10n, community.members);
+    final posts = english
+        ? countOf(community.posts, 'post')
+        : '${l10n.ui('ui_community_posts', 'Posts:')} ${formatCount(community.posts)}';
+    final description = community.description?.trim();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (description != null && description.isNotEmpty) ...[
+        Text(description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: TypographyTokens.fontSize2,
+                height: 1.3,
+                color: ink.withValues(alpha: 0.82))),
+        const SizedBox(height: SpacingTokens.space4),
+      ],
+      Text('$members  ·  $posts',
+          style: TextStyle(
+              fontSize: TypographyTokens.fontSize1,
+              color: ink.withValues(alpha: 0.65))),
+    ]);
   }
 }
 
