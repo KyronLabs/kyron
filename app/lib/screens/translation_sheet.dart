@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
@@ -90,7 +91,7 @@ class _SheetState extends State<_Sheet> {
             Text(l.translate, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: SpacingTokens.space8),
             if (busy)
-              const LinearProgressIndicator()
+              const KyronProgressBar()
             else if (translated) ...[
               if (showResult) Text(credit),
               TextButton(

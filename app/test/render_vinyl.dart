@@ -41,10 +41,16 @@ void main() {
       }
     });
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
+    var running = false;
+    var cursor = 0;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('so.kyron.app/vinyl'),
-      (call) async =>
-          call.method == 'state' ? [180000, true, true, false] : null,
+      (call) async {
+        if (call.method == 'play') running = call.arguments == 1;
+        if (call.method == 'close') running = false;
+        if (call.method == 'state') return [cursor, running, true, false];
+        return null;
+      },
     );
     final api = ApiClient()..dio.interceptors.clear();
     const root = ValueKey('composer-preview');
@@ -52,8 +58,8 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
 
-    Future<void> shoot(String name) async {
-      await tester.pump(const Duration(milliseconds: 400));
+    Future<void> shoot(String name, {int ms = 400}) async {
+      await tester.pump(Duration(milliseconds: ms));
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(root),
       );
@@ -97,7 +103,7 @@ void main() {
         await tester.pump();
         await tester.tap(find.byTooltip('Play'));
         await tester.pump(const Duration(milliseconds: 120));
-        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pump(const Duration(milliseconds: 320));
         await shoot('vinyl-$mode');
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
@@ -133,9 +139,18 @@ void main() {
           ),
         );
         await tester.pump();
+        cursor = 110400;
+        if (!dark && const bool.fromEnvironment('motion')) {
+          for (var i = 0; i < 130; i++) {
+            if (i == 6 || i == 78) await tester.tap(find.byTooltip('Play'));
+            if (i == 54 || i == 108) await tester.tap(find.byTooltip('Pause'));
+            if (running) cursor += 960;
+            await shoot('frame-${i.toString().padLeft(3, '0')}', ms: 40);
+          }
+        }
         await tester.tap(find.byTooltip('Play').first);
         await tester.pump(const Duration(milliseconds: 120));
-        await tester.pump(const Duration(milliseconds: 120));
+        await tester.pump(const Duration(milliseconds: 320));
         await shoot('feed-$mode');
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();

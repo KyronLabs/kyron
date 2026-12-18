@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
@@ -32,10 +33,10 @@ class CharCounter extends ConsumerWidget {
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(RadiusTokens.radius2),
-              child: LinearProgressIndicator(
+              child: KyronProgressBar(
                 value: state.charProgress,
                 backgroundColor: scheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
+                color: color,
                 minHeight: 4,
               ),
             ),

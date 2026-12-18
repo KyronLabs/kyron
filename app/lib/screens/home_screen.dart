@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -391,7 +392,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               animation: _refresh,
               builder: (context, _) =>
                   _refresh.phase == FeedRefreshPhase.refreshing
-                      ? const LinearProgressIndicator(
+                      ? const KyronProgressBar(
                           key: ValueKey('home-refresh-bar'),
                           minHeight: 2,
                         )

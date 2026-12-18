@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:flutter/scheduler.dart';
 import 'dart:math' as math;
 
 import 'package:visibility_detector/visibility_detector.dart';
 import '../models/music_clip.dart';
 import 'app_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
@@ -207,7 +209,52 @@ class VinylPreview extends StatefulWidget {
   State<VinylPreview> createState() => _VinylPreviewState();
 }
 
-class _VinylPreviewState extends State<VinylPreview> {
+class _VinylPreviewState extends State<VinylPreview>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  final _frame = ValueNotifier<int>(0);
+  Duration _last = Duration.zero;
+  double _extension = 0;
+  double _speed = 0;
+  double _rotation = 0;
+  bool _still = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    if (widget.listenOnly) return;
+    if (_still) {
+      _ticker.stop();
+      _extension = playing ? 1 : 0;
+      _speed = 0;
+    } else if (!_ticker.isActive && (playing || _extension > 0)) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = (elapsed - _last).inMicroseconds / 1000000;
+    _last = elapsed;
+    final duration = playing ? .55 : (position == 0 ? .75 : .5);
+    final step = dt / duration;
+    final distance = playing ? step : -step;
+    if (angle == null) {
+      _extension = (_extension + distance).clamp(0.0, 1.0).toDouble();
+      final target = playing ? Curves.easeIn.transform(_extension) : 0.0;
+      final change = (target - _speed).clamp(-dt * 3, dt * 4);
+      _speed += change;
+      _rotation = (_rotation + dt * _speed * 2 * math.pi / 1.8) % (2 * math.pi);
+    }
+    _frame.value++;
+    if (!playing && _extension == 0 && _speed == 0) _ticker.stop();
+  }
+
   static _VinylPreviewState? owner;
   Timer? timer;
   int position = 0;
@@ -231,6 +278,8 @@ class _VinylPreviewState extends State<VinylPreview> {
     ready = playing = failed = false;
     position = 0;
     angle = null;
+    _extension = _speed = _rotation = 0;
+    if (!widget.listenOnly) _ticker.stop();
   }
 
   void toggle() {
@@ -285,6 +334,7 @@ class _VinylPreviewState extends State<VinylPreview> {
         playing = state[1] as bool;
         ready = state[2] as bool;
         failed = state[3] as bool;
+        _syncMotion();
       });
     } finally {
       polling = false;
@@ -299,6 +349,8 @@ class _VinylPreviewState extends State<VinylPreview> {
   @override
   void dispose() {
     stop();
+    if (!widget.listenOnly) _ticker.dispose();
+    _frame.dispose();
     super.dispose();
   }
 
@@ -337,20 +389,12 @@ class _VinylPreviewState extends State<VinylPreview> {
               final size = math.min(116.0, constraints.maxWidth / 1.56);
               double direction(Offset p) =>
                   (p - Offset(size / 2, size / 2)).direction;
-              return SizedBox(
-                width: size * 1.56,
-                height: size,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutCubic,
-                    left: size *
-                        (playing || position > 0 || angle != null ? .56 : .23),
-                    top: 0,
-                    child: GestureDetector(
-                      onPanDown: ready
+              final disc = GestureDetector(
+                      onPanDown: ready && playing
                           ? (d) {
                               angle = direction(d.localPosition);
+                              _speed = 0;
+                              HapticFeedback.selectionClick();
                               send('seek', position);
                             }
                           : null,
@@ -361,27 +405,52 @@ class _VinylPreviewState extends State<VinylPreview> {
                             (next - angle! + math.pi) % (2 * math.pi) - math.pi;
                         angle = next;
                         setState(() {
+                          final before = position;
                           position =
                               (position + delta * _rate * 1.8 / (2 * math.pi))
                                   .round()
                                   .clamp(0, _length - 1)
                                   .toInt();
+                          final movement = (position - before) / (_rate * 1.8);
+                          _rotation += movement * 2 * math.pi;
+                          if (before != position &&
+                              (position == 0 || position == _length - 1)) {
+                            HapticFeedback.lightImpact();
+                          }
                         });
                         send('seek', position);
                       },
                       onPanEnd: (_) => release(),
                       onPanCancel: release,
-                      child: CustomPaint(
-                        painter: const _Pressing(),
-                        child: Transform.rotate(
-                          angle: position / (_rate * 1.8) * 2 * math.pi,
-                          child: CustomPaint(
-                            size: Size.square(size),
-                            painter: _Record(song.ink),
-                          ),
-                        ),
-                      ),
+                child: CustomPaint(
+                  painter: const _Pressing(),
+                  child: AnimatedBuilder(
+                    animation: _frame,
+                    child: CustomPaint(
+                      size: Size.square(size),
+                      painter: _Record(song.ink),
                     ),
+                    builder: (context, label) => Transform.rotate(
+                      angle: _rotation,
+                      child: label,
+                    ),
+                  ),
+                ),
+              );
+              return SizedBox(
+                width: size * 1.56,
+                height: size,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  AnimatedBuilder(
+                    animation: _frame,
+                    child: disc,
+                    builder: (context, child) {
+                      final amount = Curves.easeInOut.transform(_extension);
+                      return Transform.translate(
+                        offset: Offset(size * (.07 + .49 * amount), 0),
+                        child: child,
+                      );
+                    },
                   ),
                   RepaintBoundary(child: _Sleeve(song, size)),
                 ]),
@@ -390,16 +459,36 @@ class _VinylPreviewState extends State<VinylPreview> {
             if (lyrics && line != null)
               Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(line,
-                      style: Theme.of(context).textTheme.titleMedium)),
+                  child: AnimatedSwitcher(
+                    duration: Duration(milliseconds: _still ? 0 : 220),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, .22),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: Text(line,
+                        key: ValueKey(line),
+                        style: Theme.of(context).textTheme.titleMedium),
+                  )),
             Row(children: [
               IconButton(
                 tooltip: playing ? 'Pause' : 'Play',
                 onPressed: MusicClip.enabled ? toggle : null,
-                icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
+                icon: AnimatedSwitcher(
+                  duration: Duration(milliseconds: _still ? 0 : 160),
+                  child: Icon(
+                    playing ? Iconsax.pause_copy : Iconsax.play_copy,
+                    key: ValueKey(playing),
+                  ),
+                ),
               ),
               Expanded(
-                child: LinearProgressIndicator(
+                child: KyronProgressBar(
                   value: position / _length,
                   color: scheme.primary,
                   backgroundColor: scheme.onSurface.withValues(alpha: .15),

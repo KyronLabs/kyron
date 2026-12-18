@@ -33,6 +33,11 @@ void main() {
           }(),
       ];
 
+  test('linear progress must use the shared fully rounded bar', () {
+    final found = offences(RegExp(r'\bLinearProgressIndicator\s*\('));
+    expect(found, isEmpty, reason: 'Use KyronProgressBar for rounded layers.');
+  });
+
   test('there is a file to read', () {
     // A glob that matches nothing passes every test below it.
     expect(dart.length, greaterThan(100));
