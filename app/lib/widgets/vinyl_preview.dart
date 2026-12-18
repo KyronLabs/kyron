@@ -57,8 +57,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
           children: [
             const SheetHandle(),
             const ListTile(
-                title: Text('Add music'),
-                subtitle: Text('Kyron originals')),
+                title: Text('Add music'), subtitle: Text('Kyron originals')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
@@ -285,6 +284,7 @@ class _VinylPreviewState extends State<VinylPreview> {
         icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
       );
     }
+    final scheme = Theme.of(context).colorScheme;
     final line = song.lineAt(offset + position ~/ _rate);
     return VisibilityDetector(
         key: visibilityKey,
@@ -367,8 +367,13 @@ class _VinylPreviewState extends State<VinylPreview> {
                 icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
               ),
               Expanded(
-                  child: LinearProgressIndicator(
-                      value: position / _length, minHeight: 2)),
+                child: LinearProgressIndicator(
+                  value: position / _length,
+                  color: scheme.primary,
+                  backgroundColor: scheme.onSurface.withValues(alpha: .15),
+                  minHeight: 2,
+                ),
+              ),
               if (widget.onChanged != null && song.lines.isNotEmpty)
                 TextButton(
                   onPressed: () => change(offset, !lyrics),
