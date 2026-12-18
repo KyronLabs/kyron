@@ -1,3 +1,4 @@
+import 'package:kyron_app/widgets/hairline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -258,6 +259,27 @@ void main() {
   });
 
   group('communities', () {
+    testWidgets('descriptions precede counts and separators align with names', (tester)async{
+      const bio='Sketches, painting, and critiques from artists around the world. Share the work in progress too.';
+      await _pump(tester,communities:_FakeCommunities(const [
+        Community(id:'art',slug:'art',name:'Art',description:bio,members:20,posts:9),
+        _chess,
+        Community(id:'dance',slug:'dance',name:'Dance',description:'   ',members:12,posts:1),
+      ]));
+      final title=tester.getRect(find.text('Art'));
+      final description=tester.getRect(find.text(bio));
+      expect(description.top,greaterThan(title.bottom));
+      expect(description.bottom,lessThan(tester.getTopLeft(find.text('20 members  ·  9 posts')).dy));
+      expect(tester.widget<Text>(find.text(bio)).maxLines,2);
+      expect(find.text('   '),findsNothing);
+      final lines=find.descendant(of:find.byKey(const ValueKey('explore-communities')),matching:find.byType(Hairline));
+      expect(lines,findsNWidgets(2));
+      for(final line in [lines.first,lines.last]){
+        expect(tester.getTopLeft(line).dx,title.left);
+        expect(tester.getSize(line).height,closeTo(1/tester.view.devicePixelRatio,0.001));
+      }
+    });
+
     testWidgets(
         'joins one of three suggestions and brings the next one into view',
         (tester) async {

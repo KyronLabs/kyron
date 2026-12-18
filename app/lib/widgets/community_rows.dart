@@ -245,19 +245,11 @@ class _DiscoverCommunityRowState extends ConsumerState<DiscoverCommunityRow> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final community = widget.community;
-    final description = community.description?.trim();
-
     return _Row(
       community: community,
       onTap: widget.onOpen,
-      meta: Text(
-        _members(l10n, community.members),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: _metaStyle(context),
-      ),
+      meta: CommunityDiscoveryDetails(community:community),
       action: ActionButton(
         key: ValueKey('discover-join-${community.id}'),
         compact: true,
@@ -265,19 +257,31 @@ class _DiscoverCommunityRowState extends ConsumerState<DiscoverCommunityRow> {
         busy: _busy,
         onPressed: _join,
       ),
-      below: description == null || description.isEmpty
-          ? null
-          : Text(
-              description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: TypographyTokens.fontSize3,
-                height: 1.35,
-                color: scheme.onSurface.withValues(alpha: 0.85),
-              ),
-            ),
     );
+  }
+}
+
+/// Under the name in Explore and in the full discovery list.
+class CommunityDiscoveryDetails extends StatelessWidget {
+  const CommunityDiscoveryDetails({super.key, required this.community});
+  final Community community;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final l10n = AppLocalizations.of(context);
+    final english = Localizations.localeOf(context).languageCode == 'en';
+    final members = english ? countOf(community.members,'member') : _members(l10n,community.members);
+    final posts = english ? countOf(community.posts,'post') : '${l10n.ui('ui_community_posts','Posts:')} ${formatCount(community.posts)}';
+    final description = community.description?.trim();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start,children:[
+      if(description != null && description.isNotEmpty)...[
+        Text(description,maxLines:2,overflow:TextOverflow.ellipsis,
+          style: TextStyle(fontSize:TypographyTokens.fontSize2,height:1.3,color:ink.withValues(alpha:0.82))),
+        const SizedBox(height:SpacingTokens.space4),
+      ],
+      Text('$members  ·  $posts',style:TextStyle(fontSize:TypographyTokens.fontSize1,color:ink.withValues(alpha:0.65))),
+    ]);
   }
 }
 
