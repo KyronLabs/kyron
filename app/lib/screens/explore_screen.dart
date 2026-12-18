@@ -22,6 +22,8 @@ import '../widgets/action_button.dart';
 import '../widgets/app_drawer.dart';
 import '../widgets/bottom_nav_v4.dart';
 import '../widgets/community_rows.dart';
+import '../widgets/kyron_app_bar.dart';
+import 'communities_screen.dart' show DiscoverCommunityList;
 import '../widgets/empty_state.dart';
 import '../widgets/list_controls.dart';
 import '../widgets/media_tile_grid.dart';
@@ -148,7 +150,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                   slivers: [
                     const SliverToBoxAdapter(child: _SearchBox()),
                     const SliverToBoxAdapter(child: _PeopleStrip()),
-                    const SliverToBoxAdapter(child: _CommunityStrip()),
+                    const SliverToBoxAdapter(child: _CommunitySuggestions()),
                     const SliverToBoxAdapter(child: _TagStrip()),
                     SliverToBoxAdapter(
                       child: _Heading(
@@ -360,8 +362,7 @@ class _Strip extends StatelessWidget {
   }
 }
 
-/// The card both strips are made of: the same size, the same hairline, the
-/// same button at the foot, so the two read as one kind of thing.
+/// The compact profile surface in the horizontal people strip.
 class _Card extends StatelessWidget {
   final double width;
   final VoidCallback onTap;
@@ -380,10 +381,9 @@ class _Card extends StatelessWidget {
     return SizedBox(
       width: width,
       child: Material(
-        color: scheme.surface,
+        color: scheme.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
-          side: BorderSide(color: scheme.outline.withValues(alpha: 0.18)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -500,7 +500,6 @@ class _PersonCardState extends ConsumerState<_PersonCard> {
             key: ValueKey('explore-follow-${person.id}'),
             compact: true,
             label: AppLocalizations.of(context).ui('ui_follow', 'Follow'),
-            icon: Iconsax.add,
             busy: _busy,
             onPressed: _follow,
           ),
@@ -512,23 +511,71 @@ class _PersonCardState extends ConsumerState<_PersonCard> {
 
 /// Communities the reader is not in. They were only to be found two taps
 /// into Communities.
-class _CommunityStrip extends ConsumerWidget {
-  const _CommunityStrip();
+class _CommunitySuggestions extends ConsumerWidget {
+  const _CommunitySuggestions();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(discoverCommunitiesProvider);
-    if (state.loadingFirstPage) return const _StripSkeleton();
+    const limit = 3;
+    if (state.loadingFirstPage) {
+      return const SkeletonGroup(
+          child: Padding(
+        padding: EdgeInsets.all(SpacingTokens.space16),
+        child: SkeletonBox(
+            width: double.infinity, height: 216, radius: RadiusTokens.radiusLg),
+      ));
+    }
     if (state.items.isEmpty) return const SizedBox.shrink();
-
-    return _Strip(
-      title: AppLocalizations.of(context)
-          .ui('ui_explore_communities', 'Communities to join'),
-      height: 196,
-      count: state.items.length,
-      listKey: const ValueKey('explore-communities'),
-      itemBuilder: (context, index) =>
-          _CommunityCard(community: state.items[index]),
+    final l10n = AppLocalizations.of(context);
+    final title = l10n.ui('ui_explore_communities', 'Communities to join');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          Expanded(child: _Heading(title)),
+          if (state.items.length > limit)
+            Padding(
+                padding: const EdgeInsetsDirectional.only(
+                    end: SpacingTokens.space8, top: SpacingTokens.space8),
+                child: TextButton(
+                  key: const ValueKey('explore-all-communities'),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                          builder: (context) => Scaffold(
+                                appBar: KyronAppBar(
+                                    title: Text(title),
+                                    leading: IconButton(
+                                        icon:
+                                            const Icon(Iconsax.arrow_left_copy),
+                                        onPressed: () =>
+                                            Navigator.pop(context))),
+                                body: const SafeArea(
+                                    child: DiscoverCommunityList(query: '')),
+                              ))),
+                  child: Text(l10n.ui('ui_dm_info_see_all', 'See all')),
+                )),
+        ]),
+        Padding(
+          padding:
+              const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
+          child: Material(
+            key: const ValueKey('explore-communities'),
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(RadiusTokens.radiusLg),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (i, community) in state.items.take(limit).indexed) ...[
+                if (i > 0) const CommunityDiscoveryDivider(),
+                _CommunityCard(
+                    key: ValueKey('explore-community-${community.id}'),
+                    community: community),
+              ],
+            ]),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -536,7 +583,7 @@ class _CommunityStrip extends ConsumerWidget {
 class _CommunityCard extends ConsumerStatefulWidget {
   final Community community;
 
-  const _CommunityCard({required this.community});
+  const _CommunityCard({super.key, required this.community});
 
   @override
   ConsumerState<_CommunityCard> createState() => _CommunityCardState();
@@ -566,54 +613,18 @@ class _CommunityCardState extends ConsumerState<_CommunityCard> {
   @override
   Widget build(BuildContext context) {
     final community = widget.community;
-    final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-
-    return _Card(
-      key: ValueKey('explore-community-${community.id}'),
-      width: _cardWidth,
-      onTap: () => Navigator.pushNamed(
-        context,
-        Routes.community,
-        arguments: community.slug,
+    return CommunityDiscoveryLayout(
+      community: community,
+      onTap: () => Navigator.pushNamed(context, Routes.community,
+          arguments: community.slug),
+      action: ActionButton(
+        key: ValueKey('explore-join-${community.id}'),
+        compact: true,
+        label: l10n.ui('ui_join', 'Join'),
+        busy: _busy,
+        onPressed: _join,
       ),
-      children: [
-        CommunityPictureTile(community: community, size: 64),
-        const SizedBox(height: SpacingTokens.space8),
-        Text(
-          community.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: TypographyTokens.fontSize3,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        Text(
-          '${l10n.ui('ui_community_members', 'Members:')} '
-          '${community.members}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: TypographyTokens.fontSize1,
-            color: scheme.onSurface.withValues(alpha: 0.55),
-          ),
-        ),
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: ActionButton(
-            key: ValueKey('explore-join-${community.id}'),
-            compact: true,
-            label: l10n.ui('ui_join', 'Join'),
-            icon: Iconsax.add,
-            busy: _busy,
-            onPressed: _join,
-          ),
-        ),
-      ],
     );
   }
 }
