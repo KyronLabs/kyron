@@ -621,6 +621,7 @@ class SendOutbox {
       send.postId!,
       send.content,
       parentId: send.parentId,
+      music: send.music,
       media: settled,
       clientRequestId: send.id,
     );

@@ -146,7 +146,7 @@ export class CreatePostDto {
 
   @IsOptional()
   @IsString()
-  @Matches(/^v1:(0:(?:[0-9]|1[0-5]):[01]|1:(?:[0-9]|1[0-5]):0)$/)
+  @MaxLength(16)
   music?: string;
 
   // Not IsNotEmpty: a post carrying only an image is a post. The service

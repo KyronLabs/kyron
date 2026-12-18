@@ -77,13 +77,43 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
         failed = false
     }
 
+    private val assets = context.assets
+
+    private fun samples(song: Int): ShortArray {
+        if (song == 1) return VinylTransport.demo(song)
+        val seconds = when (song) {
+            0 -> 45
+            2 -> 205
+            3 -> 125
+            else -> error("Unknown recording")
+        }
+        val data = if (song == 0) VinylTransport.demo(0) else ShortArray(seconds * VinylTransport.RATE)
+        val bytes = ByteArray(8192)
+        val block = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        java.io.DataInputStream(assets.open("kyron_music/$song.pcm")).use { input ->
+            var pos = 0
+            while (pos < data.size) {
+                val count = minOf(block.capacity(), data.size - pos)
+                input.readFully(bytes, 0, count * 2)
+                block.rewind()
+                if (song == 0) {
+                    for (i in pos until pos + count) {
+                        data[i] = (data[i] + block.get()).coerceIn(-32768, 32767).toShort()
+                    }
+                } else block.get(data, pos, count)
+                pos += count
+            }
+        }
+        return data
+    }
+
     private fun load(song: Int) {
         stop()
         val id = generation
         thread(name = "VinylPreview") {
             var track: AudioTrack? = null
             try {
-                val transport = VinylTransport(VinylTransport.demo(song))
+                val transport = VinylTransport(samples(song))
                 if (id != generation) return@thread
                 val rate = VinylTransport.RATE
                 val mask = AudioFormat.CHANNEL_OUT_MONO
@@ -113,7 +143,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                     transport.render(block)
                     check(output.write(block, 0, block.size) == block.size)
                 }
-            } catch (_: RuntimeException) {
+            } catch (_: Exception) {
                 synchronized(this@VinylPreview) {
                     if (id == generation) {
                         current = null

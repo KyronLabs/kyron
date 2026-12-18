@@ -1,0 +1,1 @@
+ALTER TABLE "Comment" ADD COLUMN "music" VARCHAR(16);

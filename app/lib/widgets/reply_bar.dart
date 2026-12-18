@@ -1,3 +1,5 @@
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/widgets/vinyl_preview.dart';
 // lib/widgets/reply_bar.dart
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -29,6 +31,8 @@ class ReplyBar extends StatelessWidget {
   /// Whether Send does anything. Decided by the screen, which knows whether
   /// there is something to send. Whether the send is still going out is the
   /// row's clock to say, not this button's spinner.
+  final MusicClip? music;
+  final ValueChanged<MusicClip?>? onMusic;
   final bool canSend;
   final VoidCallback onSend;
 
@@ -57,6 +61,8 @@ class ReplyBar extends StatelessWidget {
   const ReplyBar({
     super.key,
     required this.controller,
+    this.music,
+    this.onMusic,
     required this.focus,
     required this.hintText,
     required this.canSend,
@@ -171,6 +177,13 @@ class ReplyBar extends StatelessWidget {
                 ],
               ),
             ),
+          if (music != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .28),
+              child: SingleChildScrollView(
+                child: VinylPreview(clip: music!, onChanged: onMusic),
+              ),
+            ),
           if (media.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: SpacingTokens.space8),
@@ -195,6 +208,18 @@ class ReplyBar extends StatelessWidget {
                 size: 22,
                 width: 40,
               ),
+              if (MusicClip.enabled && onMusic != null)
+                button(
+                  icon: Iconsax.music_copy,
+                  tooltip: 'Add music',
+                  onPressed: () async {
+                    focus.unfocus();
+                    final selected = await chooseMusic(context);
+                    if (context.mounted && selected != null) {
+                      onMusic!(MusicClip(selected.id));
+                    }
+                  },
+                ),
               const SizedBox(width: SpacingTokens.space4),
               Expanded(
                 child: Container(

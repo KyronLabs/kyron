@@ -1,3 +1,4 @@
+import 'package:kyron_app/widgets/vinyl_preview.dart';
 import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
@@ -117,6 +118,7 @@ class CommentTile extends ConsumerWidget {
         for (final voice
             in comment.media.where((m) => m.isVoice && !optimistic))
           VoicePostPlayer(media: voice),
+        if (comment.music != null) VinylPreview(clip: comment.music!),
         if (visual.isNotEmpty) ...[
           const SizedBox(height: SpacingTokens.space8),
           MediaGrid(

@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/api_client_provider.dart';
 import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'dart:math' as math;
@@ -34,8 +36,11 @@ class PreviewSong {
   final Color ink;
   final List<String> lines;
 
+  String get artist=>id<2?'Kyron':'Kevin MacLeod';
+  bool matches(String q)=>'$title $artist'.toLowerCase().contains(q);
+  int get limit=>MusicClip.limits[id];
   static const songs = [
-    // Original sample text timed to the instrumental for layout testing.
+    // Spoken lines start every five seconds.
     PreviewSong(0, 'Last bus to Osu', Color(0xff963022), [
       'I left a light on',
       'Above the corner shop',
@@ -48,6 +53,8 @@ class PreviewSong {
       'The long way round',
     ]),
     PreviewSong(1, 'Sea glass', Color(0xff194440), []),
+    PreviewSong(2,'Carefree',Color(0xff885019),[]),
+    PreviewSong(3,'Monkeys Spinning Monkeys',Color(0xff51396b),[]),
   ];
 
   String? lineAt(int seconds) {
@@ -58,11 +65,21 @@ class PreviewSong {
 
 Future<PreviewSong?> chooseMusic(BuildContext context) {
   var query = '';
+  Future<List<PreviewSong>> fetch() async {
+    if (!MusicClip.enabled || const String.fromEnvironment('shots').isNotEmpty) return PreviewSong.songs;
+    final api=ProviderScope.containerOf(context,listen:false).read(apiClientProvider);
+    final res=await api.dio.get<List<dynamic>>('/feed/music');
+    final ids=res.data?.whereType<Map>().map((row)=>row['id']).toSet()??{};
+    return PreviewSong.songs.where((song)=>ids.contains(song.id)).toList();
+  }
+  final available=fetch();
   return showModalBottomSheet<PreviewSong>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => StatefulBuilder(
+    builder: (context) => FutureBuilder<List<PreviewSong>>(future:available,builder:(context,snapshot){
+    final songs=snapshot.data??PreviewSong.songs;
+    return StatefulBuilder(
       builder: (context, update) => Padding(
         padding:
             EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -71,7 +88,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
           children: [
             const SheetHandle(),
             const ListTile(
-                title: Text('Add music'), subtitle: Text('Kyron originals')),
+                title: Text('Add music'), subtitle: Text('Choose a 30-second clip')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
@@ -79,12 +96,13 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                 onChanged: (s) => update(() => query = s.trim().toLowerCase()),
               ),
             ),
-            for (final song in PreviewSong.songs)
-              if (song.title.toLowerCase().contains(query))
+            if(snapshot.hasError) const Text("Offline · Showing downloaded songs"),
+            for (final song in songs)
+              if (song.matches(query))
                 ListTile(
                   leading: _Sleeve(song, 44),
                   title: Text(song.title, style: _titleStyle),
-                  subtitle: Text('Kyron', style: _artistStyle(context)),
+                  subtitle: Text(song.artist, style: _artistStyle(context)),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -100,13 +118,13 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                   ),
                   onTap: () => Navigator.pop(context, song),
                 ),
-            if (!PreviewSong.songs
-                .any((s) => s.title.toLowerCase().contains(query)))
+            if (!songs
+                .any((s) => s.matches(query)))
               const ListTile(title: Text('No songs found')),
           ],
         ),
       ),
-    ),
+    );}),
   );
 }
 
@@ -162,7 +180,7 @@ class _Artwork extends CustomPainter {
     const foil = Color(0xffe0d1b9);
     final title = TextPainter(
       text: TextSpan(
-        text: song.id == 0 ? 'Last bus\nto Osu' : 'Sea\nglass',
+        text: const ['Last bus\nto Osu','Sea\nglass','Carefree','Monkeys\nSpinning\nMonkeys'][song.id],
         style: const TextStyle(
           color: foil,
           fontFamily: 'Newsreader',
@@ -170,7 +188,7 @@ class _Artwork extends CustomPainter {
           height: .98,
         ),
       ),
-      textScaler: const TextScaler.linear(2.5),
+      textScaler: TextScaler.linear(song.id<2?2.5:2),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 160);
     title.paint(c, const Offset(16, 24));
@@ -341,8 +359,13 @@ class _VinylPreviewState extends State<VinylPreview>
   @override
   void didUpdateWidget(VinylPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.song != widget.song || offset != oldWidget.clip.offset)
+    if (oldWidget.song != widget.song) {
       stop();
+    } else if(offset!=oldWidget.clip.offset && owner==this && ready){
+      position=0;
+      send('offset',offset);
+      if(playing) send('play',1);
+    }
   }
 
   void change(int seconds, bool show) {
@@ -406,9 +429,9 @@ class _VinylPreviewState extends State<VinylPreview>
     final song = widget.song;
     if (widget.listenOnly) {
       return IconButton(
-        tooltip: playing ? 'Pause' : 'Preview',
+        tooltip: failed?'Audio unavailable':playing ? 'Pause' : 'Preview',
         onPressed: MusicClip.enabled ? toggle : null,
-        icon: Icon(playing ? Iconsax.pause_copy : Iconsax.play_copy),
+        icon: Icon(failed?Iconsax.info_circle_copy:playing ? Iconsax.pause_copy : Iconsax.play_copy),
       );
     }
     final scheme = Theme.of(context).colorScheme;
@@ -425,7 +448,7 @@ class _VinylPreviewState extends State<VinylPreview>
               contentPadding: EdgeInsets.zero,
               title: Text(song.title, style: _titleStyle),
               subtitle: Text(
-                failed ? 'Audio unavailable' : 'Kyron • 0:30',
+                failed ? 'Audio unavailable' : '${song.artist} • 0:30',
                 style: _artistStyle(context),
               ),
               trailing: widget.onChanged == null
@@ -554,20 +577,46 @@ class _VinylPreviewState extends State<VinylPreview>
                 ),
             ]),
             if (widget.onChanged != null)
-              Row(children: [
-                Text(
-                    'Clip  0:${offset.toString().padLeft(2, '0')} – 0:${offset + 30}'),
-                Expanded(
-                    child: Slider(
+              Column(children:[
+              Text('Clip  ${_clock(offset)} – ${_clock(offset+30)}'),
+              Stack(alignment:Alignment.center,children:[
+                Padding(padding:const EdgeInsets.symmetric(horizontal:24),child: SizedBox(width:double.infinity,height:36,child: CustomPaint(painter:_Wave(song,offset,scheme.onSurface)))),
+                Slider(
+                  activeColor:Colors.transparent,inactiveColor:Colors.transparent,thumbColor:scheme.onSurface,
                   value: offset.toDouble(),
-                  max: 15,
-                  divisions: 15,
+                  max: song.limit.toDouble(),
+                  divisions: song.limit,
                   onChanged: (v) => change(v.round(), lyrics),
-                )),
-              ]),
+                )])]),
+                if(song.id>=2) Text('Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id==2?"USUAN1400037":"USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',style:Theme.of(context).textTheme.labelSmall),
           ],
         ));
   }
+}
+
+String _clock(int s)=>'${s~/60}:${(s%60).toString().padLeft(2,"0")}';
+
+class _Wave extends CustomPainter{
+  const _Wave(this.song,this.offset,this.color);
+  final PreviewSong song;
+  final int offset;
+  final Color color;
+  static const levels=["cdd778687878bb97867777cebb77778689bc997868679eb786877779efb87787878fcb77686877bdeb8787787ced67777686","ffedfffedeffeeeffedeffedeffedeffedeffedeffedfffedeffedeffedeffedeffedeffedeffedeffedfffedeffedeffede","bbbcbadabccbcd9bdaccdcbbcbbaccccddcebdeebccdcebdddcbcbcbacdbbcbbadbdfaccbcdccdf88a98b8aab89b8aa89a64","8999cc9a9889898969747879ace9a9996989977955876765677765568babbbbbacbbdadeeeccdeeefbcdded9ddbbefbdcdee"];
+  @override
+  void paint(Canvas canvas,Size size){
+    final p=Paint()..strokeCap=StrokeCap.round..strokeWidth=size.width/160;
+    final bars=levels[song.id];
+    for(int i=0;i<bars.length;i++){
+      final t=(i+.5)/bars.length;
+      final time=t*(song.limit+30);
+      final x=t*size.width;
+      final h=int.parse(bars[i],radix:16)*size.height/32;
+      p.color=time>=offset && time<offset+30?color:color.withValues(alpha:.24);
+      canvas.drawLine(Offset(x,size.height/2-h),Offset(x,size.height/2+h),p);
+    }
+  }
+  @override
+  bool shouldRepaint(_Wave old)=>old.offset!=offset||old.song!=song||old.color!=color;
 }
 
 // Paint the grooves, glints and paper label on the same rotating surface.

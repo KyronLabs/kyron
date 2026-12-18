@@ -1,3 +1,4 @@
+import { availableMusic } from './music';
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -35,6 +36,14 @@ import type { AuthRequest } from '../../common/types/auth-request';
 @UseGuards(AuthGuard)
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
+
+  @Get('music')
+  music(@Query('q') query?: string) {
+    const term = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    return availableMusic().filter((track) =>
+      `${track.title} ${track.artist}`.toLowerCase().includes(term),
+    );
+  }
 
   @Post('posts')
   create(@Req() req: AuthRequest, @Body() dto: CreatePostDto) {
@@ -243,6 +252,7 @@ export class FeedController {
       dto.parentId,
       dto.media,
       dto.clientRequestId,
+      ...(dto.music != null ? [dto.music] : []),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'package:kyron_app/models/music_clip.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +93,7 @@ class FakeReplyRepository extends FeedRepository {
     String postId,
     String content, {
     String? parentId,
+    MusicClip? music,
     List<PendingMedia> media = const [],
     String? clientRequestId,
   }) async {

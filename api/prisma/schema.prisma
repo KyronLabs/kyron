@@ -573,6 +573,7 @@ model CommentSave {
 // to the same thread, because a tree deeper than that does not fit on a phone
 // and every client ends up flattening it anyway.
 model Comment {
+  music String? @db.VarChar(16)
   id       String  @id @default(uuid()) @db.Uuid
   postId   String  @db.Uuid
   authorId String  @db.Uuid

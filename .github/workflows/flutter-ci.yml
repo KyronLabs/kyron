@@ -68,31 +68,30 @@ jobs:
       # a file nobody touched was never examined. That was survivable only
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
-      - name: Prepare CC BY music samples for catalogue review
-        if: github.head_ref == 'feature/test-music-catalogue'
-        run: |
-          mkdir -p /tmp/samples
-          for title in Carefree Monkeys%20Spinning%20Monkeys; do
-            curl -fsSL --max-time 45 --retry 1 --max-filesize 16000000 "https://incompetech.com/music/royalty-free/mp3-royaltyfree/$title.mp3" -o "/tmp/samples/$title.mp3" || rm -f "/tmp/samples/$title.mp3"
-          done
-          echo 'Kevin MacLeod • Carefree and Monkeys Spinning Monkeys • https://incompetech.com • https://creativecommons.org/licenses/by/4.0/' > /tmp/samples/CREDITS.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.head_ref == 'feature/test-music-catalogue'
-        with:
-          name: music-review
-          path: /tmp/samples/
       - name: Render vinyl on the preview branch
-        if: github.head_ref == 'feature/vinyl-rebound'
+        if: github.head_ref == 'feature/test-music-catalogue'
         run: |
-          mkdir -p /tmp/vinyl
+          mkdir -p /tmp/vinyl/fmt
+          dart format -o none lib test >/tmp/changes
+          while read -r _ file; do
+            mkdir -p "/tmp/vinyl/fmt/$(dirname "$file")"
+            dart format -o show --summary=none "$file" >"/tmp/vinyl/fmt/$file"
+          done < <(grep '^Changed ' /tmp/changes)
+          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/vinyl/report.txt || cat /tmp/vinyl/report.txt | grep 'error •' || true
           sh tool/check_vinyl.sh
           flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && github.head_ref == 'feature/vinyl-rebound'
+        if: always() && github.head_ref == 'feature/test-music-catalogue'
         with:
           name: vinyl-preview
-          path: /tmp/vinyl/*.png
+          path: /tmp/vinyl/
 
+      - name: Prepare internal recordings
+        if: github.head_ref == 'feature/test-music-catalogue'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-numpy
+          sh tool/prepare_music.sh
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

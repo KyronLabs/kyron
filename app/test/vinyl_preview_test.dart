@@ -5,10 +5,10 @@ import 'package:kyron_app/widgets/vinyl_preview.dart';
 
 void main() {
   test('single bundled clip round trip and bounds', () {
-    for (final value in ['v1:0:15:1', 'v1:1:0:0']) {
+    for (final value in ['v1:0:15:1', 'v1:1:0:0','v2:2:175:0','v2:3:95:0']) {
       expect(MusicClip.read(value)?.toJson(), value);
     }
-    for (final value in ['v1:1:0:1', 'v1:0:16:0', 'x', 'v1:2:0:0']) {
+    for (final value in ['v1:1:0:1', 'v1:0:16:0', 'x','v2:3:96:0','v2:2:176:0','v2:3:0:1', 'v1:2:0:0']) {
       expect(MusicClip.read(value), isNull);
     }
   });
@@ -43,6 +43,6 @@ void main() {
     expect(find.text('LYRICS'), findsNothing);
     await tester.tap(find.text('Sea glass'));
     await tester.pumpAndSettle();
-    expect(picked, PreviewSong.songs.last);
+    expect(picked, PreviewSong.songs[1]);
   });
 }

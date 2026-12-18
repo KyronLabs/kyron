@@ -1,3 +1,5 @@
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/widgets/vinyl_preview.dart';
 import '../config/financial_features.dart';
 import 'dart:async';
 
@@ -98,6 +100,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   bool _barToAuthor = false;
 
   /// The comment being replied to, or null to comment on the post itself.
+  MusicClip? _music;
   PostComment? _replyingTo;
 
   /// Held rather than read from [ref] on demand, because [dispose] needs it
@@ -494,6 +497,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
     final replyingTo = _replyingTo;
 
     return ReplyBar(
+      music: _music,
+      onMusic: (value) => setState(() => _music = value),
       controller: _controller,
       focus: _focus,
       hintText: replyingTo == null ? 'Add a comment' : 'Write a reply',
@@ -503,7 +508,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
       // A picture with no words is a reply; an empty box is not. An
       // attachment still uploading is fine: the send hands it to the queue,
       // which waits for it rather than the writer waiting for it.
-      canSend: !(_controller.text.trim().isEmpty && state.media.isEmpty),
+      canSend: _music != null || !(_controller.text.trim().isEmpty && state.media.isEmpty),
       onSend: _send,
       canAttach: state.canAttach,
       onAddMedia: _attachFromGallery,
@@ -620,7 +625,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
     final text = _controller.text;
     final parent = _replyingTo;
 
-    final message = await _notifier.comment(text, parentId: parent?.id);
+    final message = await _notifier.comment(text, parentId: parent?.id, music: _music);
     if (!mounted) return;
 
     if (message != null) {
@@ -630,7 +635,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
 
     HapticFeedback.lightImpact();
     _controller.clear();
-    setState(() => _replyingTo = null);
+    setState(() {
+      _music = null;
+      _replyingTo = null;
+    });
   }
 }
 
@@ -799,6 +807,7 @@ class _Post extends ConsumerWidget {
                   const SizedBox(height: SpacingTokens.space12),
                   MediaGrid(media: visual),
                 ],
+                if (post.music != null) VinylPreview(clip: post.music!),
                 if (post.note != null) PostNoteCard(post.note!),
                 if (post.poll != null)
                   PollCard(
