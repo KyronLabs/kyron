@@ -81,6 +81,28 @@ jobs:
           name: vinyl-preview
           path: /tmp/vinyl/
 
+      - name: Verify public music selection and isolation
+        run: |
+          flutter test test/catalogue_release.dart --dart-define=KYRON_MUSIC_CATALOGUE=true
+          flutter test test/catalogue_release.dart --dart-define=KYRON_MUSIC_CATALOGUE=true --dart-define=KYRON_MUSIC_PREVIEW=true
+          sh tool/check_vinyl.sh
+
+      - name: Check approved Android audio in isolation
+        if: github.head_ref == 'feature/music-release-check'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          staging=$(mktemp -d)
+          trap 'rm -rf "$staging"' EXIT
+          script="$PWD/tool/prepare_music.sh"
+          cd "$staging"
+          sh "$script" catalogue
+          dir=android/app/src/main/assets/kyron_music
+          test "$(ls -A "$dir")" = 4.pcm
+          test "$(wc -c < "$dir/4.pcm")" = 2016000
+          touch "$dir/0.pcm"
+          if sh "$script" catalogue; then exit 1; fi
+
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'
