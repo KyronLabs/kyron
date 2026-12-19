@@ -16,6 +16,9 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
     @Volatile private var generation = 0
     @Volatile private var failed = false
 
+    @Volatile private var worker: Thread? = null
+    private fun wake() = java.util.concurrent.locks.LockSupport.unpark(worker)
+
     private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var foreground = true
     private var focused = false
@@ -47,7 +50,11 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                 "load" -> load(n)
                 "offset" -> current?.select(n)
                 "play" -> if (n == 1 && focus()) current?.play(true) else silence()
-                "seek" -> if (focus()) current?.seek(n)
+                "jump" -> current?.jump(n)
+                "scratch" -> if (focus()) {
+                    val motion = call.arguments as List<*>
+                    current?.scratch((motion[0] as Number).toInt(), (motion[1] as Number).toInt())
+                }
                 "release" -> current?.release()
                 "close" -> stop()
                 "state" -> {
@@ -61,6 +68,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                     return@setMethodCallHandler
                 }
             }
+            wake()
             result.success(null)
         }
     }
@@ -73,6 +81,8 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
     @Synchronized fun stop() {
         silence()
         generation++
+        wake()
+        worker = null
         current = null
         failed = false
     }
@@ -128,6 +138,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                 val block = ShortArray(rate / 100)
                 synchronized(this@VinylPreview) {
                     if (id != generation) return@thread
+                    worker = Thread.currentThread()
                     current = transport
                 }
                 while (id == generation) {
@@ -136,7 +147,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                             output.pause()
                             output.flush()
                         }
-                        Thread.sleep(12)
+                        java.util.concurrent.locks.LockSupport.park()
                         continue
                     }
                     if (output.playState != AudioTrack.PLAYSTATE_PLAYING) output.play()

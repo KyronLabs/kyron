@@ -1,3 +1,8 @@
+import 'dart:ui' as ui;
+import '../services/video_stage.dart';
+import '../providers/preferences_provider.dart';
+import '../providers/video_settings_provider.dart';
+import 'note_marker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/api_client_provider.dart';
 import 'dart:async';
@@ -152,12 +157,40 @@ class _Sleeve extends StatelessWidget {
       );
 }
 
+// Share rasterized grain and grooves across posts. Bound memory independently
+// of the length of the feed and dispose evicted GPU resources.
+final _textures = <String, ui.Image>{};
+void _cached(
+    Canvas canvas, Size size, String key, void Function(Canvas, Size) draw) {
+  final id = '$key-${size.width.round()}';
+  var image = _textures.remove(id);
+  if (image == null) {
+    final pixels = (size.width * 3).ceil().clamp(1, 480).toInt();
+    final recorder = ui.PictureRecorder();
+    final surface = Canvas(recorder)..scale(pixels / size.width);
+    draw(surface, size);
+    final picture = recorder.endRecording();
+    image = picture.toImageSync(pixels, pixels);
+    picture.dispose();
+    if (_textures.length >= 16)
+      _textures.remove(_textures.keys.first)?.dispose();
+  }
+  _textures[id] = image;
+  canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.low);
+}
+
 class _Artwork extends CustomPainter {
   const _Artwork(this.song);
   final PreviewSong song;
 
   @override
-  void paint(Canvas c, Size size) {
+  void paint(Canvas c, Size size) =>
+      _cached(c, size, "cover-${song.id}", _draw);
+  void _draw(Canvas c, Size size) {
     final s = size.width;
     final paper = Path.combine(
         PathOperation.difference,
@@ -167,7 +200,7 @@ class _Artwork extends CustomPainter {
         Path()
           ..addOval(
               Rect.fromCircle(center: Offset(s, s / 2), radius: s * .045)));
-    c.drawShadow(paper, Colors.black54, 3, false);
+
     c.save();
     c.clipPath(paper);
     c.scale(s / 180);
@@ -246,7 +279,9 @@ class VinylPreview extends StatefulWidget {
     required this.clip,
     this.onChanged,
     this.listenOnly = false,
+    this.autoplay = false,
   });
+  final bool autoplay;
   final bool listenOnly;
   final MusicClip clip;
   PreviewSong get song => PreviewSong.songs[clip.track];
@@ -274,6 +309,13 @@ class _VinylPreviewState extends State<VinylPreview>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _still = MediaQuery.disableAnimationsOf(context);
+    final scroll = widget.autoplay
+        ? Scrollable.maybeOf(context)?.position.isScrollingNotifier
+        : null;
+    if (_scroll != scroll) {
+      _scroll?.removeListener(_schedule);
+      _scroll = scroll?..addListener(_schedule);
+    }
     _syncMotion();
   }
 
@@ -324,7 +366,88 @@ class _VinylPreviewState extends State<VinylPreview>
 
   static _VinylPreviewState? owner;
   Timer? timer;
-  int position = 0;
+  final _position = ValueNotifier<int>(0);
+  int get position => _position.value;
+  set position(int value) {
+    _position.value = value;
+  }
+
+  Timer? _settle;
+  double _visible = 0;
+  bool _manual = false, _blocked = false, _allowed = false;
+  ValueNotifier<bool>? _scroll;
+  bool get _eligible =>
+      widget.autoplay &&
+      _allowed &&
+      !_blocked &&
+      !_manual &&
+      _visible >= .70 &&
+      MusicClip.enabled;
+
+  void _withdraw() {
+    _settle?.cancel();
+    VideoStage.instance.withdraw(this);
+  }
+
+  void _stage(bool active) {
+    if (!mounted) return;
+    if (!active) {
+      if (owner == this) setState(stop);
+      _manual = false;
+    } else if (_eligible && owner != this && _scroll?.value != true) {
+      toggle();
+    }
+  }
+
+  void _schedule() {
+    _settle?.cancel();
+    if (!mounted || _manual) return;
+    if (_blocked && owner == this && !playing && ready) return;
+    if (!_eligible) {
+      _withdraw();
+      if (owner == this) setState(stop);
+      return;
+    }
+    if (_scroll?.value == true) return;
+    _settle = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted ||
+          !_eligible ||
+          _scroll?.value == true ||
+          ModalRoute.of(context)?.isCurrent == false) return;
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final y = box.localToGlobal(box.size.center(Offset.zero)).dy;
+      final stage = VideoStage.instance;
+      stage.report(this,
+          visibleFraction: _visible,
+          distance: (y - MediaQuery.sizeOf(context).height / 2).abs(),
+          onChanged: _stage);
+      if (stage.active == this && owner != this) _stage(true);
+    });
+  }
+
+  void _visibility(VisibilityInfo info) {
+    if (!mounted) return;
+    _visible = info.visibleFraction;
+    if (_visible == 0) {
+      _manual = false;
+      _withdraw();
+      if (owner == this) setState(stop);
+    } else if (widget.autoplay) {
+      _schedule();
+    }
+  }
+
+  void _tap() {
+    unawaited(HapticFeedback.mediumImpact());
+    final pause = owner == this && (playing || _loading);
+    _manual = !pause;
+    _blocked = true;
+    _withdraw();
+    if (!pause) VideoStage.instance.claim(this, _stage);
+    toggle();
+  }
+
   int get offset => widget.clip.offset;
   bool get lyrics => widget.clip.lyrics;
   bool playing = false;
@@ -345,6 +468,7 @@ class _VinylPreviewState extends State<VinylPreview>
     ready = playing = failed = false;
     position = 0;
     angle = null;
+    _seeking = false;
     _loading = _opening = false;
     _extension = _speed = _rotation = 0;
     if (!widget.listenOnly) _ticker.stop();
@@ -375,7 +499,11 @@ class _VinylPreviewState extends State<VinylPreview>
       return;
     }
     final old = owner;
-    if (old != null && old.mounted) old.setState(old.stop);
+    if (old != null && old.mounted) {
+      old._withdraw();
+      old._manual = false;
+      old.setState(old.stop);
+    }
     owner = this;
     _loading = true;
     _syncMotion();
@@ -388,7 +516,10 @@ class _VinylPreviewState extends State<VinylPreview>
   void didUpdateWidget(VinylPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.song != widget.song) {
+      _withdraw();
+      _blocked = _manual = false;
       stop();
+      if (widget.autoplay) _schedule();
     } else if (offset != oldWidget.clip.offset && owner == this && ready) {
       position = 0;
       send('offset', offset);
@@ -402,7 +533,7 @@ class _VinylPreviewState extends State<VinylPreview>
   }
 
   Future<void> poll() async {
-    if (polling || angle != null || failed) return;
+    if (polling || angle != null || _seeking || failed) return;
     final requested = widget.song;
     final session = timer;
     polling = true;
@@ -412,12 +543,14 @@ class _VinylPreviewState extends State<VinylPreview>
           owner != this ||
           requested != widget.song ||
           session != timer ||
+          _seeking ||
           state == null ||
           angle != null) return;
       if (!ready && state[2] == true) {
         _loading = false;
         ready = playing = true;
         send('offset', offset);
+        if (position > 0) send('jump', position);
         send('play', 1);
         setState(() {});
         return;
@@ -426,8 +559,15 @@ class _VinylPreviewState extends State<VinylPreview>
           playing == state[1] &&
           ready == state[2] &&
           failed == state[3]) return;
+      position = state[0] as int;
+      if (playing == state[1] && ready == state[2] && failed == state[3])
+        return;
+      if (state[3] == true || (playing && state[1] == false)) {
+        _blocked = true;
+        _manual = false;
+        _withdraw();
+      }
       setState(() {
-        position = state[0] as int;
         playing = state[1] as bool;
         ready = state[2] as bool;
         failed = state[3] as bool;
@@ -440,7 +580,34 @@ class _VinylPreviewState extends State<VinylPreview>
     }
   }
 
+  Duration? _stamp;
+  bool _seeking = false;
+  void _scratch(Offset local, double size, Duration? time) {
+    if (angle == null || owner != this) return;
+    final vector = local - Offset(size / 2, size / 2);
+    if (vector.distance < 6) {
+      _stamp = null;
+      return;
+    }
+    final next = vector.direction;
+    final previous = _stamp;
+    _stamp = time;
+    final delta = (next - angle! + math.pi) % (2 * math.pi) - math.pi;
+    angle = next;
+    if (previous == null || time == null) return;
+    final dt = ((time - previous).inMicroseconds / 1e6).clamp(.004, .10);
+    final turns = delta / (2 * math.pi);
+    _rotation += delta;
+    _frame.value++;
+    position =
+        (position + turns * 1.8 * _rate).round().clamp(0, _length - 1).toInt();
+    unawaited(_audio.invokeMethod<void>(
+        'scratch', [position, (turns * 1800 / dt).round()]));
+  }
+
   void release() {
+    if (angle == null) return;
+    _stamp = null;
     angle = null;
     send('release');
     if (owner == this && !playing) unawaited(poll());
@@ -448,7 +615,10 @@ class _VinylPreviewState extends State<VinylPreview>
 
   @override
   void dispose() {
+    _scroll?.removeListener(_schedule);
+    _withdraw();
     stop();
+    _position.dispose();
     if (!widget.listenOnly) _ticker.dispose();
     _frame.dispose();
     super.dispose();
@@ -464,7 +634,7 @@ class _VinylPreviewState extends State<VinylPreview>
             : playing
                 ? 'Pause'
                 : 'Preview',
-        onPressed: MusicClip.enabled ? toggle : null,
+        onPressed: MusicClip.enabled ? _tap : null,
         icon: Icon(failed
             ? Iconsax.info_circle_copy
             : playing
@@ -473,175 +643,343 @@ class _VinylPreviewState extends State<VinylPreview>
       );
     }
     final scheme = Theme.of(context).colorScheme;
-    final line = song.lineAt(offset + position ~/ _rate);
-    return VisibilityDetector(
+    final attachment = VisibilityDetector(
         key: visibilityKey,
-        onVisibilityChanged: (info) {
-          if (mounted && info.visibleFraction == 0 && owner == this)
-            setState(stop);
-        },
-        child: Column(
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(song.title, style: _titleStyle),
-              subtitle: Text(
-                failed ? 'Audio unavailable' : '${song.artist} • 0:30',
-                style: _artistStyle(context),
-              ),
-              trailing: widget.onChanged == null
-                  ? null
-                  : IconButton(
-                      onPressed: () => widget.onChanged!(null),
-                      tooltip: 'Remove music',
-                      icon: const Icon(Iconsax.close_circle_copy)),
-            ),
-            LayoutBuilder(builder: (context, constraints) {
-              final size = math.min(116.0, constraints.maxWidth / 1.56);
-              double direction(Offset p) =>
-                  (p - Offset(size / 2, size / 2)).direction;
-              final disc = GestureDetector(
-                onPanDown: ready && playing
-                    ? (d) {
-                        angle = direction(d.localPosition);
-                        _speed = 0;
-                        HapticFeedback.selectionClick();
-                        send('seek', position);
-                      }
-                    : null,
-                onPanUpdate: (d) {
-                  if (angle == null) return;
-                  final next = direction(d.localPosition);
-                  final delta =
-                      (next - angle! + math.pi) % (2 * math.pi) - math.pi;
-                  angle = next;
-                  setState(() {
-                    final before = position;
-                    position = (position + delta * _rate * 1.8 / (2 * math.pi))
-                        .round()
-                        .clamp(0, _length - 1)
-                        .toInt();
-                    final movement = (position - before) / (_rate * 1.8);
-                    _rotation += movement * 2 * math.pi;
-                    if (before != position &&
-                        (position == 0 || position == _length - 1)) {
-                      HapticFeedback.lightImpact();
-                    }
-                  });
-                  send('seek', position);
-                },
-                onPanEnd: (_) => release(),
-                onPanCancel: release,
-                child: AnimatedBuilder(
-                  animation: _frame,
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: const _Pressing(),
-                      foregroundPainter: _Record(song.ink),
-                      size: Size.square(size),
-                    ),
-                  ),
-                  builder: (context, disc) => Transform.rotate(
-                    angle: _rotation,
-                    child: disc,
-                  ),
-                ),
-              );
-              return SizedBox(
-                width: size * 1.56,
-                height: size,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  AnimatedBuilder(
-                    animation: _frame,
-                    child: disc,
-                    builder: (context, child) {
-                      final amount = _extension;
-                      return Transform.translate(
-                        key: const ValueKey('vinyl-travel'),
-                        offset: Offset(size * (.07 + .49 * amount), 0),
-                        child: child,
+        onVisibilityChanged: _visibility,
+        child: RepaintBoundary(
+            child: Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  children: [
+                    LayoutBuilder(builder: (context, constraints) {
+                      final size = math.min(
+                          108.0,
+                          math.max(constraints.maxWidth * .312,
+                              (constraints.maxWidth - 128) / 1.56));
+                      final enabled = ready && playing;
+                      final disc = GestureDetector(
+                        key: const ValueKey('music-disc'),
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragStart: enabled
+                            ? (d) {
+                                angle = (d.localPosition -
+                                        Offset(size / 2, size / 2))
+                                    .direction;
+                                _stamp = d.sourceTimeStamp;
+                                _speed = 0;
+                                unawaited(_audio.invokeMethod<void>(
+                                    'scratch', [position, 0]));
+                              }
+                            : null,
+                        onHorizontalDragUpdate: enabled
+                            ? (d) => _scratch(
+                                d.localPosition, size, d.sourceTimeStamp)
+                            : null,
+                        onHorizontalDragEnd: enabled ? (_) => release() : null,
+                        onHorizontalDragCancel: enabled ? release : null,
+                        child: AnimatedBuilder(
+                          animation: _frame,
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: const _Pressing(),
+                              foregroundPainter: _Record(song.ink),
+                              size: Size.square(size),
+                            ),
+                          ),
+                          builder: (context, disc) => Transform.rotate(
+                            angle: _rotation,
+                            child: disc,
+                          ),
+                        ),
                       );
-                    },
-                  ),
-                  RepaintBoundary(child: _Sleeve(song, size)),
-                ]),
-              );
-            }),
-            if (lyrics && line != null)
-              Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: AnimatedSwitcher(
-                    duration: Duration(milliseconds: _still ? 0 : 180),
-                    layoutBuilder: (current, previous) =>
-                        current ?? const SizedBox.shrink(),
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, .22),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
-                    child: Text(line,
-                        key: ValueKey(line),
-                        style: Theme.of(context).textTheme.titleMedium),
-                  )),
-            Row(children: [
-              IconButton(
-                tooltip: playing ? 'Pause' : 'Play',
-                onPressed: MusicClip.enabled ? toggle : null,
-                icon: AnimatedSwitcher(
-                  duration: Duration(milliseconds: _still ? 0 : 160),
-                  child: Icon(
-                    playing ? Iconsax.pause_copy : Iconsax.play_copy,
-                    key: ValueKey(playing),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: KyronProgressBar(
-                  value: position / _length,
-                  color: scheme.primary,
-                  backgroundColor: scheme.onSurface.withValues(alpha: .15),
-                  minHeight: 2,
-                ),
-              ),
-              if (widget.onChanged != null && song.lines.isNotEmpty)
-                TextButton(
-                  onPressed: () => change(offset, !lyrics),
-                  child: Text(lyrics ? 'Hide lyrics' : 'Show lyrics'),
-                ),
-            ]),
-            if (widget.onChanged != null)
-              Column(children: [
-                Text('Clip  ${_clock(offset)} – ${_clock(offset + 30)}'),
-                Stack(alignment: Alignment.center, children: [
-                  Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: SizedBox(
-                          width: double.infinity,
-                          height: 36,
-                          child: CustomPaint(
-                              painter: _Wave(song, offset, scheme.onSurface)))),
-                  Slider(
-                    activeColor: Colors.transparent,
-                    inactiveColor: Colors.transparent,
-                    thumbColor: scheme.onSurface,
-                    value: offset.toDouble(),
-                    max: song.limit.toDouble(),
-                    divisions: song.limit,
-                    onChanged: (v) => change(v.round(), lyrics),
-                  )
-                ])
-              ]),
-            if (song.id >= 2)
-              Text(
-                  'Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id == 2 ? "USUAN1400037" : "USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',
-                  style: Theme.of(context).textTheme.labelSmall),
-          ],
-        ));
+                      final sleeve = SizedBox(
+                        width: size * 1.56,
+                        height: size,
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          AnimatedBuilder(
+                            animation: _frame,
+                            child: disc,
+                            builder: (context, child) {
+                              final amount = _extension;
+                              return Transform.translate(
+                                key: const ValueKey('vinyl-travel'),
+                                offset: Offset(size * (.07 + .49 * amount), 0),
+                                child: child,
+                              );
+                            },
+                          ),
+                          GestureDetector(
+                              key: const ValueKey('music-cover'),
+                              onTap: MusicClip.enabled ? _tap : null,
+                              child:
+                                  RepaintBoundary(child: _Sleeve(song, size))),
+                        ]),
+                      );
+
+                      return Row(children: [
+                        sleeve,
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                              Text(song.title,
+                                  style: _titleStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 4),
+                              Text(failed ? 'Audio unavailable' : song.artist,
+                                  style: _artistStyle(context),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              if (lyrics && song.lines.isNotEmpty) ...[
+                                const SizedBox(height: 14),
+                                SizedBox(
+                                    height: MediaQuery.textScalerOf(context)
+                                            .scale(TypographyTokens.fontSize2) *
+                                        2.6,
+                                    child: _Words(
+                                        song: song,
+                                        position: _position,
+                                        offset: offset,
+                                        still: _still)),
+                              ]
+                            ]))
+                      ]);
+                    }),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      IconButton(
+                          enableFeedback: false,
+                          tooltip: playing ? 'Pause' : 'Play',
+                          onPressed: MusicClip.enabled ? _tap : null,
+                          icon: Icon(playing ? Iconsax.pause : Iconsax.play,
+                              size: 22)),
+                      Expanded(child: LayoutBuilder(builder: (context, box) {
+                        void seek(double x) {
+                          position = (x / box.maxWidth * _length)
+                              .round()
+                              .clamp(0, _length - 1)
+                              .toInt();
+                          if (ready) send('jump', position);
+                        }
+
+                        return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (d) => seek(d.localPosition.dx),
+                            onHorizontalDragStart: (d) {
+                              _seeking = true;
+                              seek(d.localPosition.dx);
+                            },
+                            onHorizontalDragUpdate: (d) =>
+                                seek(d.localPosition.dx),
+                            onHorizontalDragEnd: (_) => _seeking = false,
+                            onHorizontalDragCancel: () => _seeking = false,
+                            child: ValueListenableBuilder<int>(
+                                valueListenable: _position,
+                                builder: (context, value, _) {
+                                  final style = _artistStyle(context).copyWith(
+                                      fontSize: TypographyTokens.fontSize1);
+                                  return SizedBox(
+                                      height: 54,
+                                      child: Column(children: [
+                                        const SizedBox(height: 20),
+                                        KyronProgressBar(
+                                            value: value / _length,
+                                            minHeight: 4,
+                                            color: scheme.primary),
+                                        const SizedBox(height: 5),
+                                        Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(_clock(value ~/ _rate),
+                                                  style: style),
+                                              Text(
+                                                  '-${_clock(30 - value ~/ _rate)}',
+                                                  style: style),
+                                            ])
+                                      ]));
+                                }));
+                      }))
+                    ]),
+                    if (widget.onChanged != null)
+                      Row(children: [
+                        if (song.lines.isNotEmpty)
+                          TextButton(
+                              onPressed: () => change(offset, !lyrics),
+                              child:
+                                  Text(lyrics ? 'Hide lyrics' : 'Show lyrics')),
+                        const Spacer(),
+                        IconButton(
+                            onPressed: () => widget.onChanged!(null),
+                            tooltip: 'Remove music',
+                            icon: const Icon(Iconsax.close_circle_copy)),
+                      ]),
+                    if (widget.onChanged != null)
+                      Column(children: [
+                        Text(
+                            'Clip  ${_clock(offset)} – ${_clock(offset + 30)}'),
+                        Stack(alignment: Alignment.center, children: [
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 24),
+                              child: SizedBox(
+                                  width: double.infinity,
+                                  height: 36,
+                                  child: CustomPaint(
+                                      painter: _Wave(
+                                          song, offset, scheme.onSurface)))),
+                          Slider(
+                            activeColor: Colors.transparent,
+                            inactiveColor: Colors.transparent,
+                            thumbColor: scheme.onSurface,
+                            value: offset.toDouble(),
+                            max: song.limit.toDouble(),
+                            divisions: song.limit,
+                            onChanged: (v) => change(v.round(), lyrics),
+                          )
+                        ])
+                      ]),
+                    if (song.id >= 2 && widget.onChanged != null)
+                      Text(
+                          'Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id == 2 ? "USUAN1400037" : "USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',
+                          style: Theme.of(context).textTheme.labelSmall),
+                  ],
+                ))));
+    if (!widget.autoplay || !MusicClip.enabled) return attachment;
+    return Consumer(
+        builder: (context, ref, child) {
+          final saver =
+              ref.watch(preferencesProvider.select((p) => p.dataSaver));
+          final muted = ref.watch(videoMutedProvider);
+          final enabled = !saver && !muted;
+          if (_allowed != enabled) {
+            _allowed = enabled;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _schedule();
+            });
+          }
+          return child!;
+        },
+        child: attachment);
+  }
+}
+
+// Flite SLT word boundaries, corrected for the lead-in trim in prepare_music.sh.
+// The two tokens "did not" share a single printed contraction.
+const _starts = [
+  [231, 348, 707, 744, 990],
+  [247, 542, 619, 1169],
+  [166, 361, 651, 1054, 1171],
+  [129, 233, 714, 959, 1349],
+  [56, 332, 479, 815],
+  [54, 256, 362, 840],
+  [153, 314, 493, 572, 872, 1162],
+  [243, 352, 573, 642, 1086, 1295],
+  [129, 239, 612, 829]
+];
+
+class _Words extends StatefulWidget {
+  const _Words(
+      {required this.song,
+      required this.position,
+      required this.offset,
+      required this.still});
+  final PreviewSong song;
+  final ValueNotifier<int> position;
+  final int offset;
+  final bool still;
+  @override
+  State<_Words> createState() => _WordsState();
+}
+
+class _WordsState extends State<_Words> {
+  (int, int) get cue {
+    final ms = widget.offset * 1000 + widget.position.value ~/ 24;
+    final index = ms ~/ 5000;
+    final t = ms % 5000;
+    return (
+      index,
+      t > _starts[index].last + 480
+          ? -1
+          : _starts[index].lastIndexWhere((at) => at <= t)
+    );
+  }
+
+  late (int, int) active;
+  void update() {
+    final next = cue;
+    if (next != active) setState(() => active = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    active = cue;
+    widget.position.addListener(update);
+  }
+
+  @override
+  void didUpdateWidget(_Words old) {
+    super.didUpdateWidget(old);
+    active = cue;
+  }
+
+  @override
+  void dispose() {
+    widget.position.removeListener(update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.song.lines[active.$1];
+    final match = active.$2 < 0
+        ? null
+        : RegExp(r'\S+').allMatches(line).elementAt(active.$2);
+    final style = TextStyle(
+        fontSize: TypographyTokens.fontSize2,
+        fontWeight: FontWeight.w500,
+        height: 1.25,
+        color: Theme.of(context).colorScheme.onSurface);
+    final text = Text.rich(
+        TextSpan(style: style, children: [
+          if (match == null)
+            TextSpan(text: line)
+          else ...[
+            TextSpan(text: line.substring(0, match.start)),
+            TextSpan(
+                text: match.group(0),
+                style: const TextStyle(color: Colors.black)),
+            TextSpan(text: line.substring(match.end)),
+          ]
+        ]),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis);
+    return AnimatedSwitcher(
+        duration: Duration(milliseconds: widget.still ? 0 : 160),
+        layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.topStart,
+            children: [...previous, if (current != null) current]),
+        transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+                position:
+                    Tween<Offset>(begin: const Offset(0, .12), end: Offset.zero)
+                        .animate(animation),
+                child: child)),
+        child: KeyedSubtree(
+            key: ValueKey(line),
+            child: NoteMarker.wrap(
+                text,
+                [
+                  if (match != null)
+                    (start: match.start, end: match.end, bits: 16)
+                ],
+                0,
+                line.length)));
   }
 }
 
@@ -687,7 +1025,9 @@ class _Pressing extends CustomPainter {
   const _Pressing();
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(Canvas canvas, Size size) =>
+      _cached(canvas, size, "grooves", _draw);
+  void _draw(Canvas canvas, Size size) {
     final r = size.width / 2;
     final center = Offset(r, r);
     final p = Paint()..color = const Color(0xff09090a);

@@ -14,15 +14,38 @@ final class VinylTransport {
         this.pcm = pcm;
     }
 
+    private double speed, requested, head, filtered;
+    private int held;
+    private boolean scratching;
+
+    synchronized void scratch(int sample, int milliRate) {
+        if (!scratching) {
+            head = cursor;
+            speed = filtered = 0;
+        }
+        seek(sample);
+        scratching = true;
+        double raw = milliRate / 1000.0;
+        // Soft saturation limits excessive reverse pitch without quantising slow turns.
+        requested = raw < 0 ? 1.22 * Math.tanh(raw * .56) : 2.2 * Math.tanh(raw / 2.2);
+        if (requested * speed < 0) speed = 0;
+        held = 0;
+    }
+
+    synchronized void jump(int sample) {
+        cursor = target = Math.max(0, Math.min(LENGTH - 1, sample));
+        touching = scratching = false;
+    }
+
     synchronized void select(int seconds) {
         start = Math.min(pcm.length - LENGTH, Math.max(0, seconds) * RATE);
         cursor = target = 0;
-        running = touching = false;
+        running = touching = scratching = false;
     }
 
     synchronized void play(boolean value) {
         running = value;
-        touching = false;
+        touching = scratching = false;
     }
 
     synchronized void seek(int sample) {
@@ -32,7 +55,7 @@ final class VinylTransport {
 
     synchronized void release() {
         if (touching) cursor = target;
-        touching = false;
+        touching = scratching = false;
     }
 
     synchronized boolean active() { return running || touching; }
@@ -40,6 +63,24 @@ final class VinylTransport {
     synchronized boolean playing() { return running; }
 
     synchronized void render(short[] out) {
+        if (scratching) {
+            for (int i = 0; i < out.length; i++) {
+                if (++held > RATE / 30) requested = 0;
+                speed += (requested - speed) * (requested == 0 ? .0016 : .004);
+                // Gently follow the stylus, never chase a stale target after reversal.
+                double gap = target - head;
+                double step = speed;
+                if (gap * speed > 0) step *= 1 + Math.min(.12, Math.abs(gap) / RATE);
+                head = Math.max(0, Math.min(LENGTH - 1, head + step));
+                int at = (int) head;
+                double value = pcm[start + at] + (head - at) *
+                        (pcm[start + Math.min(LENGTH - 1, at + 1)] - pcm[start + at]);
+                filtered += (value - filtered) * (speed < 0 ? .34 : .68);
+                out[i] = (short) (filtered * Math.min(1, Math.abs(speed) * 6));
+            }
+            cursor = (int) head;
+            return;
+        }
         int delta = touching ? target - cursor : running ? out.length : 0;
         int limit = 6 * out.length;
         delta = Math.max(-limit, Math.min(limit, delta));

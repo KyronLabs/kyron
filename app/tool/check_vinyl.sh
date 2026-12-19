@@ -24,6 +24,18 @@ class Check {
         t.seek(Integer.MAX_VALUE);
         t.release();
         assert t.position() == VinylTransport.LENGTH - 1 && !t.playing();
+        t.jump(240000);
+        t.scratch(242000, 3000);
+        t.render(out);
+        assert t.position() > 240000;
+        int forward = t.position() - 240000;
+        t.scratch(238000, -3000);
+        t.render(out);
+        assert t.position() < 240000 + forward && t.position() > 240000;
+        for (int i = 0; i < 40; i++) t.render(out);
+        for (short v : out) assert v == 0;
+        t.release();
+        assert t.position() == 238000;
         System.out.println("Vinyl transport passed");
     }
 }
