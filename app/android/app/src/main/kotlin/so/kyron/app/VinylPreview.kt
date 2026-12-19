@@ -95,6 +95,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
             0 -> 45
             2 -> 205
             3 -> 125
+            4 -> 42
             else -> error("Unknown recording")
         }
         val data = if (song == 0) VinylTransport.demo(0) else ShortArray(seconds * VinylTransport.RATE)

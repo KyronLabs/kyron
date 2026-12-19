@@ -15,17 +15,17 @@ class MusicClip {
 
   String toJson() => 'v${track < 2 ? 1 : 2}:$track:$offset:${lyrics ? 1 : 0}';
 
-  static const limits = [15, 15, 175, 95];
+  static const limits = [15, 15, 175, 95, 12];
 
   static MusicClip? read(Object? value) {
     if (value is! String ||
-        !RegExp(r'^v[12]:[0-3]:(0|[1-9][0-9]{0,2}):[01]$').hasMatch(value))
+        !RegExp(r'^v[12]:[0-4]:(0|[1-9][0-9]{0,2}):[01]$').hasMatch(value))
       return null;
     final fields = value.split(':');
     final id = int.parse(fields[1]);
     if (fields[0] != (id < 2 ? 'v1' : 'v2') ||
         int.parse(fields[2]) > limits[id] ||
-        (id != 0 && fields[3] == '1')) return null;
+        (id != 0 && id!=4 && fields[3] == '1')) return null;
     return MusicClip(int.parse(fields[1]),
         offset: int.parse(fields[2]), lyrics: fields[3] == '1');
   }

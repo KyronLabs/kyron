@@ -71,9 +71,15 @@ jobs:
       - name: Render vinyl on the preview branch
         if: github.head_ref == 'feature/catalogue-lyric-sync'
         run: |
-          mkdir -p /tmp/vinyl
-          curl -fSL --retry 2 --max-time 45 --max-filesize 2000000 -A 'KyronMusic/1.0 (https://github.com/KyronLabs)' 'https://upload.wikimedia.org/wikipedia/commons/a/a6/AuldLangSyne.ogg' -o /tmp/vinyl/vocal.ogg
-          sha256sum /tmp/vinyl/vocal.ogg
+          mkdir -p /tmp/vinyl/fmt
+          dart format -o none lib test >/tmp/changes
+          while read -r _ file; do
+            mkdir -p "/tmp/vinyl/fmt/$(dirname "$file")"
+            dart format -o show --summary=none "$file" >"/tmp/vinyl/fmt/$file"
+          done < <(grep '^Changed ' /tmp/changes)
+          flutter test test/lyric_timeline_test.dart test/vinyl_preview_test.dart --reporter expanded
+          sh tool/check_vinyl.sh
+          flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && github.head_ref == 'feature/catalogue-lyric-sync'
         with:

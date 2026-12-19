@@ -14,6 +14,10 @@ fetch() {
 }
 fetch 2 Carefree 8433b770a630d9b1594fd484442c677907ece899a4d149954cd2e74fd733e311 205
 fetch 3 Monkeys%20Spinning%20Monkeys a5bb345c23849ad0786aa0bc5157a9f2d4039660fe00282e55754d475f36dc14 125
+curl -fsSL --max-time 60 --retry 3 --max-filesize 2000000 -A 'KyronMusic/1.0 (https://github.com/KyronLabs)' 'https://upload.wikimedia.org/wikipedia/commons/a/a6/AuldLangSyne.ogg' -o vocal.ogg
+echo '91e0fe21e4a046bf6c3885b87e317c4b17596b91387ac42cc073e7737ddc6d7d  vocal.ogg' | sha256sum -c -
+ffmpeg -nostdin -loglevel error -i vocal.ogg -t 42 -ac 1 -ar 24000 -f s16le 4.pcm
+test "$(wc -c < 4.pcm)" = 2016000
 /usr/bin/python3 - <<'PY'
 import subprocess as sp,numpy as np
 track=np.zeros(45*24000,dtype='float64')

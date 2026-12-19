@@ -1,3 +1,4 @@
+import '../models/lyric_timeline.dart';
 import 'dart:ui' as ui;
 import '../services/video_stage.dart';
 import '../providers/preferences_provider.dart';
@@ -41,7 +42,7 @@ class PreviewSong {
   final Color ink;
   final List<String> lines;
 
-  String get artist => id < 2 ? 'Kyron' : 'Kevin MacLeod';
+  String get artist => id==4?'Bautsch':id < 2 ? 'Kyron' : 'Kevin MacLeod';
   bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
   int get limit => MusicClip.limits[id];
   static const songs = [
@@ -60,11 +61,13 @@ class PreviewSong {
     PreviewSong(1, 'Sea glass', Color(0xff194440), []),
     PreviewSong(2, 'Carefree', Color(0xff885019), []),
     PreviewSong(3, 'Monkeys Spinning Monkeys', Color(0xff51396b), []),
+    PreviewSong(4,'Auld Lang Syne',Color(0xff895d32),["Should auld","acquaintance be forgot","And never","brought to mind","Should auld","acquaintance be forgot","And auld lang syne","For auld lang syne","my dear","For auld lang syne","We’ll take a cup","of kindness yet","For auld lang syne"]),
   ];
 
+  LyricTimeline? get timing=>_timings[id];
   String? lineAt(int seconds) {
-    final index = seconds ~/ 5;
-    return seconds < 0 || index >= lines.length ? null : lines[index];
+    final line=timing?.at(seconds*1000).text;
+    return line==null||line.isEmpty?null:line;
   }
 }
 
@@ -122,7 +125,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (song.lines.isNotEmpty)
+                            if (song.timing!=null)
                               Text('LYRICS',
                                   style:
                                       Theme.of(context).textTheme.labelSmall),
@@ -229,7 +232,7 @@ class _Artwork extends CustomPainter {
           'Last bus\nto Osu',
           'Sea\nglass',
           'Carefree',
-          'Monkeys\nSpinning\nMonkeys'
+          'Monkeys\nSpinning\nMonkeys','Auld Lang\nSyne'
         ][song.id],
         style: const TextStyle(
           color: foil,
@@ -733,7 +736,7 @@ class _VinylPreviewState extends State<VinylPreview>
                                   style: _artistStyle(context),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
-                              if (lyrics && song.lines.isNotEmpty) ...[
+                              if (lyrics && song.timing!=null) ...[
                                 const SizedBox(height: 14),
                                 SizedBox(
                                     height: MediaQuery.textScalerOf(context)
@@ -806,7 +809,7 @@ class _VinylPreviewState extends State<VinylPreview>
                     ]),
                     if (widget.onChanged != null)
                       Row(children: [
-                        if (song.lines.isNotEmpty)
+                        if (song.timing!=null)
                           TextButton(
                               onPressed: () => change(offset, !lyrics),
                               child:
@@ -842,7 +845,7 @@ class _VinylPreviewState extends State<VinylPreview>
                           )
                         ])
                       ]),
-                    if (song.id >= 2 && widget.onChanged != null)
+                    if ((song.id == 2 || song.id==3) && widget.onChanged != null)
                       Text(
                           'Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id == 2 ? "USUAN1400037" : "USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',
                           style: Theme.of(context).textTheme.labelSmall),
@@ -869,17 +872,10 @@ class _VinylPreviewState extends State<VinylPreview>
 
 // Flite SLT word boundaries, corrected for the lead-in trim in prepare_music.sh.
 // The two tokens "did not" share a single printed contraction.
-const _starts = [
-  [231, 348, 707, 744, 990],
-  [247, 542, 619, 1169],
-  [166, 361, 651, 1054, 1171],
-  [129, 233, 714, 959, 1349],
-  [56, 332, 479, 815],
-  [54, 256, 362, 840],
-  [153, 314, 493, 572, 872, 1162],
-  [243, 352, 573, 642, 1086, 1295],
-  [129, 239, 612, 829]
-];
+final _timings=<int,LyricTimeline>{
+  0:LyricTimeline.words(PreviewSong.songs[0].lines,[0,5000,10000,15000,20000,25000,30000,35000,40000,45000],[[231,348,707,744,990],[5247,5542,5619,6169],[10166,10361,10651,11054,11171],[15129,15233,15714,15959,16349],[20056,20332,20479,20815],[25054,25256,25362,25840],[30153,30314,30493,30572,30872,31162],[35243,35352,35573,35642,36086,36295],[40129,40239,40612,40829]],tailMs:480),
+  4:LyricTimeline.words(PreviewSong.songs[4].lines,[1020,2330,6020,7910,10740,12050,15600,20430,24400,25200,30020,32200,34860,39700],[[1020,1560],[2330,4320,4910],[6020,6600],[7910,8510,9010],[10740,11280],[12050,13950,14400],[15600,16100,17300,18400],[20430,21020,22260,23370],[24400,24700],[25200,25800,27000,28200],[30020,30610,31250,31500],[32200,32900,34200],[34860,35400,36600,37850]]),
+};
 
 class _Words extends StatefulWidget {
   const _Words(
@@ -896,19 +892,8 @@ class _Words extends StatefulWidget {
 }
 
 class _WordsState extends State<_Words> {
-  (int, int) get cue {
-    final ms = widget.offset * 1000 + widget.position.value ~/ 24;
-    final index = ms ~/ 5000;
-    final t = ms % 5000;
-    return (
-      index,
-      t > _starts[index].last + 480
-          ? -1
-          : _starts[index].lastIndexWhere((at) => at <= t)
-    );
-  }
-
-  late (int, int) active;
+  LyricFrame get cue=>widget.song.timing!.at(widget.offset*1000+widget.position.value~/24);
+  late LyricFrame active;
   void update() {
     final next = cue;
     if (next != active) setState(() => active = next);
@@ -935,10 +920,8 @@ class _WordsState extends State<_Words> {
 
   @override
   Widget build(BuildContext context) {
-    final line = widget.song.lines[active.$1];
-    final match = active.$2 < 0
-        ? null
-        : RegExp(r'\S+').allMatches(line).elementAt(active.$2);
+    final line=active.text;
+    final match=active.end==0?null:active;
     final style = TextStyle(
         fontSize: TypographyTokens.fontSize2,
         fontWeight: FontWeight.w500,
@@ -951,7 +934,7 @@ class _WordsState extends State<_Words> {
           else ...[
             TextSpan(text: line.substring(0, match.start)),
             TextSpan(
-                text: match.group(0),
+                text: line.substring(match.start,match.end),
                 style: const TextStyle(color: Colors.black)),
             TextSpan(text: line.substring(match.end)),
           ]
@@ -994,7 +977,8 @@ class _Wave extends CustomPainter {
     "cdd778687878bb97867777cebb77778689bc997868679eb786877779efb87787878fcb77686877bdeb8787787ced67777686",
     "ffedfffedeffeeeffedeffedeffedeffedeffedeffedfffedeffedeffedeffedeffedeffedeffedeffedfffedeffedeffede",
     "bbbcbadabccbcd9bdaccdcbbcbbaccccddcebdeebccdcebdddcbcbcbacdbbcbbadbdfaccbcdccdf88a98b8aab89b8aa89a64",
-    "8999cc9a9889898969747879ace9a9996989977955876765677765568babbbbbacbbdadeeeccdeeefbcdded9ddbbefbdcdee"
+    "8999cc9a9889898969747879ace9a9996989977955876765677765568babbbbbacbbdadeeeccdeeefbcdded9ddbbefbdcdee",
+"0068ba9a8797cda888ccacee57c89996a97acb778888a7639faaab9ad8b8e9aa9a979d7ab889a7bc6dab9767899753210000"
   ];
   @override
   void paint(Canvas canvas, Size size) {
