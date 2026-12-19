@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.82] - 2026-12-19
+- **More music for posts and replies.** Choose from 13 new instrumentals by Kevin MacLeod and select your favourite 30 seconds.
+- **Music on demand.** New recordings load when played and the catalogue can grow without another app update.
+
 ## [0.1.81] - 2026-12-19
 - **Share music in posts and replies.** Choose a 30-second clip of Auld Lang Syne and follow the lyrics word by word.
 - **Play with the vinyl.** Tap the cover to play or pause and drag the record to scratch.
@@ -2615,7 +2619,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.81...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.82...HEAD
+[0.1.82]: https://github.com/KyronLabs/kyron/compare/v0.1.81...v0.1.82
 [0.1.81]: https://github.com/KyronLabs/kyron/compare/v0.1.80...v0.1.81
 [0.1.80]: https://github.com/KyronLabs/kyron/compare/v0.1.79...v0.1.80
 [0.1.79]: https://github.com/KyronLabs/kyron/compare/v0.1.78...v0.1.79
