@@ -1,3 +1,4 @@
+import { availableMusic } from './music';
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -36,6 +37,14 @@ import type { AuthRequest } from '../../common/types/auth-request';
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
 
+  @Get('music')
+  music(@Query('q') query?: string) {
+    const term = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    return availableMusic().filter((track) =>
+      `${track.title} ${track.artist}`.toLowerCase().includes(term),
+    );
+  }
+
   @Post('posts')
   create(@Req() req: AuthRequest, @Body() dto: CreatePostDto) {
     // The author is the verified token's subject, never a field of the body.
@@ -49,6 +58,7 @@ export class FeedController {
       media: dto.media,
       quotedPostId: dto.quotedPostId,
       replyPolicy: dto.replyPolicy,
+      ...(dto.music && { music: dto.music }),
       note: dto.note,
       poll: dto.poll,
       topics: dto.topics,
@@ -242,6 +252,7 @@ export class FeedController {
       dto.parentId,
       dto.media,
       dto.clientRequestId,
+      ...(dto.music != null ? [dto.music] : []),
     );
   }
 

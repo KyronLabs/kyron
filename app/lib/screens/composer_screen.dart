@@ -3,7 +3,9 @@ import '../l10n/app_localizations.dart';
 // lib/screens/composer_screen.dart
 import 'dart:async';
 
+import '../models/music_clip.dart';
 import 'package:flutter/material.dart';
+import '../widgets/vinyl_preview.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -77,6 +79,12 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   late final ComposerNotifier _notifier;
 
   int _draftCount = 0;
+
+  Future<void> _chooseMusic() async {
+    FocusScope.of(context).unfocus();
+    final song = await chooseMusic(context);
+    if (mounted && song != null) _notifier.setMusic(MusicClip(song.id));
+  }
 
   @override
   void initState() {
@@ -279,6 +287,11 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
                           edit: _editNote,
                           remove: _confirmRemoveNote,
                         ),
+                      if (state.music != null)
+                        VinylPreview(
+                          clip: state.music!,
+                          onChanged: _notifier.setMusic,
+                        ),
                       MediaTray(
                         media: state.media,
                         onRemove:
@@ -365,10 +378,18 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             enabled: state.canAddMedia,
             onTap: () => _addMedia(video: true),
           ),
+          if (MusicClip.enabled)
+            _tool(
+              icon: Iconsax.music_copy,
+              tooltip: 'Add music',
+              active: state.music != null,
+              enabled: !state.hasVoice && !state.hasPoll,
+              onTap: _chooseMusic,
+            ),
           _tool(
             icon: Iconsax.microphone_copy,
             tooltip: AppLocalizations.of(context).literalrecordAVoicePost,
-            enabled: !state.hasVoice,
+            enabled: !state.hasVoice && state.music == null,
             onTap: _recordVoice,
           ),
           _tool(
@@ -380,6 +401,7 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
             // clears them, which the notifier does deliberately. Greying it
             // out would leave no way to change your mind.
             active: state.hasPoll,
+            enabled: state.music == null || state.hasPoll,
             onTap: ref.read(composerProvider.notifier).togglePoll,
           ),
           _tool(

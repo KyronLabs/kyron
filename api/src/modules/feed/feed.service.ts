@@ -1,3 +1,4 @@
+import { checkMusic } from './music';
 import {
   BadRequestException,
   ForbiddenException,
@@ -44,6 +45,7 @@ const notBanned = {
 
 /** A post as the feed returns it, with just enough of its author to render. */
 export interface FeedPost {
+  music?: string;
   note?: { title: string; body: string; paper: string; format?: number[] };
   id: string;
   content: string;
@@ -173,6 +175,7 @@ export interface QuotedPost {
 
 /** One comment, or one reply to a comment. */
 export interface FeedComment {
+  music?: string;
   id: string;
   content: string;
   createdAt: Date;
@@ -353,6 +356,7 @@ export class FeedService {
       }[];
       quotedPostId?: string;
       replyPolicy?: ReplyPolicy;
+      music?: string;
       note?: FeedPost['note'];
       poll?: { options: string[]; durationMinutes: number };
       /** Topic slugs the author filed it under. */
@@ -407,7 +411,14 @@ export class FeedService {
     if (input.note?.format?.length) {
       validateNoteFormat(input.note);
     }
-    if (!content && media.length === 0 && !poll && !input.note) {
+    checkMusic(input.music);
+    if (
+      input.music &&
+      (poll || media.some((item) => item.kind === MediaKind.VOICE))
+    ) {
+      throw new BadRequestException('Invalid music attachment.');
+    }
+    if (!content && !media.length && !poll && !input.note && !input.music) {
       throw new BadRequestException('A post needs text or an attachment.');
     }
     // A poll with no question is a set of buttons with nothing above them.
@@ -439,6 +450,7 @@ export class FeedService {
         data: {
           authorId,
           content,
+          ...(input.music && { music: input.music }),
           ...(input.note && {
             noteTitle: input.note.title,
             noteFormat: input.note.format ?? [],
@@ -2337,6 +2349,7 @@ export class FeedService {
     }[] = [],
     /** The client's id for one send, as createPost takes for a post. */
     clientRequestId?: string,
+    music?: string,
   ): Promise<FeedComment> {
     // A retry of a reply the server may have already answered, answered with
     // the first comment rather than a second one.
@@ -2363,7 +2376,11 @@ export class FeedService {
         `A comment can carry at most ${FeedService.maxCommentMedia} attachments.`,
       );
     }
-    if (!content.trim() && media.length === 0) {
+    checkMusic(music);
+    if (music && media.some((item) => item.kind === MediaKind.VOICE)) {
+      throw new BadRequestException('Invalid music attachment.');
+    }
+    if (!content.trim() && media.length === 0 && !music) {
       throw new BadRequestException('A comment needs text or an attachment.');
     }
 
@@ -2400,6 +2417,7 @@ export class FeedService {
       content,
       media,
       clientRequestId,
+      music,
     );
     // The post's author hears about a comment; so does the person being
     // answered, when the reply is under somebody else's comment.
@@ -2451,6 +2469,7 @@ export class FeedService {
       waveform?: number[];
     }[],
     clientRequestId?: string,
+    music?: string,
   ) {
     // The same gate as a post: what a gated account says waits for its
     // scan, like a held comment already does for everybody including its
@@ -2464,6 +2483,7 @@ export class FeedService {
           postId,
           authorId,
           parentId,
+          ...(music && { music }),
           content: content.trim(),
           ...(clientRequestId ? { clientRequestId } : {}),
           ...held,
@@ -2761,6 +2781,7 @@ export class FeedService {
   // undefined.
   private get commentShape() {
     return {
+      music: true,
       id: true,
       content: true,
       createdAt: true,
@@ -2803,6 +2824,7 @@ export class FeedService {
     authorLikes: AuthorLikes = AuthorLikes.none,
   ): FeedComment {
     return {
+      ...(row.music && { music: row.music }),
       id: row.id,
       content: row.content,
       createdAt: row.createdAt,
@@ -3153,6 +3175,7 @@ export class FeedService {
         createdAt: true,
         content: true,
         _count: { select: { media: true } },
+        music: true,
         notePaper: true,
         poll: { select: { id: true } },
       },
@@ -3165,7 +3188,7 @@ export class FeedService {
     }
 
     const content = input.content.trim();
-    if (!content && !post.notePaper && post._count.media === 0) {
+    if (!content && !post.notePaper && !post.music && !post._count.media) {
       throw new BadRequestException(
         'A post needs some words or an attachment.',
       );
@@ -3255,6 +3278,7 @@ export class FeedService {
       noteFormat: true,
       noteTitle: true,
       noteBody: true,
+      music: true,
       notePaper: true,
       id: true,
       content: true,
@@ -3384,6 +3408,7 @@ export class FeedService {
     return {
       id: row.id,
       content: row.content,
+      ...(row.music && { music: row.music }),
       ...(row.noteBody && {
         note: {
           title: row.noteTitle ?? '',
@@ -3442,6 +3467,7 @@ export class FeedService {
 
 /** A row shaped by {@link FeedService.commentShape}. */
 interface CommentRow {
+  music?: string | null;
   id: string;
   content: string;
   createdAt: Date;
@@ -3489,6 +3515,7 @@ interface PostRow {
   noteFormat?: number[];
   noteTitle?: string | null;
   noteBody?: string | null;
+  music?: string | null;
   notePaper?: string | null;
   id: string;
   content: string;

@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
@@ -959,11 +960,11 @@ class _Bar extends StatelessWidget {
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(RadiusTokens.radius4),
-                  child: LinearProgressIndicator(
+                  child: KyronProgressBar(
                     value: share.clamp(0, 1),
                     minHeight: 8,
                     backgroundColor: scheme.surfaceContainerHigh,
-                    valueColor: AlwaysStoppedAnimation(scheme.onSurface),
+                    color: scheme.onSurface,
                   ),
                 ),
               ),

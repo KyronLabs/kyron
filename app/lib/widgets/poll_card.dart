@@ -218,7 +218,7 @@ class _Option extends StatelessWidget {
                 duration: MotionTokens.normal,
                 curve: Curves.easeOutCubic,
                 builder: (context, value, child) =>
-                    ClipRect(clipper: _FillClipper(value), child: child),
+                    ClipRRect(clipper: _FillClipper(value), child: child),
                 child: ColoredBox(
                   color: scheme.onSurface,
                   child: _Row(
@@ -311,14 +311,16 @@ class _Row extends StatelessWidget {
 }
 
 /// Shows the leftmost [share] of what it wraps.
-class _FillClipper extends CustomClipper<Rect> {
+class _FillClipper extends CustomClipper<RRect> {
   final double share;
 
   const _FillClipper(this.share);
 
   @override
-  Rect getClip(Size size) =>
-      Rect.fromLTWH(0, 0, size.width * share.clamp(0.0, 1.0), size.height);
+  RRect getClip(Size size) => RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, size.width * share.clamp(0.0, 1.0), size.height),
+        Radius.circular(size.height / 2),
+      );
 
   @override
   bool shouldReclip(_FillClipper old) => old.share != share;

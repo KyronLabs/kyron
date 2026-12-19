@@ -1,0 +1,1124 @@
+import '../models/lyric_timeline.dart';
+import 'dart:ui' as ui;
+import '../services/video_stage.dart';
+import '../providers/preferences_provider.dart';
+import '../providers/video_settings_provider.dart';
+import 'note_marker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../providers/api_client_provider.dart';
+import 'dart:async';
+import 'package:flutter/scheduler.dart';
+import 'dart:math' as math;
+
+import 'package:visibility_detector/visibility_detector.dart';
+import '../models/music_clip.dart';
+import 'app_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
+import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:kyron_design_system/kyron_design_system.dart';
+
+const _audio = MethodChannel('so.kyron.app/vinyl');
+const _rate = 24000;
+const _length = 30 * _rate;
+
+const _titleStyle = TextStyle(
+  fontSize: TypographyTokens.fontSize3,
+  fontWeight: FontWeight.w700,
+);
+
+TextStyle _artistStyle(BuildContext context) => TextStyle(
+      fontSize: TypographyTokens.fontSize2,
+      fontWeight: FontWeight.w400,
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .55),
+    );
+
+class PreviewSong {
+  const PreviewSong(this.id, this.title, this.ink, this.lines);
+
+  final int id;
+  final String title;
+  final Color ink;
+  final List<String> lines;
+
+  String get artist => id == 4
+      ? 'Bautsch'
+      : id < 2
+          ? 'Kyron'
+          : 'Kevin MacLeod';
+  bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
+  int get limit => MusicClip.limits[id];
+  static const songs = [
+    // Spoken lines start every five seconds.
+    PreviewSong(0, 'Last bus to Osu', Color(0xff963022), [
+      'I left a light on',
+      'Above the corner shop',
+      'You waved across the road',
+      'The last bus didn’t stop',
+      'So we walked home',
+      'Through the waking town',
+      'And when the sun came up',
+      'We took the long way round',
+      'The long way round',
+    ]),
+    PreviewSong(1, 'Sea glass', Color(0xff194440), []),
+    PreviewSong(2, 'Carefree', Color(0xff885019), []),
+    PreviewSong(3, 'Monkeys Spinning Monkeys', Color(0xff51396b), []),
+    PreviewSong(4, 'Auld Lang Syne', Color(0xff895d32), []),
+  ];
+
+  LyricTimeline? get timing => _timings[id];
+  String? lineAt(int seconds) {
+    final line = timing?.at(seconds * 1000).text;
+    return line == null || line.isEmpty ? null : line;
+  }
+}
+
+Future<PreviewSong?> chooseMusic(BuildContext context) {
+  var query = '';
+  Future<List<PreviewSong>> fetch() async {
+    if (!MusicClip.catalogue &&
+        (!MusicClip.enabled ||
+            const String.fromEnvironment('shots').isNotEmpty))
+      return PreviewSong.songs;
+    final api = ProviderScope.containerOf(context, listen: false)
+        .read(apiClientProvider);
+    final res = await api.dio.get<List<dynamic>>('/feed/music');
+    final ids =
+        res.data?.whereType<Map>().map((row) => row['id']).toSet() ?? {};
+    return PreviewSong.songs
+        .where((song) =>
+            ids.contains(song.id) && (!MusicClip.catalogue || song.id == 4))
+        .toList();
+  }
+
+  final available = fetch();
+  return showModalBottomSheet<PreviewSong>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (context) => FutureBuilder<List<PreviewSong>>(
+        future: available,
+        builder: (context, snapshot) {
+          final songs = snapshot.data ??
+              (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
+          return StatefulBuilder(
+            builder: (context, update) => Padding(
+              padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  const SheetHandle(),
+                  const ListTile(
+                      title: Text('Add music'),
+                      subtitle: Text('Choose a 30-second clip')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      decoration:
+                          const InputDecoration(hintText: 'Search songs'),
+                      onChanged: (s) =>
+                          update(() => query = s.trim().toLowerCase()),
+                    ),
+                  ),
+                  if (snapshot.hasError)
+                    Text(MusicClip.catalogue
+                        ? 'Music catalogue unavailable'
+                        : 'Offline · Showing downloaded songs'),
+                  for (final song in songs)
+                    if (song.matches(query))
+                      ListTile(
+                        leading: _Sleeve(song, 44),
+                        title: Text(song.title, style: _titleStyle),
+                        subtitle:
+                            Text(song.artist, style: _artistStyle(context)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (song.timing != null)
+                              Text('LYRICS',
+                                  style:
+                                      Theme.of(context).textTheme.labelSmall),
+                            VinylPreview(
+                              key: ValueKey(song.id),
+                              clip: MusicClip(song.id),
+                              listenOnly: true,
+                            ),
+                          ],
+                        ),
+                        onTap: () => Navigator.pop(context, song),
+                      ),
+                  if (!songs.any((s) => s.matches(query)))
+                    const ListTile(title: Text('No songs found')),
+                ],
+              ),
+            ),
+          );
+        }),
+  );
+}
+
+class _Sleeve extends StatelessWidget {
+  const _Sleeve(this.song, this.size);
+  final PreviewSong song;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+        dimension: size,
+        child: CustomPaint(painter: _Artwork(song)),
+      );
+}
+
+// Share rasterized grain and grooves across posts. Bound memory independently
+// of the length of the feed and dispose evicted GPU resources.
+final _textures = <String, ui.Image>{};
+void _cached(
+    Canvas canvas, Size size, String key, void Function(Canvas, Size) draw) {
+  final id = '$key-${size.width.round()}';
+  var image = _textures.remove(id);
+  if (image == null) {
+    final pixels = (size.width * 3).ceil().clamp(1, 480).toInt();
+    final recorder = ui.PictureRecorder();
+    final surface = Canvas(recorder)..scale(pixels / size.width);
+    draw(surface, size);
+    final picture = recorder.endRecording();
+    image = picture.toImageSync(pixels, pixels);
+    picture.dispose();
+    if (_textures.length >= 16)
+      _textures.remove(_textures.keys.first)?.dispose();
+  }
+  _textures[id] = image;
+  canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.low);
+}
+
+class _Artwork extends CustomPainter {
+  const _Artwork(this.song);
+  final PreviewSong song;
+
+  @override
+  void paint(Canvas c, Size size) =>
+      _cached(c, size, "cover-${song.id}", _draw);
+  void _draw(Canvas c, Size size) {
+    final s = size.width;
+    final paper = Path.combine(
+        PathOperation.difference,
+        Path()
+          ..addRRect(RRect.fromRectAndRadius(
+              Offset.zero & size, Radius.circular(s * .058))),
+        Path()
+          ..addOval(
+              Rect.fromCircle(center: Offset(s, s / 2), radius: s * .045)));
+
+    c.save();
+    c.clipPath(paper);
+    c.scale(s / 180);
+    final p = Paint();
+    final stock = song.id == 0 ? 0xff272525 : 0xff183536;
+    c.drawColor(Color(stock), BlendMode.srcOver);
+    final random = math.Random(song.id);
+    for (final color in [0x26ffffff, 0x55000000]) {
+      p.color = Color(color);
+      p.strokeWidth = .65;
+      for (var i = 0; i < 2200; i++) {
+        final at = Offset(random.nextDouble() * 180, random.nextDouble() * 180);
+        c.drawLine(at, at + const Offset(.6, 0), p);
+      }
+    }
+    // Fold and paper seam along the spine.
+    p.color = Colors.black38;
+    c.drawLine(const Offset(5, 0), const Offset(5, 180), p);
+    p.color = Colors.white12;
+    c.drawLine(const Offset(6, 0), const Offset(6, 180), p);
+    c.drawLine(const Offset(0, 2), const Offset(180, 2), p);
+    const foil = Color(0xffe0d1b9);
+    final title = TextPainter(
+      text: TextSpan(
+        text: const [
+          'Last bus\nto Osu',
+          'Sea\nglass',
+          'Carefree',
+          'Monkeys\nSpinning\nMonkeys',
+          'Auld Lang\nSyne'
+        ][song.id],
+        style: const TextStyle(
+          color: foil,
+          fontFamily: 'Newsreader',
+          fontWeight: FontWeight.w500,
+          height: .98,
+        ),
+      ),
+      textScaler: TextScaler.linear(song.id < 2 ? 2.5 : 2),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 160);
+    title.paint(c, const Offset(16, 24));
+    title.dispose();
+    p.color = foil;
+    c.drawLine(const Offset(16, 145), const Offset(164, 145), p);
+    final imprint = TextPainter(
+      text: const TextSpan(
+        text: 'KYRON     /     STEREO          33 RPM',
+        style: TextStyle(
+          color: foil,
+          fontFamily: 'Inter',
+          letterSpacing: .8,
+        ),
+      ),
+      textScaler: const TextScaler.linear(.5),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    imprint.paint(c, const Offset(16, 153));
+    imprint.dispose();
+    c.restore();
+    c.drawPath(
+      paper,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .6
+        ..color = Colors.white24,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Artwork old) => old.song != song;
+}
+
+class VinylPreview extends StatefulWidget {
+  const VinylPreview({
+    super.key,
+    required this.clip,
+    this.onChanged,
+    this.listenOnly = false,
+    this.autoplay = false,
+  });
+  final bool autoplay;
+  final bool listenOnly;
+  final MusicClip clip;
+  PreviewSong get song => PreviewSong.songs[clip.track];
+  final ValueChanged<MusicClip?>? onChanged;
+
+  @override
+  State<VinylPreview> createState() => _VinylPreviewState();
+}
+
+class _VinylPreviewState extends State<VinylPreview>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  final _frame = ValueNotifier<int>(0);
+  Duration _last = Duration.zero;
+  double _extension = 0;
+  bool _loading = false;
+  bool _opening = false;
+  double _start = 0;
+  double _travel = 0;
+  double _speed = 0;
+  double _rotation = 0;
+  bool _still = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.disableAnimationsOf(context);
+    final scroll = widget.autoplay
+        ? Scrollable.maybeOf(context)?.position.isScrollingNotifier
+        : null;
+    if (_scroll != scroll) {
+      _scroll?.removeListener(_schedule);
+      _scroll = scroll?..addListener(_schedule);
+    }
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    if (widget.listenOnly) return;
+    final open = playing || _loading;
+    if (_opening != open) {
+      _opening = open;
+      _start = _extension;
+      _travel = 0;
+    }
+    if (_still) {
+      _ticker.stop();
+      _extension = _start = open ? 1 : 0;
+      _travel = 1;
+      _speed = 0;
+    } else if (!_ticker.isActive && (open || _extension > 0 || _speed > 0)) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = (elapsed - _last).inMicroseconds / 1000000;
+    _last = elapsed;
+    if (angle == null) {
+      _travel += dt;
+      if (!_opening) {
+        final t = (_travel / .26).clamp(0.0, 1.0).toDouble();
+        _extension = _start * (1 - Curves.easeInOut.transform(t));
+      } else if (_travel < .20) {
+        final t = Curves.easeOutQuad.transform(_travel / .20);
+        _extension = _start + (1 - _start) * t;
+      } else if (_travel < .38) {
+        // One inward recoil of roughly eight logical pixels, then settle.
+        final phase = (_travel - .20) / .18;
+        _extension = 1.0 - .14 * math.pow(math.sin(math.pi * phase), 2);
+      } else {
+        _extension = 1;
+      }
+      final target = playing ? 1.0 : 0.0;
+      _speed += (target - _speed).clamp(-dt * 5, dt * 6);
+      _rotation = (_rotation + dt * _speed * 2 * math.pi / 1.8) % (2 * math.pi);
+    }
+    _frame.value++;
+    if (!_opening && _extension == 0 && _speed == 0) _ticker.stop();
+  }
+
+  static _VinylPreviewState? owner;
+  Timer? timer;
+  final _position = ValueNotifier<int>(0);
+  int get position => _position.value;
+  set position(int value) {
+    _position.value = value;
+  }
+
+  Timer? _settle;
+  double _visible = 0;
+  bool _manual = false, _blocked = false, _allowed = false;
+  ValueNotifier<bool>? _scroll;
+  bool get _eligible =>
+      widget.autoplay &&
+      _allowed &&
+      !_blocked &&
+      !_manual &&
+      _visible >= .70 &&
+      MusicClip.enabled;
+
+  void _withdraw() {
+    _settle?.cancel();
+    VideoStage.instance.withdraw(this);
+  }
+
+  void _stage(bool active) {
+    if (!mounted) return;
+    if (!active) {
+      if (owner == this) setState(stop);
+      _manual = false;
+    } else if (_eligible && owner != this && _scroll?.value != true) {
+      toggle();
+    }
+  }
+
+  void _schedule() {
+    _settle?.cancel();
+    if (!mounted || _manual) return;
+    if (_blocked && owner == this && !playing && ready) return;
+    if (!_eligible) {
+      _withdraw();
+      if (owner == this) setState(stop);
+      return;
+    }
+    if (_scroll?.value == true) return;
+    _settle = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted ||
+          !_eligible ||
+          _scroll?.value == true ||
+          ModalRoute.of(context)?.isCurrent == false) return;
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final y = box.localToGlobal(box.size.center(Offset.zero)).dy;
+      final stage = VideoStage.instance;
+      stage.report(this,
+          visibleFraction: _visible,
+          distance: (y - MediaQuery.sizeOf(context).height / 2).abs(),
+          onChanged: _stage);
+      if (stage.active == this && owner != this) _stage(true);
+    });
+  }
+
+  void _visibility(VisibilityInfo info) {
+    if (!mounted) return;
+    _visible = info.visibleFraction;
+    if (_visible == 0) {
+      _manual = false;
+      _withdraw();
+      if (owner == this) setState(stop);
+    } else if (widget.autoplay) {
+      _schedule();
+    }
+  }
+
+  void _tap() {
+    unawaited(HapticFeedback.mediumImpact());
+    final pause = owner == this && (playing || _loading);
+    _manual = !pause;
+    _blocked = true;
+    _withdraw();
+    if (!pause) VideoStage.instance.claim(this, _stage);
+    toggle();
+  }
+
+  int get offset => widget.clip.offset;
+  bool get lyrics => widget.clip.lyrics;
+  bool playing = false;
+  bool ready = false;
+  bool failed = false;
+  double? angle;
+  bool polling = false;
+  final visibilityKey = UniqueKey();
+
+  void send(String action, [int value = 0]) {
+    if (owner == this) unawaited(_audio.invokeMethod<void>(action, value));
+  }
+
+  void stop() {
+    timer?.cancel();
+    send('close');
+    if (owner == this) owner = null;
+    ready = playing = failed = false;
+    position = 0;
+    angle = null;
+    _seeking = false;
+    _loading = _opening = false;
+    _extension = _speed = _rotation = 0;
+    if (!widget.listenOnly) _ticker.stop();
+  }
+
+  void _watch() {
+    timer?.cancel();
+    timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
+  }
+
+  void toggle() {
+    if (owner == this && _loading) {
+      setState(stop);
+      return;
+    }
+    if (owner == this && ready) {
+      setState(() {
+        playing = !playing;
+        _syncMotion();
+      });
+      send('play', playing ? 1 : 0);
+      if (playing) {
+        _watch();
+      } else {
+        timer?.cancel();
+        timer = null;
+      }
+      return;
+    }
+    final old = owner;
+    if (old != null && old.mounted) {
+      old._withdraw();
+      old._manual = false;
+      old.setState(old.stop);
+    }
+    owner = this;
+    _loading = true;
+    _syncMotion();
+    send('load', widget.song.id);
+    _watch();
+    setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(VinylPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.song != widget.song) {
+      _withdraw();
+      _blocked = _manual = false;
+      stop();
+      if (widget.autoplay) _schedule();
+    } else if (offset != oldWidget.clip.offset && owner == this && ready) {
+      position = 0;
+      send('offset', offset);
+      if (playing) send('play', 1);
+    }
+  }
+
+  void change(int seconds, bool show) {
+    widget.onChanged
+        ?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
+  }
+
+  Future<void> poll() async {
+    if (polling || angle != null || _seeking || failed) return;
+    final requested = widget.song;
+    final session = timer;
+    polling = true;
+    try {
+      final state = await _audio.invokeListMethod<Object>('state');
+      if (!mounted ||
+          owner != this ||
+          requested != widget.song ||
+          session != timer ||
+          _seeking ||
+          state == null ||
+          angle != null) return;
+      if (!ready && state[2] == true) {
+        _loading = false;
+        ready = playing = true;
+        send('offset', offset);
+        if (position > 0) send('jump', position);
+        send('play', 1);
+        setState(() {});
+        return;
+      }
+      if (position == state[0] &&
+          playing == state[1] &&
+          ready == state[2] &&
+          failed == state[3]) return;
+      position = state[0] as int;
+      if (playing == state[1] && ready == state[2] && failed == state[3])
+        return;
+      if (state[3] == true || (playing && state[1] == false)) {
+        _blocked = true;
+        _manual = false;
+        _withdraw();
+      }
+      setState(() {
+        playing = state[1] as bool;
+        ready = state[2] as bool;
+        failed = state[3] as bool;
+        if (failed) _loading = false;
+        if (failed || (ready && !playing)) timer?.cancel();
+        _syncMotion();
+      });
+    } finally {
+      polling = false;
+    }
+  }
+
+  Duration? _stamp;
+  bool _seeking = false;
+  void _scratch(Offset local, double size, Duration? time) {
+    if (angle == null || owner != this) return;
+    final vector = local - Offset(size / 2, size / 2);
+    if (vector.distance < 6) {
+      _stamp = null;
+      return;
+    }
+    final next = vector.direction;
+    final previous = _stamp;
+    _stamp = time;
+    final delta = (next - angle! + math.pi) % (2 * math.pi) - math.pi;
+    angle = next;
+    if (previous == null || time == null) return;
+    final dt = ((time - previous).inMicroseconds / 1e6).clamp(.004, .10);
+    final turns = delta / (2 * math.pi);
+    _rotation += delta;
+    _frame.value++;
+    position =
+        (position + turns * 1.8 * _rate).round().clamp(0, _length - 1).toInt();
+    unawaited(_audio.invokeMethod<void>(
+        'scratch', [position, (turns * 1800 / dt).round()]));
+  }
+
+  void release() {
+    if (angle == null) return;
+    _stamp = null;
+    angle = null;
+    send('release');
+    if (owner == this && !playing) unawaited(poll());
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_schedule);
+    _withdraw();
+    stop();
+    _position.dispose();
+    if (!widget.listenOnly) _ticker.dispose();
+    _frame.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = widget.song;
+    if (widget.listenOnly) {
+      return IconButton(
+        tooltip: failed
+            ? 'Audio unavailable'
+            : playing
+                ? 'Pause'
+                : 'Preview',
+        onPressed: MusicClip.enabled ? _tap : null,
+        icon: Icon(failed
+            ? Iconsax.info_circle_copy
+            : playing
+                ? Iconsax.pause_copy
+                : Iconsax.play_copy),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final attachment = VisibilityDetector(
+        key: visibilityKey,
+        onVisibilityChanged: _visibility,
+        child: RepaintBoundary(
+            child: Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  children: [
+                    LayoutBuilder(builder: (context, constraints) {
+                      final size = math.min(
+                          108.0,
+                          math.max(constraints.maxWidth * .312,
+                              (constraints.maxWidth - 128) / 1.56));
+                      final enabled = ready && playing;
+                      final disc = GestureDetector(
+                        key: const ValueKey('music-disc'),
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragStart: enabled
+                            ? (d) {
+                                angle = (d.localPosition -
+                                        Offset(size / 2, size / 2))
+                                    .direction;
+                                _stamp = d.sourceTimeStamp;
+                                _speed = 0;
+                                unawaited(_audio.invokeMethod<void>(
+                                    'scratch', [position, 0]));
+                              }
+                            : null,
+                        onHorizontalDragUpdate: enabled
+                            ? (d) => _scratch(
+                                d.localPosition, size, d.sourceTimeStamp)
+                            : null,
+                        onHorizontalDragEnd: enabled ? (_) => release() : null,
+                        onHorizontalDragCancel: enabled ? release : null,
+                        child: AnimatedBuilder(
+                          animation: _frame,
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: const _Pressing(),
+                              foregroundPainter: _Record(song.ink),
+                              size: Size.square(size),
+                            ),
+                          ),
+                          builder: (context, disc) => Transform.rotate(
+                            angle: _rotation,
+                            child: disc,
+                          ),
+                        ),
+                      );
+                      final sleeve = SizedBox(
+                        width: size * 1.56,
+                        height: size,
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          AnimatedBuilder(
+                            animation: _frame,
+                            child: disc,
+                            builder: (context, child) {
+                              final amount = _extension;
+                              return Transform.translate(
+                                key: const ValueKey('vinyl-travel'),
+                                offset: Offset(size * (.07 + .49 * amount), 0),
+                                child: child,
+                              );
+                            },
+                          ),
+                          GestureDetector(
+                              key: const ValueKey('music-cover'),
+                              onTap: MusicClip.enabled ? _tap : null,
+                              child:
+                                  RepaintBoundary(child: _Sleeve(song, size))),
+                        ]),
+                      );
+
+                      return Row(children: [
+                        sleeve,
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                              Text(song.title,
+                                  style: _titleStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 4),
+                              Text(failed ? 'Audio unavailable' : song.artist,
+                                  style: _artistStyle(context),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              if (lyrics && song.timing != null) ...[
+                                const SizedBox(height: 14),
+                                SizedBox(
+                                    height: MediaQuery.textScalerOf(context)
+                                            .scale(TypographyTokens.fontSize2) *
+                                        2.6,
+                                    child: _Words(
+                                        song: song,
+                                        position: _position,
+                                        offset: offset,
+                                        still: _still)),
+                              ]
+                            ]))
+                      ]);
+                    }),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      IconButton(
+                          enableFeedback: false,
+                          tooltip: playing ? 'Pause' : 'Play',
+                          onPressed: MusicClip.enabled ? _tap : null,
+                          icon: Icon(playing ? Iconsax.pause : Iconsax.play,
+                              size: 22)),
+                      Expanded(child: LayoutBuilder(builder: (context, box) {
+                        void seek(double x) {
+                          position = (x / box.maxWidth * _length)
+                              .round()
+                              .clamp(0, _length - 1)
+                              .toInt();
+                          if (ready) send('jump', position);
+                        }
+
+                        return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (d) => seek(d.localPosition.dx),
+                            onHorizontalDragStart: (d) {
+                              _seeking = true;
+                              seek(d.localPosition.dx);
+                            },
+                            onHorizontalDragUpdate: (d) =>
+                                seek(d.localPosition.dx),
+                            onHorizontalDragEnd: (_) => _seeking = false,
+                            onHorizontalDragCancel: () => _seeking = false,
+                            child: ValueListenableBuilder<int>(
+                                valueListenable: _position,
+                                builder: (context, value, _) {
+                                  final style = _artistStyle(context).copyWith(
+                                      fontSize: TypographyTokens.fontSize1);
+                                  return SizedBox(
+                                      height: 54,
+                                      child: Column(children: [
+                                        const SizedBox(height: 20),
+                                        KyronProgressBar(
+                                            value: value / _length,
+                                            minHeight: 4,
+                                            color: scheme.primary),
+                                        const SizedBox(height: 5),
+                                        Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(_clock(value ~/ _rate),
+                                                  style: style),
+                                              Text(
+                                                  '-${_clock(30 - value ~/ _rate)}',
+                                                  style: style),
+                                            ])
+                                      ]));
+                                }));
+                      }))
+                    ]),
+                    if (widget.onChanged != null)
+                      Row(children: [
+                        if (song.timing != null)
+                          TextButton(
+                              onPressed: () => change(offset, !lyrics),
+                              child:
+                                  Text(lyrics ? 'Hide lyrics' : 'Show lyrics')),
+                        const Spacer(),
+                        IconButton(
+                            onPressed: () => widget.onChanged!(null),
+                            tooltip: 'Remove music',
+                            icon: const Icon(Iconsax.close_circle_copy)),
+                      ]),
+                    if (widget.onChanged != null)
+                      Column(children: [
+                        Text(
+                            'Clip  ${_clock(offset)} – ${_clock(offset + 30)}'),
+                        Stack(alignment: Alignment.center, children: [
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 24),
+                              child: SizedBox(
+                                  width: double.infinity,
+                                  height: 36,
+                                  child: CustomPaint(
+                                      painter: _Wave(
+                                          song, offset, scheme.onSurface)))),
+                          Slider(
+                            activeColor: Colors.transparent,
+                            inactiveColor: Colors.transparent,
+                            thumbColor: scheme.onSurface,
+                            value: offset.toDouble(),
+                            max: song.limit.toDouble(),
+                            divisions: song.limit,
+                            onChanged: (v) => change(v.round(), lyrics),
+                          )
+                        ])
+                      ]),
+                    if ((song.id == 2 || song.id == 3) &&
+                        widget.onChanged != null)
+                      Text(
+                          'Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id == 2 ? "USUAN1400037" : "USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',
+                          style: Theme.of(context).textTheme.labelSmall),
+                  ],
+                ))));
+    if (!widget.autoplay || !MusicClip.enabled) return attachment;
+    return Consumer(
+        builder: (context, ref, child) {
+          final saver =
+              ref.watch(preferencesProvider.select((p) => p.dataSaver));
+          final muted = ref.watch(videoMutedProvider);
+          final enabled = !saver && !muted;
+          if (_allowed != enabled) {
+            _allowed = enabled;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _schedule();
+            });
+          }
+          return child!;
+        },
+        child: attachment);
+  }
+}
+
+// Flite SLT word boundaries, corrected for the lead-in trim in prepare_music.sh.
+// The two tokens "did not" share a single printed contraction.
+const _bautsch = '''
+[00:01.020]<00:01.020>Should <00:01.560>auld
+[00:02.330]<00:02.330>acquaintance <00:04.320>be <00:04.910>forgot
+[00:06.020]<00:06.020>And <00:06.600>never
+[00:07.910]<00:07.910>brought <00:08.510>to <00:09.010>mind
+[00:10.740]<00:10.740>Should <00:11.280>auld
+[00:12.050]<00:12.050>acquaintance <00:13.950>be <00:14.400>forgot
+[00:15.600]<00:15.600>And <00:16.100>auld <00:17.300>lang <00:18.400>syne
+[00:20.430]<00:20.430>For <00:21.020>auld <00:22.260>lang <00:23.370>syne
+[00:24.400]<00:24.400>my <00:24.700>dear
+[00:25.200]<00:25.200>For <00:25.800>auld <00:27.000>lang <00:28.200>syne
+[00:30.020]<00:30.020>We’ll <00:30.610>take <00:31.250>a <00:31.500>cup
+[00:32.200]<00:32.200>of <00:32.900>kindness <00:34.200>yet
+[00:34.860]<00:34.860>For <00:35.400>auld <00:36.600>lang <00:37.850>syne
+[00:39.700]
+''';
+
+final _timings = <int, LyricTimeline>{
+  0: LyricTimeline.words(
+      PreviewSong.songs[0].lines,
+      [0, 5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000],
+      [
+        [231, 348, 707, 744, 990],
+        [5247, 5542, 5619, 6169],
+        [10166, 10361, 10651, 11054, 11171],
+        [15129, 15233, 15714, 15959, 16349],
+        [20056, 20332, 20479, 20815],
+        [25054, 25256, 25362, 25840],
+        [30153, 30314, 30493, 30572, 30872, 31162],
+        [35243, 35352, 35573, 35642, 36086, 36295],
+        [40129, 40239, 40612, 40829]
+      ],
+      tailMs: 480),
+  4: LyricTimeline.lrc(_bautsch, 42000),
+};
+
+class _Words extends StatefulWidget {
+  const _Words(
+      {required this.song,
+      required this.position,
+      required this.offset,
+      required this.still});
+  final PreviewSong song;
+  final ValueNotifier<int> position;
+  final int offset;
+  final bool still;
+  @override
+  State<_Words> createState() => _WordsState();
+}
+
+class _WordsState extends State<_Words> {
+  LyricFrame get cue => widget.song.timing!
+      .at(widget.offset * 1000 + widget.position.value ~/ 24);
+  late LyricFrame active;
+  void update() {
+    final next = cue;
+    if (next != active) setState(() => active = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    active = cue;
+    widget.position.addListener(update);
+  }
+
+  @override
+  void didUpdateWidget(_Words old) {
+    super.didUpdateWidget(old);
+    active = cue;
+  }
+
+  @override
+  void dispose() {
+    widget.position.removeListener(update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = active.text;
+    final match = active.end == 0 ? null : active;
+    final style = TextStyle(
+        fontSize: TypographyTokens.fontSize2,
+        fontWeight: FontWeight.w500,
+        height: 1.25,
+        color: Theme.of(context).colorScheme.onSurface);
+    final text = Text.rich(
+        TextSpan(style: style, children: [
+          if (match == null)
+            TextSpan(text: line)
+          else ...[
+            TextSpan(text: line.substring(0, match.start)),
+            TextSpan(
+                text: line.substring(match.start, match.end),
+                style: const TextStyle(color: Colors.black)),
+            TextSpan(text: line.substring(match.end)),
+          ]
+        ]),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis);
+    return AnimatedSwitcher(
+        duration: Duration(milliseconds: widget.still ? 0 : 160),
+        layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.topStart,
+            children: [...previous, if (current != null) current]),
+        transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+                position:
+                    Tween<Offset>(begin: const Offset(0, .12), end: Offset.zero)
+                        .animate(animation),
+                child: child)),
+        child: KeyedSubtree(
+            key: ValueKey(line),
+            child: NoteMarker.wrap(
+                text,
+                [
+                  if (match != null)
+                    (start: match.start, end: match.end, bits: 16)
+                ],
+                0,
+                line.length)));
+  }
+}
+
+String _clock(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, "0")}';
+
+class _Wave extends CustomPainter {
+  const _Wave(this.song, this.offset, this.color);
+  final PreviewSong song;
+  final int offset;
+  final Color color;
+  static const levels = [
+    "cdd778687878bb97867777cebb77778689bc997868679eb786877779efb87787878fcb77686877bdeb8787787ced67777686",
+    "ffedfffedeffeeeffedeffedeffedeffedeffedeffedfffedeffedeffedeffedeffedeffedeffedeffedfffedeffedeffede",
+    "bbbcbadabccbcd9bdaccdcbbcbbaccccddcebdeebccdcebdddcbcbcbacdbbcbbadbdfaccbcdccdf88a98b8aab89b8aa89a64",
+    "8999cc9a9889898969747879ace9a9996989977955876765677765568babbbbbacbbdadeeeccdeeefbcdded9ddbbefbdcdee",
+    "0068ba9a8797cda888ccacee57c89996a97acb778888a7639faaab9ad8b8e9aa9a979d7ab889a7bc6dab9767899753210000"
+  ];
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = size.width / 160;
+    final bars = levels[song.id];
+    for (int i = 0; i < bars.length; i++) {
+      final t = (i + .5) / bars.length;
+      final time = t * (song.limit + 30);
+      final x = t * size.width;
+      final h = int.parse(bars[i], radix: 16) * size.height / 32;
+      p.color = time >= offset && time < offset + 30
+          ? color
+          : color.withValues(alpha: .24);
+      canvas.drawLine(
+          Offset(x, size.height / 2 - h), Offset(x, size.height / 2 + h), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Wave old) =>
+      old.offset != offset || old.song != song || old.color != color;
+}
+
+// Paint the grooves, glints and paper label on the same rotating surface.
+class _Pressing extends CustomPainter {
+  const _Pressing();
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      _cached(canvas, size, "grooves", _draw);
+  void _draw(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final center = Offset(r, r);
+    final p = Paint()..color = const Color(0xff09090a);
+    canvas.drawCircle(center, r, p);
+    p.style = PaintingStyle.stroke;
+    p.strokeWidth = r / 140;
+    p.color = const Color(0xff505052);
+    canvas.drawCircle(center, r * .99, p);
+    final rng = math.Random(31);
+    for (var i = 48; i < 136; i++) {
+      final radius = r * i / 140;
+      final gap = i == 63 || i == 91 || i == 116;
+      final opacity = gap ? .01 : rng.nextDouble() * .1;
+      p.color = Colors.white.withValues(alpha: opacity);
+      canvas.drawCircle(center, radius, p);
+      if (gap) continue;
+      final band = Rect.fromCircle(center: center, radius: radius);
+      final sheen = .08 + rng.nextDouble() * .14;
+      for (final axis in [-.87, .48, 2.27, 3.62]) {
+        for (var j = 1; j <= 5; j++) {
+          final width = j * (axis < 0 ? .075 : .052);
+          final strength = axis == .48 || axis == 3.62 ? .58 : 1.0;
+          p.color = Colors.white.withValues(alpha: strength * sheen / (j + 1));
+          canvas.drawArc(band, axis - width, width * 2, false, p);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Pressing oldDelegate) => false;
+}
+
+class _Record extends CustomPainter {
+  const _Record(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final center = Offset(r, r);
+    final p = Paint()..color = ink;
+    canvas.drawCircle(center, r * .292, p);
+    p.style = PaintingStyle.stroke;
+    p.strokeWidth = .5;
+    p.color = Colors.white38;
+    canvas.drawCircle(center, r * .275, p);
+    canvas.drawCircle(center, r * .115, p);
+    p.color = Colors.white70;
+    for (var i = 0; i < 4; i++) {
+      final y = r * (.16 + i * .021);
+      final x = r * (.12 - i * .012);
+      canvas.drawLine(center + Offset(-x, y), center + Offset(x, y), p);
+    }
+    p.style = PaintingStyle.fill;
+    p.color = const Color(0xffe7d8bd);
+    canvas.drawCircle(center - Offset(0, r * .19), r * .045, p);
+    p.color = Colors.black;
+    canvas.drawCircle(center, r * .026, p);
+  }
+
+  @override
+  bool shouldRepaint(_Record oldDelegate) => ink != oldDelegate.ink;
+}

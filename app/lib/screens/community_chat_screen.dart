@@ -1562,10 +1562,15 @@ class _PollOption extends StatelessWidget {
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: share.clamp(0, 1),
-                    child: ColoredBox(
-                      color: chosen
-                          ? scheme.primary.withValues(alpha: 0.22)
-                          : scheme.onSurface.withValues(alpha: 0.08),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                          RadiusTokens.radiusFull,
+                        ),
+                        color: chosen
+                            ? scheme.primary.withValues(alpha: 0.22)
+                            : scheme.onSurface.withValues(alpha: 0.08),
+                      ),
                     ),
                   ),
                 ),

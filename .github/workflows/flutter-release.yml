@@ -223,6 +223,16 @@ jobs:
       # heredoc -- where a `$` or a backtick in one would have been expanded
       # by the shell and the build would have failed on a password that was
       # right.
+      - name: Prepare approved public music before signing
+        if: needs.checks.outputs.play-track == 'production'
+        working-directory: app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          sh tool/prepare_music.sh catalogue
+          test "$(ls -A android/app/src/main/assets/kyron_music)" = 4.pcm
+          echo 'KYRON_PUBLIC_MUSIC=true' >> "$GITHUB_ENV"
+
       - name: Decode Android signing key
         working-directory: .
         env:
@@ -269,6 +279,7 @@ jobs:
             echo "::group::Building $stage APKs"
             scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
                 --build-number "$KYRON_BUILD_NUMBER" \
+                --dart-define=KYRON_MUSIC_CATALOGUE="${KYRON_PUBLIC_MUSIC:-false}" \
                 ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
             echo "$stage completed in $((SECONDS-stage_started)) seconds."
             echo "::endgroup::"
@@ -305,6 +316,7 @@ jobs:
           rm -f app/build/app/outputs/bundle/release/app-release.aab
           scripts/android-ci.sh run app flutter build appbundle --release --no-pub \
             --build-number "$KYRON_BUILD_NUMBER" \
+                --dart-define=KYRON_MUSIC_CATALOGUE="${KYRON_PUBLIC_MUSIC:-false}" \
                 ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
 
       # The APKs are already collected; this is the bundle, which is what
