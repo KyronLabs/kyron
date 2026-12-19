@@ -153,7 +153,8 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
   /// an empty box is not. An attachment still uploading is fine: the send
   /// hands it to the queue, which waits for it rather than the writer
   /// waiting for it.
-  bool get _canSend => _music != null || _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
+  bool get _canSend =>
+      _music != null || _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
 
   Future<void> _send() async {
     final text = _box.text.trim();

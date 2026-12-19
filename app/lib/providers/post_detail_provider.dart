@@ -524,7 +524,8 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
   ///
   /// A comment carrying only a picture is a comment, which is what the server
   /// accepts too.
-  Future<String?> comment(String content, {String? parentId, MusicClip? music}) async {
+  Future<String?> comment(String content,
+      {String? parentId, MusicClip? music}) async {
     final text = content.trim();
     if (text.isEmpty && state.media.isEmpty && music == null) return null;
 

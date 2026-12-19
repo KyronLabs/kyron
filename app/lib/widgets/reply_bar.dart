@@ -179,7 +179,8 @@ class ReplyBar extends StatelessWidget {
             ),
           if (music != null)
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .28),
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .28),
               child: SingleChildScrollView(
                 child: VinylPreview(clip: music!, onChanged: onMusic),
               ),

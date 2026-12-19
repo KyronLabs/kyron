@@ -508,7 +508,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
       // A picture with no words is a reply; an empty box is not. An
       // attachment still uploading is fine: the send hands it to the queue,
       // which waits for it rather than the writer waiting for it.
-      canSend: _music != null || !(_controller.text.trim().isEmpty && state.media.isEmpty),
+      canSend: _music != null ||
+          !(_controller.text.trim().isEmpty && state.media.isEmpty),
       onSend: _send,
       canAttach: state.canAttach,
       onAddMedia: _attachFromGallery,
@@ -625,7 +626,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
     final text = _controller.text;
     final parent = _replyingTo;
 
-    final message = await _notifier.comment(text, parentId: parent?.id, music: _music);
+    final message =
+        await _notifier.comment(text, parentId: parent?.id, music: _music);
     if (!mounted) return;
 
     if (message != null) {

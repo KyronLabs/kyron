@@ -69,29 +69,17 @@ jobs:
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
       - name: Render vinyl on the preview branch
-        if: github.head_ref == 'feature/test-music-catalogue'
+        if: github.head_ref == 'feature/vinyl-rebound'
         run: |
-          mkdir -p /tmp/vinyl/fmt
-          dart format -o none lib test >/tmp/changes
-          while read -r _ file; do
-            mkdir -p "/tmp/vinyl/fmt/$(dirname "$file")"
-            dart format -o show --summary=none "$file" >"/tmp/vinyl/fmt/$file"
-          done < <(grep '^Changed ' /tmp/changes)
-          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/vinyl/report.txt || cat /tmp/vinyl/report.txt | grep 'error •' || true
+          mkdir -p /tmp/vinyl
           sh tool/check_vinyl.sh
           flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && github.head_ref == 'feature/test-music-catalogue'
+        if: always() && github.head_ref == 'feature/vinyl-rebound'
         with:
           name: vinyl-preview
-          path: /tmp/vinyl/
+          path: /tmp/vinyl/*.png
 
-      - name: Prepare internal recordings
-        if: github.head_ref == 'feature/test-music-catalogue'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg python3-numpy
-          sh tool/prepare_music.sh
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'
