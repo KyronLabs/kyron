@@ -103,6 +103,9 @@ jobs:
           touch "$dir/0.pcm"
           if sh "$script" catalogue; then exit 1; fi
 
+      - name: Verify remote recording playback
+        run: flutter test test/remote_music.dart --dart-define=KYRON_MUSIC_CATALOGUE=true --reporter expanded
+
       - name: Render wallet
         env:
           WALLET_PREVIEW: '1'

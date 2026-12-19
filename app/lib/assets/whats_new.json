@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.1.82",
+    "items": [
+      {
+        "title": "More music for posts and replies.",
+        "detail": "Choose from 13 new instrumentals by Kevin MacLeod and select your favourite 30 seconds."
+      },
+      {
+        "title": "Music on demand.",
+        "detail": "New recordings load when played and the catalogue can grow without another app update."
+      }
+    ]
+  },
+  {
     "version": "0.1.81",
     "items": [
       {
@@ -48,23 +61,6 @@
       {
         "title": "See your colour choices.",
         "detail": "Separate Paper and Ink rows show which background and text colours are selected."
-      }
-    ]
-  },
-  {
-    "version": "0.1.77",
-    "items": [
-      {
-        "title": "Record at your own pace.",
-        "detail": "Pause and continue voice posts and messages."
-      },
-      {
-        "title": "Write longer posts with Notes.",
-        "detail": "Format your text, highlight a passage and choose a paper colour."
-      },
-      {
-        "title": "More control in chat.",
-        "detail": "Send a voice note that opens once or mute notifications from the conversation profile."
       }
     ]
   }

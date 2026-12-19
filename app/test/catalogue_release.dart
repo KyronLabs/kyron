@@ -14,6 +14,8 @@ void main() {
       expect(clip, isNull);
       return;
     }
+    expect(MusicClip.read('v3:100:30:0')?.toJson(), 'v3:100:30:0');
+    expect(MusicClip.read('v3:100:31:0'), isNull);
     expect(clip!.toJson(), 'v2:4:12:1');
     expect(PreviewSong.songs[clip.track].timing, isNotNull);
     expect(MusicClip.read('v2:4:13:1'), isNull);
