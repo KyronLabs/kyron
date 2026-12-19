@@ -52,9 +52,10 @@ export class FeedController {
   @Get('music')
   music(@Query('q') query?: string, @Query('v') version?: string) {
     const term = typeof query === 'string' ? query.trim().toLowerCase() : '';
-    const tracks = version === '3'
-      ? [...availableMusic(), ...remoteMusic()]
-      : availableMusic();
+    const tracks =
+      version === '3'
+        ? [...availableMusic(), ...remoteMusic()]
+        : availableMusic();
     return tracks.filter((track) =>
       `${track.title} ${track.artist}`.toLowerCase().includes(term),
     );

@@ -69,19 +69,14 @@ jobs:
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
       - name: Render vinyl on the preview branch
-        if: github.head_ref == 'feature/remote-vinyl'
+        if: github.head_ref == 'feature/catalogue-lyric-sync'
         run: |
-          mkdir -p /tmp/vinyl/fmt
-          dart format -o none lib test >/tmp/changes
-          while read -r _ file; do
-            mkdir -p "/tmp/vinyl/fmt/$(dirname "$file")"
-            dart format -o show --summary=none "$file" >"/tmp/vinyl/fmt/$file"
-          done < <(grep '^Changed ' /tmp/changes)
+          mkdir -p /tmp/vinyl
           sh tool/check_vinyl.sh
           flutter test test/lyric_timeline_test.dart test/vinyl_preview_test.dart --reporter expanded
-          flutter analyze --no-fatal-warnings --no-fatal-infos > /tmp/vinyl/analysis.txt || cat /tmp/vinyl/analysis.txt
+          flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && github.head_ref == 'feature/remote-vinyl'
+        if: always() && github.head_ref == 'feature/catalogue-lyric-sync'
         with:
           name: vinyl-preview
           path: /tmp/vinyl/
@@ -107,6 +102,9 @@ jobs:
           test "$(wc -c < "$dir/4.pcm")" = 2016000
           touch "$dir/0.pcm"
           if sh "$script" catalogue; then exit 1; fi
+
+      - name: Verify remote recording playback
+        run: flutter test test/remote_music.dart --dart-define=KYRON_MUSIC_CATALOGUE=true --reporter expanded
 
       - name: Render wallet
         env:

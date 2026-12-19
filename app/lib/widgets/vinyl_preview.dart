@@ -36,34 +36,51 @@ TextStyle _artistStyle(BuildContext context) => TextStyle(
     );
 
 class _ServerSong extends PreviewSong {
-  _ServerSong(this.keyId,String title,this.artist,this.credit,this.bars,this.timing):super(keyId,title,Colors.primaries[keyId%Colors.primaries.length],const []);
+  _ServerSong(this.keyId, String title, this.artist, this.credit, this.bars,
+      this.timing)
+      : super(keyId, title, Colors.primaries[keyId % Colors.primaries.length],
+            const []);
   final int keyId;
-  @override final String artist;
+  @override
+  final String artist;
   final String credit;
   final String bars;
-  @override final LyricTimeline? timing;
-  @override int get limit=>30;
+  @override
+  final LyricTimeline? timing;
+  @override
+  int get limit => 30;
 }
 
-final _catalogue=FutureProvider<List<PreviewSong>>((ref) async {
-  final api=ref.watch(apiClientProvider);
-  final res=await api.dio.get<List<dynamic>>('/feed/music',queryParameters:{'v':'3'});
-  final result=<PreviewSong>[];
-  for(final row in res.data?.whereType<Map>()??const <Map>[]){
-    final id=row['id'];
-    if(id is! int)continue;
-    if(id>=0 && id<PreviewSong.songs.length && (!MusicClip.catalogue||id==4)){
+final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
+  final api = ref.watch(apiClientProvider);
+  final res = await api.dio
+      .get<List<dynamic>>('/feed/music', queryParameters: {'v': '3'});
+  final result = <PreviewSong>[];
+  for (final row in res.data?.whereType<Map>() ?? const <Map>[]) {
+    final id = row['id'];
+    if (id is! int) continue;
+    if (id >= 0 &&
+        id < PreviewSong.songs.length &&
+        (!MusicClip.catalogue || id == 4)) {
       result.add(PreviewSong.songs[id]);
-    }else if(id>=100 && id<100000000){
-      final bars=row['waveform'];
-      if(bars is! String || !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))continue;
-      final lrc=row['lrc'];
+    } else if (id >= 100 && id < 100000000) {
+      final bars = row['waveform'];
+      if (bars is! String || !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))
+        continue;
+      final lrc = row['lrc'];
       LyricTimeline? timeline;
-      if(lrc is String && lrc.isNotEmpty){
-        try{timeline=LyricTimeline.lrc(lrc,60000);}on FormatException{timeline=null;}
+      if (lrc is String && lrc.isNotEmpty) {
+        try {
+          timeline = LyricTimeline.lrc(lrc, 60000);
+        } on FormatException {
+          timeline = null;
+        }
       }
-      if(row['title'] is String && row['artist'] is String && row['credit'] is String){
-        result.add(_ServerSong(id,row['title'],row['artist'],row['credit'],bars,timeline));
+      if (row['title'] is String &&
+          row['artist'] is String &&
+          row['credit'] is String) {
+        result.add(_ServerSong(
+            id, row['title'], row['artist'], row['credit'], bars, timeline));
       }
     }
   }
@@ -118,7 +135,8 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
         (!MusicClip.enabled ||
             const String.fromEnvironment('shots').isNotEmpty))
       return PreviewSong.songs;
-    return ProviderScope.containerOf(context,listen:false).refresh(_catalogue.future);
+    return ProviderScope.containerOf(context, listen: false)
+        .refresh(_catalogue.future);
   }
 
   final available = fetch();
@@ -268,13 +286,15 @@ class _Artwork extends CustomPainter {
     const foil = Color(0xffe0d1b9);
     final title = TextPainter(
       text: TextSpan(
-        text: song is _ServerSong ? song.title : const [
-          'Last bus\nto Osu',
-          'Sea\nglass',
-          'Carefree',
-          'Monkeys\nSpinning\nMonkeys',
-          'Auld Lang\nSyne'
-        ][song.id],
+        text: song is _ServerSong
+            ? song.title
+            : const [
+                'Last bus\nto Osu',
+                'Sea\nglass',
+                'Carefree',
+                'Monkeys\nSpinning\nMonkeys',
+                'Auld Lang\nSyne'
+              ][song.id],
         style: const TextStyle(
           color: foil,
           fontFamily: 'Newsreader',
@@ -282,7 +302,13 @@ class _Artwork extends CustomPainter {
           height: .98,
         ),
       ),
-      maxLines:3,ellipsis:"…",textScaler: TextScaler.linear(song.id < 2 ? 2.5 : song.id>=100 ? 1.55:2),
+      maxLines: 3,
+      ellipsis: "…",
+      textScaler: TextScaler.linear(song.id < 2
+          ? 2.5
+          : song.id >= 100
+              ? 1.55
+              : 2),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 160);
     title.paint(c, const Offset(16, 24));
@@ -330,7 +356,8 @@ class VinylPreview extends StatefulWidget {
   final bool listenOnly;
   final MusicClip clip;
   final PreviewSong? resolved;
-  PreviewSong get song => resolved??PreviewSong.songs[clip.remote?0:clip.track];
+  PreviewSong get song =>
+      resolved ?? PreviewSong.songs[clip.remote ? 0 : clip.track];
   final ValueChanged<MusicClip?>? onChanged;
 
   @override
@@ -509,26 +536,36 @@ class _VinylPreviewState extends State<VinylPreview>
 
   CancelToken? _download;
   Future<void> _fetchPcm() async {
-    final cancel=CancelToken();
-    _download=cancel;
-    try{
-      final api=ProviderScope.containerOf(context,listen:false).read(apiClientProvider);
-      final response=await api.dio.get<List<int>>('/feed/music/${widget.song.id}/audio',options:Options(responseType:ResponseType.bytes,receiveTimeout:const Duration(seconds:25)),cancelToken:cancel);
-      if(!mounted||owner!=this||cancel.isCancelled)return;
-      final data=response.data;
-      if(data==null || data.length!=2880000)throw const FormatException();
-      await _audio.invokeMethod<void>('remote',data is Uint8List?data:Uint8List.fromList(data));
-      if(mounted&&owner==this&&!cancel.isCancelled)_watch();
-    }catch(_){
-      if(!mounted||owner!=this||cancel.isCancelled)return;
+    final cancel = CancelToken();
+    _download = cancel;
+    try {
+      final api = ProviderScope.containerOf(context, listen: false)
+          .read(apiClientProvider);
+      final response = await api.dio.get<List<int>>(
+          '/feed/music/${widget.song.id}/audio',
+          options: Options(
+              responseType: ResponseType.bytes,
+              receiveTimeout: const Duration(seconds: 25)),
+          cancelToken: cancel);
+      if (!mounted || owner != this || cancel.isCancelled) return;
+      final data = response.data;
+      if (data == null || data.length != 2880000) throw const FormatException();
+      await _audio.invokeMethod<void>(
+          'remote', data is Uint8List ? data : Uint8List.fromList(data));
+      if (mounted && owner == this && !cancel.isCancelled) _watch();
+    } catch (_) {
+      if (!mounted || owner != this || cancel.isCancelled) return;
       _withdraw();
-      setState((){stop();failed=true;});
+      setState(() {
+        stop();
+        failed = true;
+      });
     }
   }
 
   void stop() {
     _download?.cancel();
-    _download=null;
+    _download = null;
     timer?.cancel();
     send('close');
     if (owner == this) owner = null;
@@ -574,10 +611,10 @@ class _VinylPreviewState extends State<VinylPreview>
     owner = this;
     _loading = true;
     _syncMotion();
-    if(widget.clip.remote){
+    if (widget.clip.remote) {
       unawaited(_fetchPcm());
-    }else{
-      send('load',widget.song.id);
+    } else {
+      send('load', widget.song.id);
       _watch();
     }
     setState(() {});
@@ -697,15 +734,25 @@ class _VinylPreviewState extends State<VinylPreview>
 
   @override
   Widget build(BuildContext context) {
-    if(widget.clip.remote && widget.resolved==null){
-      return Consumer(builder:(context,ref,_){
-        final catalog=ref.watch(_catalogue);
-        final song=catalog.asData?.value.where((s)=>s.id==widget.clip.track).firstOrNull;
-        if(song==null){
-          if(catalog.isLoading)return const SizedBox(height:48);
-          return TextButton(onPressed:()=>ref.invalidate(_catalogue),child:const Text('Music unavailable · Retry'));
+    if (widget.clip.remote && widget.resolved == null) {
+      return Consumer(builder: (context, ref, _) {
+        final catalog = ref.watch(_catalogue);
+        final song = catalog.asData?.value
+            .where((s) => s.id == widget.clip.track)
+            .firstOrNull;
+        if (song == null) {
+          if (catalog.isLoading) return const SizedBox(height: 48);
+          return TextButton(
+              onPressed: () => ref.invalidate(_catalogue),
+              child: const Text('Music unavailable · Retry'));
         }
-        return VinylPreview(key:ValueKey(song.id),clip:widget.clip,autoplay:widget.autoplay,listenOnly:widget.listenOnly,onChanged:widget.onChanged,resolved:song);
+        return VinylPreview(
+            key: ValueKey(song.id),
+            clip: widget.clip,
+            autoplay: widget.autoplay,
+            listenOnly: widget.listenOnly,
+            onChanged: widget.onChanged,
+            resolved: song);
       });
     }
     final song = widget.song;
@@ -924,7 +971,11 @@ class _VinylPreviewState extends State<VinylPreview>
                           )
                         ])
                       ]),
-                    if(song is _ServerSong) Align(alignment:AlignmentDirectional.centerStart,child:Text(song.credit,style:Theme.of(context).textTheme.labelSmall)),
+                    if (song is _ServerSong)
+                      Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(song.credit,
+                              style: Theme.of(context).textTheme.labelSmall)),
                     if ((song.id == 2 || song.id == 3) &&
                         widget.onChanged != null)
                       Text(
@@ -1098,7 +1149,8 @@ class _Wave extends CustomPainter {
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = size.width / 160;
-    final bars = song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
+    final bars =
+        song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
     for (int i = 0; i < bars.length; i++) {
       final t = (i + .5) / bars.length;
       final time = t * (song.limit + 30);

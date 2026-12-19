@@ -36,7 +36,9 @@ export function remoteMusic() {
 export function checkMusic(value?: string) {
   if (value == null) return;
   if (value.startsWith('v3:')) {
-    const parts = /^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$/.exec(value);
+    const parts = /^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$/.exec(
+      value,
+    );
     const song = remoteMusic().find((item) => String(item.id) === parts?.[1]);
     if (!parts || !song || (parts[3] === '1' && !song.lrc)) {
       throw new BadRequestException('Invalid music attachment.');

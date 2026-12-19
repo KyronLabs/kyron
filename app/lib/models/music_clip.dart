@@ -16,15 +16,21 @@ class MusicClip {
   final int offset;
   final bool lyrics;
 
-  bool get remote => track>=100;
-  String toJson() =>remote?'v3:$track:$offset:${lyrics?1:0}': 'v${track < 2 ? 1 : 2}:$track:$offset:${lyrics ? 1 : 0}';
+  bool get remote => track >= 100;
+  String toJson() => remote
+      ? 'v3:$track:$offset:${lyrics ? 1 : 0}'
+      : 'v${track < 2 ? 1 : 2}:$track:$offset:${lyrics ? 1 : 0}';
 
   static const limits = [15, 15, 175, 95, 12];
 
   static MusicClip? read(Object? value) {
-    if(value is String && !(catalogue&&preview)){
-      final remote=RegExp(r'^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$').firstMatch(value);
-      if(remote!=null)return MusicClip(int.parse(remote[1]!),offset:int.parse(remote[2]!),lyrics:remote[3]=='1');
+    if (value is String && !(catalogue && preview)) {
+      final remote =
+          RegExp(r'^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$')
+              .firstMatch(value);
+      if (remote != null)
+        return MusicClip(int.parse(remote[1]!),
+            offset: int.parse(remote[2]!), lyrics: remote[3] == '1');
     }
     if (value is! String ||
         !RegExp(r'^v[12]:[0-4]:(0|[1-9][0-9]{0,2}):[01]$').hasMatch(value))
