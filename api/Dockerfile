@@ -58,6 +58,14 @@ COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/scripts ./scripts
 COPY --from=build --chown=node:node /app/package.json ./package.json
 
+# Decode approved excerpts once during image build, never on a playback request.
+COPY music/ /tmp/recordings/
+RUN mkdir /app/music && for src in /tmp/recordings/*.mp3; do \
+    dst="/app/music/$(basename "$src" .mp3).pcm"; \
+    ffmpeg -nostdin -v error -i "$src" -t 60 -ar 24000 -ac 1 -f s16le "$dst" && \
+    test "$(wc -c < "$dst")" = 2880000 || exit 1; \
+    done && rm -rf /tmp/recordings
+
 # Not root. ffmpeg parses files strangers send; whatever a bug in it could
 # do, it does as an account that owns nothing but /app.
 USER node

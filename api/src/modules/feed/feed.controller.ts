@@ -1,4 +1,6 @@
-import { availableMusic } from './music';
+import { createReadStream } from 'node:fs';
+import { NotFoundException, StreamableFile } from '@nestjs/common';
+import { availableMusic, remoteMusic } from './music';
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -37,10 +39,23 @@ import type { AuthRequest } from '../../common/types/auth-request';
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
 
+  @Get('music/:id/audio')
+  audio(@Param('id') id: string) {
+    const track = remoteMusic().find((item) => String(item.id) === id);
+    if (!track) throw new NotFoundException();
+    return new StreamableFile(createReadStream(`music/${track.id}.pcm`), {
+      type: 'application/octet-stream',
+      length: 2880000,
+    });
+  }
+
   @Get('music')
-  music(@Query('q') query?: string) {
+  music(@Query('q') query?: string, @Query('v') version?: string) {
     const term = typeof query === 'string' ? query.trim().toLowerCase() : '';
-    return availableMusic().filter((track) =>
+    const tracks = version === '3'
+      ? [...availableMusic(), ...remoteMusic()]
+      : availableMusic();
+    return tracks.filter((track) =>
       `${track.title} ${track.artist}`.toLowerCase().includes(term),
     );
   }

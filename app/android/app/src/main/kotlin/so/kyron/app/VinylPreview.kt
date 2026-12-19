@@ -48,6 +48,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
             val n = (call.arguments as? Number)?.toInt() ?: 0
             when (call.method) {
                 "load" -> load(n)
+                "remote" -> load(-1, call.arguments as ByteArray)
                 "offset" -> current?.select(n)
                 "play" -> if (n == 1 && focus()) current?.play(true) else silence()
                 "jump" -> current?.jump(n)
@@ -118,13 +119,19 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
         return data
     }
 
-    private fun load(song: Int) {
+    private fun load(song: Int, pcm: ByteArray? = null) {
         stop()
         val id = generation
         thread(name = "VinylPreview") {
             var track: AudioTrack? = null
             try {
-                val transport = VinylTransport(samples(song))
+                val transport = VinylTransport(if (pcm == null) samples(song) else {
+                    require(pcm.size == 60 * VinylTransport.RATE * 2)
+                    val data = ShortArray(pcm.size / 2)
+                    java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        .asShortBuffer().get(data)
+                    data
+                })
                 if (id != generation) return@thread
                 val rate = VinylTransport.RATE
                 val mask = AudioFormat.CHANNEL_OUT_MONO

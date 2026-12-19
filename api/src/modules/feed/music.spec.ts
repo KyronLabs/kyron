@@ -45,6 +45,15 @@ describe('music catalogue', () => {
     expect(() => checkMusic('v2:4:0:1')).toThrow();
   });
 
+  it('checks server tracks at publication and honors removal', () => {
+    expect(() => checkMusic('v3:100:30:0')).not.toThrow();
+    expect(() => checkMusic('v3:100:31:0')).toThrow();
+    expect(() => checkMusic('v3:100:0:1')).toThrow();
+    expect(() => checkMusic('v3:999999:0:0')).toThrow();
+    process.env.KYRON_DISABLED_TRACKS = '100';
+    expect(() => checkMusic('v3:100:0:0')).toThrow();
+  });
+
   it('enforces removal and the deployment flag', () => {
     process.env.KYRON_DISABLED_TRACKS = '2,3,4';
     expect(availableMusic().map((song) => song.id)).toEqual([0, 1]);

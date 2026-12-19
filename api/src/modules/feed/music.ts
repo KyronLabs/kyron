@@ -1,3 +1,4 @@
+import { recordings } from './recordings';
 import { BadRequestException } from '@nestjs/common';
 
 export const musicCatalog = [
@@ -24,8 +25,24 @@ export function availableMusic() {
   );
 }
 
+export function remoteMusic() {
+  const live = process.env.KYRON_MUSIC_CATALOGUE === 'true';
+  const preview = process.env.KYRON_MUSIC_PREVIEW === 'true';
+  if (live === preview) return [];
+  const removed = (process.env.KYRON_DISABLED_TRACKS ?? '').split(',');
+  return recordings.filter((song) => !removed.includes(String(song.id)));
+}
+
 export function checkMusic(value?: string) {
   if (value == null) return;
+  if (value.startsWith('v3:')) {
+    const parts = /^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$/.exec(value);
+    const song = remoteMusic().find((item) => String(item.id) === parts?.[1]);
+    if (!parts || !song || (parts[3] === '1' && !song.lrc)) {
+      throw new BadRequestException('Invalid music attachment.');
+    }
+    return;
+  }
   const match = /^v([12]):([0-4]):([0-9]|[1-9][0-9]{1,2}):([01])$/.exec(value);
   const track = availableMusic().find((item) => String(item.id) === match?.[2]);
   if (
