@@ -350,6 +350,11 @@ class _VinylPreviewState extends State<VinylPreview>
     if (!widget.listenOnly) _ticker.stop();
   }
 
+  void _watch() {
+    timer?.cancel();
+    timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
+  }
+
   void toggle() {
     if (owner == this && _loading) {
       setState(stop);
@@ -361,6 +366,12 @@ class _VinylPreviewState extends State<VinylPreview>
         _syncMotion();
       });
       send('play', playing ? 1 : 0);
+      if (playing) {
+        _watch();
+      } else {
+        timer?.cancel();
+        timer = null;
+      }
       return;
     }
     final old = owner;
@@ -369,7 +380,7 @@ class _VinylPreviewState extends State<VinylPreview>
     _loading = true;
     _syncMotion();
     send('load', widget.song.id);
-    timer = Timer.periodic(const Duration(milliseconds: 33), (_) => poll());
+    _watch();
     setState(() {});
   }
 
@@ -421,6 +432,7 @@ class _VinylPreviewState extends State<VinylPreview>
         ready = state[2] as bool;
         failed = state[3] as bool;
         if (failed) _loading = false;
+        if (failed || (ready && !playing)) timer?.cancel();
         _syncMotion();
       });
     } finally {
@@ -431,6 +443,7 @@ class _VinylPreviewState extends State<VinylPreview>
   void release() {
     angle = null;
     send('release');
+    if (owner == this && !playing) unawaited(poll());
   }
 
   @override
