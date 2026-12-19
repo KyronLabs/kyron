@@ -47,7 +47,11 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
                 "load" -> load(n)
                 "offset" -> current?.select(n)
                 "play" -> if (n == 1 && focus()) current?.play(true) else silence()
-                "seek" -> if (focus()) current?.seek(n)
+                "jump" -> current?.jump(n)
+                "scratch" -> if (focus()) {
+                    val motion = call.arguments as List<*>
+                    current?.scratch((motion[0] as Number).toInt(), (motion[1] as Number).toInt())
+                }
                 "release" -> current?.release()
                 "close" -> stop()
                 "state" -> {
