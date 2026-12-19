@@ -402,6 +402,7 @@ class _VinylPreviewState extends State<VinylPreview>
   void _schedule() {
     _settle?.cancel();
     if (!mounted || _manual) return;
+    if (_blocked && owner == this && !playing && ready) return;
     if (!_eligible) {
       _withdraw();
       if (owner == this) setState(stop);
@@ -518,7 +519,7 @@ class _VinylPreviewState extends State<VinylPreview>
       _withdraw();
       _blocked = _manual = false;
       stop();
-      _schedule();
+      if (widget.autoplay) _schedule();
     } else if (offset != oldWidget.clip.offset && owner == this && ready) {
       position = 0;
       send('offset', offset);
