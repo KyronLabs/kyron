@@ -809,7 +809,8 @@ class _Post extends ConsumerWidget {
                   const SizedBox(height: SpacingTokens.space12),
                   MediaGrid(media: visual),
                 ],
-                if (post.music != null) VinylPreview(clip: post.music!, autoplay: true),
+                if (post.music != null)
+                  VinylPreview(clip: post.music!, autoplay: true),
                 if (post.note != null) PostNoteCard(post.note!),
                 if (post.poll != null)
                   PollCard(

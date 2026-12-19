@@ -1,3 +1,4 @@
+import 'package:kyron_app/widgets/vinyl_preview.dart';
 import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
@@ -24,6 +25,16 @@ import 'package:visibility_detector/visibility_detector.dart';
 ///     flutter test test/render_vinyl.dart --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/shots
 const out = String.fromEnvironment('shots', defaultValue: '/tmp/kyron-shots');
 
+class _LongSong extends PreviewSong{
+  const _LongSong():super(3,'Monkeys Spinning Monkeys (Extended Instrumental Edition)',Color(0xff51396b),const []);
+  @override
+  String get artist=>'Kevin MacLeod and the Midnight Orchestra';
+}
+class _LongPreview extends VinylPreview {
+  const _LongPreview():super(clip:const MusicClip(3));
+  @override
+  PreviewSong get song=>const _LongSong();
+}
 void main() {
   testWidgets('render', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -93,7 +104,7 @@ void main() {
           if(frame==41){
             final disc=find.byKey(const ValueKey('music-disc')).first;
             center=tester.getCenter(disc);
-            gesture=await tester.startGesture(center+const Offset(42,-18),timeStamp:time);
+            gesture=await tester.startGesture(center+const Offset(42,-18));
             dragging=true;
           }
           if(frame>=42 && frame<73){
@@ -101,7 +112,7 @@ void main() {
             await gesture!.moveTo(center+Offset(16+41*math.cos(t+1.6),-48*math.sin(t+1.6)),timeStamp:time);
           }
           if(frame==73){await gesture!.up(timeStamp:time);dragging=false;}
-          if(frame==134) scroll=await tester.startGesture(const Offset(280,520),timeStamp:time);
+          if(frame==134) scroll=await tester.startGesture(const Offset(280,520));
           if(frame>134 && frame<=179) await scroll!.moveBy(const Offset(0,-9),timeStamp:time);
           if(frame==180)await scroll!.up(timeStamp:time);
           if(running&&!dragging)cursor+=960;
@@ -120,6 +131,8 @@ void main() {
         tester.view.physicalSize=const Size(320,620);
         await shoot('narrow',ms:80);
       }
+      await tester.pumpWidget(RepaintBoundary(key:root,child:MaterialApp(debugShowCheckedModeBanner:false,theme:dark?KyronTheme.darkTheme:KyronTheme.lightTheme,home:const Scaffold(body:SafeArea(child:Padding(padding:EdgeInsets.symmetric(horizontal:24),child:_LongPreview()))))));
+      await shoot('long-$mode');
       await tester.pumpWidget(const SizedBox.shrink());await tester.pumpAndSettle();
     }
   });
