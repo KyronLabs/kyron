@@ -69,14 +69,20 @@ jobs:
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
       - name: Render vinyl on the preview branch
-        if: github.head_ref == 'feature/catalogue-lyric-sync'
+        if: github.head_ref == 'feature/remote-vinyl'
         run: |
           mkdir -p /tmp/vinyl
-          sh tool/check_vinyl.sh
-          flutter test test/lyric_timeline_test.dart test/vinyl_preview_test.dart --reporter expanded
-          flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          i=99
+          for title in 'Carefree' 'Monkeys Spinning Monkeys' 'Fluffing a Duck' 'Sneaky Snitch' 'Cipher' 'Local Forecast - Elevator' 'Investigations' 'Scheming Weasel (faster version)' 'The Builder' 'Pixelland' 'Wallpaper' 'Life of Riley' 'Jaunty Gumption' 'Hyperfun' 'Merry Go'; do
+            i=$((i+1))
+            curl -fsSL --max-time 40 --max-filesize 16000000 "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3" -o /tmp/song.mp3 || continue
+            ffprobe -v error -show_entries format_tags=artist,title,copyright /tmp/song.mp3
+            ffmpeg -v error -y -i /tmp/song.mp3 -t 60 -ar 24000 -ac 1 -b:a 80k -map_metadata -1 "/tmp/vinyl/$i.mp3"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && github.head_ref == 'feature/catalogue-lyric-sync'
+        if: always() && github.head_ref == 'feature/remote-vinyl'
         with:
           name: vinyl-preview
           path: /tmp/vinyl/
