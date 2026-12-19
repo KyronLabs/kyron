@@ -69,13 +69,13 @@ jobs:
       # because most of the tree was unformatted anyway; now that it is clean,
       # checking everything is both simpler and stricter.
       - name: Render vinyl on the preview branch
-        if: github.head_ref == 'feature/compact-vinyl-review'
+        if: github.head_ref == 'feature/catalogue-lyric-sync'
         run: |
           mkdir -p /tmp/vinyl
-          sh tool/check_vinyl.sh
-          flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
+          curl -fSL --retry 2 --max-time 45 --max-filesize 2000000 -A 'KyronMusic/1.0 (https://github.com/KyronLabs)' 'https://upload.wikimedia.org/wikipedia/commons/a/a6/AuldLangSyne.ogg' -o /tmp/vinyl/vocal.ogg
+          sha256sum /tmp/vinyl/vocal.ogg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && github.head_ref == 'feature/compact-vinyl-review'
+        if: always() && github.head_ref == 'feature/catalogue-lyric-sync'
         with:
           name: vinyl-preview
           path: /tmp/vinyl/
