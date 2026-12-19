@@ -78,7 +78,9 @@ class PreviewSong {
 Future<PreviewSong?> chooseMusic(BuildContext context) {
   var query = '';
   Future<List<PreviewSong>> fetch() async {
-    if (!MusicClip.catalogue && (!MusicClip.enabled || const String.fromEnvironment('shots').isNotEmpty))
+    if (!MusicClip.catalogue &&
+        (!MusicClip.enabled ||
+            const String.fromEnvironment('shots').isNotEmpty))
       return PreviewSong.songs;
     final api = ProviderScope.containerOf(context, listen: false)
         .read(apiClientProvider);
@@ -86,7 +88,8 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     final ids =
         res.data?.whereType<Map>().map((row) => row['id']).toSet() ?? {};
     return PreviewSong.songs
-        .where((song) => ids.contains(song.id) && (!MusicClip.catalogue || song.id == 4))
+        .where((song) =>
+            ids.contains(song.id) && (!MusicClip.catalogue || song.id == 4))
         .toList();
   }
 
@@ -98,7 +101,8 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     builder: (context) => FutureBuilder<List<PreviewSong>>(
         future: available,
         builder: (context, snapshot) {
-          final songs = snapshot.data ?? (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
+          final songs = snapshot.data ??
+              (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
           return StatefulBuilder(
             builder: (context, update) => Padding(
               padding: EdgeInsets.only(
@@ -120,7 +124,9 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                     ),
                   ),
                   if (snapshot.hasError)
-                    Text(MusicClip.catalogue?'Music catalogue unavailable':'Offline · Showing downloaded songs'),
+                    Text(MusicClip.catalogue
+                        ? 'Music catalogue unavailable'
+                        : 'Offline · Showing downloaded songs'),
                   for (final song in songs)
                     if (song.matches(query))
                       ListTile(

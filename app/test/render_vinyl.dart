@@ -136,11 +136,11 @@ void main() {
       await shoot('paused-$mode');
       final cover = find.byKey(const ValueKey('music-cover')).first;
       if (!dark && const bool.fromEnvironment('singing')) {
-        cursor=0;
+        cursor = 0;
         await tester.tap(cover);
-        for(var i=0;i<300;i++){
-          cursor=i*1200;
-          await shoot('voice-${i.toString().padLeft(3,"0")}',ms:50);
+        for (var i = 0; i < 300; i++) {
+          cursor = i * 1200;
+          await shoot('voice-${i.toString().padLeft(3, "0")}', ms: 50);
         }
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
