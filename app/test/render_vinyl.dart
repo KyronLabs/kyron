@@ -55,9 +55,11 @@ void main() {
       }
     });
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
-    var impacts=0;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
-      if(call.method=='HapticFeedback.vibrate' && call.arguments=='HapticFeedbackType.mediumImpact') impacts++;
+    var impacts = 0;
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate' &&
+          call.arguments == 'HapticFeedbackType.mediumImpact') impacts++;
       return null;
     });
     var running = false;
@@ -86,7 +88,7 @@ void main() {
     var frame = 0;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('so.kyron.app/vinyl'), (call) async {
-      if(call.method=='jump')cursor=call.arguments as int;
+      if (call.method == 'jump') cursor = call.arguments as int;
       if (call.method == 'play') running = call.arguments == 1;
       if (call.method == 'close') running = false;
       if (call.method == 'scratch') {
@@ -128,7 +130,7 @@ void main() {
                                   lyrics: i % 3 == 0)),
                           source: PostListSource.recent)
                   ]))))));
-      final before=impacts;
+      final before = impacts;
       await tester.pumpWidget(feed());
       await tester.pump(const Duration(milliseconds: 350));
       await shoot('paused-$mode');
@@ -142,9 +144,9 @@ void main() {
           final time = Duration(milliseconds: frame * 40);
           if (frame == 5 || frame == 85 || frame == 105)
             await tester.tap(cover);
-          if(frame==38){
-            final bar=tester.getRect(find.byType(KyronProgressBar).first);
-            await tester.tapAt(bar.centerLeft+Offset(bar.width*.32,0));
+          if (frame == 38) {
+            final bar = tester.getRect(find.byType(KyronProgressBar).first);
+            await tester.tapAt(bar.centerLeft + Offset(bar.width * .32, 0));
           }
           if (frame == 41) {
             final disc = find.byKey(const ValueKey('music-disc')).first;
@@ -153,7 +155,7 @@ void main() {
             dragging = true;
           }
           if (frame >= 42 && frame < 73) {
-            final t = (frame<=57?frame-42:72-frame)*.32;
+            final t = (frame <= 57 ? frame - 42 : 72 - frame) * .32;
             await gesture!.moveTo(
                 center +
                     Offset(
@@ -175,7 +177,7 @@ void main() {
           if (frame == 37) await shoot('extended-light', ms: 0);
           if (frame == 102) await shoot('retracted-light', ms: 0);
         }
-        expect(impacts-before,3);
+        expect(impacts - before, 3);
         File('$out/trace.txt').writeAsStringSync(trace.join('\n'));
         expect(
             trace.where((e) => e.contains('scratch')).length, greaterThan(20));
@@ -189,11 +191,13 @@ void main() {
         await shoot('lyrics-dark', ms: 0);
         tester.view.physicalSize = const Size(320, 620);
         await shoot('narrow', ms: 80);
-        final second=find.byKey(const ValueKey('music-cover')).at(1);
+        final second = find.byKey(const ValueKey('music-cover')).at(1);
         await tester.tap(second);
-        for(int i=0;i<14;i++){await tester.pump(const Duration(milliseconds:40));}
+        for (int i = 0; i < 14; i++) {
+          await tester.pump(const Duration(milliseconds: 40));
+        }
         expect(find.byTooltip('Pause'), findsOneWidget);
-        await shoot('instrumental',ms:0);
+        await shoot('instrumental', ms: 0);
       }
       await tester.pumpWidget(RepaintBoundary(
           key: root,
@@ -209,27 +213,30 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     }
-    SharedPreferences.setMockInitialValues({'pref_video_muted':false});
-    final count=impacts;
-    await tester.pumpWidget(ProviderScope(child:MaterialApp(home:Scaffold(body:ListView(children:const [
-      VinylPreview(clip:MusicClip(0),autoplay:true),
-      SizedBox(height:700),
+    SharedPreferences.setMockInitialValues({'pref_video_muted': false});
+    final count = impacts;
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home: Scaffold(
+                body: ListView(children: const [
+      VinylPreview(clip: MusicClip(0), autoplay: true),
+      SizedBox(height: 700),
     ])))));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds:100));
-    expect(running,isFalse);
-    await tester.pump(const Duration(milliseconds:400));
-    await tester.pump(const Duration(milliseconds:80));
-    expect(running,isTrue);
-    expect(impacts,count);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(running, isFalse);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(running, isTrue);
+    expect(impacts, count);
     await tester.tap(find.byTooltip('Pause'));
-    await tester.pump(const Duration(milliseconds:600));
-    expect(running,isFalse);
-    expect(impacts,count+1);
-    await tester.drag(find.byType(ListView),const Offset(0,-40));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(running, isFalse);
+    expect(impacts, count + 1);
+    await tester.drag(find.byType(ListView), const Offset(0, -40));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds:600));
-    expect(running,isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(running, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

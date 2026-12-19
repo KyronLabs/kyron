@@ -71,12 +71,7 @@ jobs:
       - name: Render vinyl on the preview branch
         if: github.head_ref == 'feature/compact-vinyl-review'
         run: |
-          mkdir -p /tmp/vinyl/fmt
-          dart format -o none lib test >/tmp/changes
-          while read -r _ file; do
-            mkdir -p "/tmp/vinyl/fmt/$(dirname "$file")"
-            dart format -o show --summary=none "$file" >"/tmp/vinyl/fmt/$file"
-          done < <(grep '^Changed ' /tmp/changes)
+          mkdir -p /tmp/vinyl
           sh tool/check_vinyl.sh
           flutter test test/render_vinyl.dart --dart-define=motion=true --dart-define=KYRON_MUSIC_PREVIEW=true --dart-define=shots=/tmp/vinyl --reporter expanded
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

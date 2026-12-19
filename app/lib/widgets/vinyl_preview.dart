@@ -652,7 +652,10 @@ class _VinylPreviewState extends State<VinylPreview>
                 child: Column(
                   children: [
                     LayoutBuilder(builder: (context, constraints) {
-                      final size = math.min(108.0, math.max(constraints.maxWidth*.312,(constraints.maxWidth-116)/1.56));
+                      final size = math.min(
+                          108.0,
+                          math.max(constraints.maxWidth * .312,
+                              (constraints.maxWidth - 128) / 1.56));
                       final enabled = ready && playing;
                       final disc = GestureDetector(
                         key: const ValueKey('music-disc'),
