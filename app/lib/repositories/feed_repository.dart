@@ -533,6 +533,7 @@ class FeedRepository {
     String postId,
     String content, {
     String? parentId,
+    MusicClip? music,
     List<PendingMedia> media = const [],
     String? clientRequestId,
   }) async {
@@ -540,6 +541,7 @@ class FeedRepository {
       '/feed/posts/$postId/comments',
       data: {
         'content': content,
+        if (music != null) 'music': music.toJson(),
         if (parentId != null) 'parentId': parentId,
         if (media.isNotEmpty)
           'media':

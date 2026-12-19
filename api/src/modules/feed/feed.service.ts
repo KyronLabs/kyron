@@ -1,3 +1,4 @@
+import { checkMusic } from './music';
 import {
   BadRequestException,
   ForbiddenException,
@@ -174,6 +175,7 @@ export interface QuotedPost {
 
 /** One comment, or one reply to a comment. */
 export interface FeedComment {
+  music?: string;
   id: string;
   content: string;
   createdAt: Date;
@@ -409,14 +411,10 @@ export class FeedService {
     if (input.note?.format?.length) {
       validateNoteFormat(input.note);
     }
+    checkMusic(input.music);
     if (
-      input.music != null &&
-      (process.env.KYRON_MUSIC_PREVIEW !== 'true' ||
-        !/^v1:(0:(?:[0-9]|1[0-5]):[01]|1:(?:[0-9]|1[0-5]):0)$/.test(
-          input.music,
-        ) ||
-        poll ||
-        media.some((item) => item.kind === MediaKind.VOICE))
+      input.music &&
+      (poll || media.some((item) => item.kind === MediaKind.VOICE))
     ) {
       throw new BadRequestException('Invalid music attachment.');
     }
@@ -2351,6 +2349,7 @@ export class FeedService {
     }[] = [],
     /** The client's id for one send, as createPost takes for a post. */
     clientRequestId?: string,
+    music?: string,
   ): Promise<FeedComment> {
     // A retry of a reply the server may have already answered, answered with
     // the first comment rather than a second one.
@@ -2377,7 +2376,11 @@ export class FeedService {
         `A comment can carry at most ${FeedService.maxCommentMedia} attachments.`,
       );
     }
-    if (!content.trim() && media.length === 0) {
+    checkMusic(music);
+    if (music && media.some((item) => item.kind === MediaKind.VOICE)) {
+      throw new BadRequestException('Invalid music attachment.');
+    }
+    if (!content.trim() && media.length === 0 && !music) {
       throw new BadRequestException('A comment needs text or an attachment.');
     }
 
@@ -2414,6 +2417,7 @@ export class FeedService {
       content,
       media,
       clientRequestId,
+      music,
     );
     // The post's author hears about a comment; so does the person being
     // answered, when the reply is under somebody else's comment.
@@ -2465,6 +2469,7 @@ export class FeedService {
       waveform?: number[];
     }[],
     clientRequestId?: string,
+    music?: string,
   ) {
     // The same gate as a post: what a gated account says waits for its
     // scan, like a held comment already does for everybody including its
@@ -2478,6 +2483,7 @@ export class FeedService {
           postId,
           authorId,
           parentId,
+          ...(music && { music }),
           content: content.trim(),
           ...(clientRequestId ? { clientRequestId } : {}),
           ...held,
@@ -2775,6 +2781,7 @@ export class FeedService {
   // undefined.
   private get commentShape() {
     return {
+      music: true,
       id: true,
       content: true,
       createdAt: true,
@@ -2817,6 +2824,7 @@ export class FeedService {
     authorLikes: AuthorLikes = AuthorLikes.none,
   ): FeedComment {
     return {
+      ...(row.music && { music: row.music }),
       id: row.id,
       content: row.content,
       createdAt: row.createdAt,
@@ -3459,6 +3467,7 @@ export class FeedService {
 
 /** A row shaped by {@link FeedService.commentShape}. */
 interface CommentRow {
+  music?: string | null;
   id: string;
   content: string;
   createdAt: Date;

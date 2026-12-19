@@ -11,6 +11,11 @@ import {
 import { PostMediaDto } from './create-post.dto';
 
 export class CreateCommentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  music?: string;
+
   // Not MinLength(1): a reply carrying only a picture is a reply. The service
   // rejects one that is empty *and* unattached.
   @IsString()
