@@ -126,7 +126,7 @@ void main() {
                                   username: ['ama', 'kofi', 'esi'][i % 3]),
                               createdAt: DateTime.now()
                                   .subtract(Duration(minutes: 5 + i)),
-                              music: MusicClip([0, 3, 1][i % 3],
+                              music: MusicClip([4, 3, 1][i % 3],
                                   lyrics: i % 3 == 0)),
                           source: PostListSource.recent)
                   ]))))));
@@ -135,6 +135,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await shoot('paused-$mode');
       final cover = find.byKey(const ValueKey('music-cover')).first;
+      if (!dark && const bool.fromEnvironment('singing')) {
+        cursor = 0;
+        await tester.tap(cover);
+        for (var i = 0; i < 300; i++) {
+          cursor = i * 1200;
+          await shoot('voice-${i.toString().padLeft(3, "0")}', ms: 50);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        return;
+      }
       if (!dark) {
         TestGesture? gesture;
         TestGesture? scroll;
@@ -173,7 +184,7 @@ void main() {
           if (frame == 180) await scroll!.up(timeStamp: time);
           if (running && !dragging) cursor += 960;
           await shoot('frame-${frame.toString().padLeft(3, "0")}', ms: 40);
-          if (frame == 20) await shoot('lyrics-light', ms: 0);
+          if (frame == 34) await shoot('lyrics-light', ms: 0);
           if (frame == 37) await shoot('extended-light', ms: 0);
           if (frame == 102) await shoot('retracted-light', ms: 0);
         }

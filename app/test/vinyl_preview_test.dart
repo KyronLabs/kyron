@@ -5,6 +5,8 @@ import 'package:kyron_app/widgets/vinyl_preview.dart';
 
 void main() {
   test('single bundled clip round trip and bounds', () {
+    expect(MusicClip.read('v2:4:12:1')?.toJson(), 'v2:4:12:1');
+    expect(MusicClip.read('v2:4:13:0'), isNull);
     for (final value in ['v1:0:15:1', 'v1:1:0:0', 'v2:2:175:0', 'v2:3:95:0']) {
       expect(MusicClip.read(value)?.toJson(), value);
     }
@@ -45,7 +47,7 @@ void main() {
     ))));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('LYRICS'), findsOneWidget);
+    expect(find.text('LYRICS'), findsNWidgets(2));
     await tester.enterText(find.byType(TextField), 'SEA');
     await tester.pumpAndSettle();
     expect(find.text('LYRICS'), findsNothing);
