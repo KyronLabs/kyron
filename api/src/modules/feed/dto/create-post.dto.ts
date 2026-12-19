@@ -144,6 +144,11 @@ export class CreatePostDto {
   @Type(() => PostNoteDto)
   note?: PostNoteDto;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  music?: string;
+
   // Not IsNotEmpty: a post carrying only an image is a post. The service
   // rejects one that is empty *and* unattached.
   @IsString()

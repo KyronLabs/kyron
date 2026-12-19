@@ -1,3 +1,4 @@
+import '../services/video_stage.dart';
 // lib/widgets/voice_post_player.dart
 import 'dart:async';
 
@@ -91,6 +92,7 @@ class _VoicePostPlayerState extends State<VoicePostPlayer>
 
   @override
   void dispose() {
+    VideoStage.instance.withdraw(this);
     _frames.dispose();
     unawaited(_positions?.cancel());
     unawaited(_states?.cancel());
@@ -157,6 +159,7 @@ class _VoicePostPlayerState extends State<VoicePostPlayer>
       setState(() => _playing = state.playing);
       final running =
           state.playing && state.processingState != ProcessingState.completed;
+      if (!running) VideoStage.instance.withdraw(this);
       if (running && !_frames.isActive) {
         unawaited(_frames.start());
       } else if (!running && _frames.isActive) {
@@ -186,6 +189,9 @@ class _VoicePostPlayerState extends State<VoicePostPlayer>
     if (player.playing) {
       await player.pause();
     } else {
+      VideoStage.instance.claim(this, (active) {
+        if (!active && mounted) unawaited(player.pause());
+      });
       await player.play();
     }
   }

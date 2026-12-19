@@ -1,3 +1,4 @@
+import 'package:kyron_app/models/music_clip.dart';
 // lib/models/post_comment.dart
 
 import 'feed_post.dart';
@@ -45,6 +46,7 @@ class PostComment {
   final bool byAuthor;
 
   /// Attachments, in the order they were added.
+  final MusicClip? music;
   final List<PostMedia> media;
 
   /// How many people liked it, and whether you are one of them.
@@ -91,6 +93,7 @@ class PostComment {
     this.mine = false,
     this.held = false,
     this.byAuthor = false,
+    this.music,
     this.media = const [],
     this.likes = 0,
     this.liked = false,
@@ -124,6 +127,7 @@ class PostComment {
         mine: json['mine'] == true,
         held: json['held'] == true,
         byAuthor: json['byAuthor'] == true,
+        music: MusicClip.read(json['music']),
         media: PostMedia.listFrom(json['media']),
         likes: (json['likes'] as num?)?.toInt() ?? 0,
         liked: json['liked'] == true,
@@ -175,6 +179,7 @@ class PostComment {
         mine: mine,
         held: held,
         byAuthor: byAuthor,
+        music: music,
         media: media,
         likes: likes ?? this.likes,
         liked: liked ?? this.liked,

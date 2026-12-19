@@ -1,5 +1,16 @@
 # Kyron app against the Kyron design system
 
+## Progress bars
+
+**All linear progress bars must have fully rounded ends.** This applies across Kyron on mobile and desktop, in every theme, including loading, uploads, downloads, playback, timers, counters and analytics.
+
+- Round both ends of the track and both ends of each visible played, buffered or moving segment. A square leading edge inside a rounded track fails this rule.
+- Use the full radius token or a radius of half the bar thickness. Clamp the radius to fit a very short fill. Draw no fill at zero.
+- Preserve the caps during animation, seeking and right-to-left layout. Keep the hit area independent of the painted thickness.
+- Check empty, partial, full, buffered and indeterminate states. Treat square ends as a design regression.
+
+## Historical audit
+
 Measured on the app's `lib/` — 235 Dart files — against
 [`KyronLabs/design-system`](https://github.com/KyronLabs/design-system),
 specifically `frontend/philosophy.md`, `frontend/components/buttons.md` and

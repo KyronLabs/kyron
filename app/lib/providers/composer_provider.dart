@@ -23,6 +23,7 @@ import 'feed_provider.dart';
 import 'keys_provider.dart';
 import 'messages_provider.dart';
 import 'post_detail_provider.dart';
+import '../models/music_clip.dart';
 import '../models/post_note.dart';
 import '../models/composer_poll.dart';
 
@@ -160,6 +161,7 @@ class ComposerState {
   /// The post being quoted, if this composer was opened from one.
   final QuotedPost? quoting;
 
+  final MusicClip? music;
   final PostNote? note;
 
   /// The poll being attached, or null. A post carries at most one.
@@ -184,6 +186,7 @@ class ComposerState {
     this.media = const [],
     this.replyPolicy = ReplyPolicy.everyone,
     this.quoting,
+    this.music,
     this.note,
     this.poll,
     this.topics = const [],
@@ -210,11 +213,13 @@ class ComposerState {
     List<PendingMedia>? media,
     ReplyPolicy? replyPolicy,
     QuotedPost? quoting,
+    MusicClip? music,
     PostNote? note,
     ComposerPoll? poll,
     List<String>? topics,
     String? error,
     bool clearError = false,
+    bool clearMusic = false,
     bool clearNote = false,
     bool clearPoll = false,
   }) {
@@ -226,6 +231,7 @@ class ComposerState {
       media: media ?? this.media,
       replyPolicy: replyPolicy ?? this.replyPolicy,
       quoting: quoting ?? this.quoting,
+      music: clearMusic ? null : music ?? this.music,
       note: clearNote ? null : (note ?? this.note),
       poll: clearPoll ? null : (poll ?? this.poll),
       topics: topics ?? this.topics,
@@ -248,6 +254,7 @@ class ComposerState {
       content.trim().isNotEmpty ||
       media.isNotEmpty ||
       poll != null ||
+      music != null ||
       note != null;
 
   /// A poll takes the whole post: an answer people are meant to pick between
@@ -287,12 +294,16 @@ class ComposerState {
   /// flight, and no words -- still does, because it would name no bytes at
   /// all.
   bool get canPost =>
-      (content.trim().isNotEmpty || hasReadyMedia || note != null) &&
+      (content.trim().isNotEmpty ||
+          hasReadyMedia ||
+          note != null ||
+          music != null) &&
       // A poll needs a question above it and two answers under it, so the
       // Post button is inert until both are there rather than the server
       // rejecting it after the fact.
       (poll == null || (poll!.isComplete && content.trim().isNotEmpty)) &&
       (note == null || note!.body.trim().isNotEmpty) &&
+      (music == null || (MusicClip.enabled && !hasVoice && !hasPoll)) &&
       !isPosting &&
       !isOverLimit;
 }
@@ -375,6 +386,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       content: draft.content,
       placeholderText: state.placeholderText,
       replyPolicy: draft.replyPolicy,
+      music: draft.music,
       note: draft.note,
       poll: draft.poll,
       topics: draft.topics,
@@ -425,6 +437,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
         state = state.copyWith(
           content: draft.content,
           replyPolicy: draft.replyPolicy,
+          music: draft.music,
           note: draft.note,
           poll: draft.poll,
           topics: draft.topics,
@@ -692,6 +705,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   /// short strings that are quick to retype. Attaching one clears any
   /// attachments, because a post carries either.
   void togglePoll() {
+    if (state.music != null) return;
     if (state.poll != null) {
       state = state.copyWith(clearPoll: true, hasUnsavedChanges: true);
       return;
@@ -706,6 +720,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   Future<void> removeNote() async {
     final id = _draftService.currentDraftId;
     setNote(null);
+    if (state.music != null) return flushDraft();
     if (state.content.trim().isEmpty &&
         state.poll == null &&
         state.quoting == null &&
@@ -715,6 +730,19 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       await _draftService.deleteDraft(id);
     } else {
       await flushDraft();
+    }
+  }
+
+  Future<void> setMusic(MusicClip? music) async {
+    state = state.copyWith(
+        music: music, clearMusic: music == null, hasUnsavedChanges: true);
+    if (music == null &&
+        !state.hasContent &&
+        state.quoting == null &&
+        state.topics.isEmpty) {
+      final id = _draftService.currentDraftId;
+      _markSaved();
+      if (id != null) await _draftService.deleteDraft(id);
     }
   }
 
@@ -735,6 +763,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
   /// Only ever one: a post is a voice post or it is not, and two recordings
   /// stacked in one post give a reader no way to know which to play first.
   Future<void> attachVoice(PendingMedia recording) async {
+    if (state.music != null) return;
     state = state.copyWith(
       // Replaces rather than appends, and clears any pictures: a voice post
       // carries its own attachment and nothing else.
@@ -777,6 +806,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     return FeedPost(
       id: send.id,
       content: send.content,
+      music: send.music,
       note: send.note,
       createdAt: send.createdAt,
       author: FeedAuthor(
@@ -816,6 +846,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       media: List.of(state.media),
       quotedPostId: state.quoting?.id,
       replyPolicy: state.replyPolicy,
+      music: state.music,
       note: state.note,
       poll: state.poll,
       topics: List.of(state.topics),
@@ -858,6 +889,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
     // row written for it would come back empty.
     if (state.content.trim().isEmpty &&
         state.poll == null &&
+        state.music == null &&
         state.note == null &&
         state.quoting == null &&
         state.topics.isEmpty) return;
@@ -866,6 +898,7 @@ class ComposerNotifier extends StateNotifier<ComposerState> {
       await _draftService.saveDraft(
         content: state.content,
         replyPolicy: state.replyPolicy,
+        music: state.music,
         note: state.note,
         poll: state.poll,
         topics: state.topics,

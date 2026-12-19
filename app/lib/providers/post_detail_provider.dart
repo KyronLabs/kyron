@@ -1,3 +1,4 @@
+import 'package:kyron_app/models/music_clip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -523,14 +524,16 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
   ///
   /// A comment carrying only a picture is a comment, which is what the server
   /// accepts too.
-  Future<String?> comment(String content, {String? parentId}) async {
+  Future<String?> comment(String content,
+      {String? parentId, MusicClip? music}) async {
     final text = content.trim();
-    if (text.isEmpty && state.media.isEmpty) return null;
+    if (text.isEmpty && state.media.isEmpty && music == null) return null;
 
     // One send, one id, minted here rather than at each attempt: every retry
     // the queue makes carries the same one, so the server answers with the
     // comment that already exists rather than writing a second one.
     final send = OutboxSend(
+      music: music,
       id: clientRequestId(),
       content: text,
       media: List.of(state.media),
@@ -541,6 +544,7 @@ class PostDetailNotifier extends StateNotifier<PostDetailState> {
 
     final me = _ref.read(currentUserProvider).value;
     final drawn = PostComment(
+      music: send.music,
       id: send.id,
       content: text,
       createdAt: send.createdAt,

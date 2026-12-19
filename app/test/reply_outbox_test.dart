@@ -1,3 +1,4 @@
+import 'package:kyron_app/models/music_clip.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,6 +75,7 @@ class FakeReplyRepository extends FeedRepository {
 
   /// The parent each taken comment answered.
   final parents = <String?>[];
+  final clips = <MusicClip?>[];
 
   /// What the next addComment throws, if anything.
   Object? fault;
@@ -92,12 +94,14 @@ class FakeReplyRepository extends FeedRepository {
     String postId,
     String content, {
     String? parentId,
+    MusicClip? music,
     List<PendingMedia> media = const [],
     String? clientRequestId,
   }) async {
     if (fault != null) throw fault!;
     calls.add(clientRequestId ?? '');
     parents.add(parentId);
+    clips.add(music);
     return delivered(
       'server-${calls.length}',
       parentId: parentId,
@@ -257,6 +261,31 @@ void main() {
 
       expect(repo.calls, ['send-1']);
       expect(c.read(pendingRepliesProvider), isEmpty);
+    });
+
+    test('a music reply keeps its clip across storage and retry', () async {
+      final repo = FakeReplyRepository();
+      final c = container(repo);
+      addTearDown(c.dispose);
+      final send = OutboxSend(
+        id: 'song',
+        content: '',
+        postId: 'post-1',
+        parentId: 'root-1',
+        music: const MusicClip(2, offset: 175),
+        createdAt: when,
+      );
+      c.read(pendingRepliesProvider.notifier).add(drawn('song'), send);
+      final queue = c.read(sendOutboxProvider);
+      repo.fault = FakeReplyRepository.refusal();
+      await queue.enqueue(send);
+      await queue.idle();
+      final saved = c.read(pendingRepliesProvider).single.send.toJson();
+      repo.fault = null;
+      await queue.enqueue(OutboxSend.fromJson(saved));
+      await queue.idle();
+      expect(repo.clips.single?.toJson(), 'v2:2:175:0');
+      expect(repo.parents.single, 'root-1');
     });
 
     test('a reply the server refused stays in the registry, dimmed', () async {

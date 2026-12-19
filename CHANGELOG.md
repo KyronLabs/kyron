@@ -21,6 +21,10 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.81] - 2026-12-19
+- **Share music in posts and replies.** Choose a 30-second clip of Auld Lang Syne and follow the lyrics word by word.
+- **Play with the vinyl.** Tap the cover to play or pause and drag the record to scratch.
+
 ## [0.1.80] - 2026-12-18
 - **Find people to follow.** Explore and sign-up suggestions now have simpler cards and text-only Follow buttons.
 - **Preview communities before joining.** Read a short description and see member and post counts together in Explore.
@@ -2611,7 +2615,10 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.78...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.81...HEAD
+[0.1.81]: https://github.com/KyronLabs/kyron/compare/v0.1.80...v0.1.81
+[0.1.80]: https://github.com/KyronLabs/kyron/compare/v0.1.79...v0.1.80
+[0.1.79]: https://github.com/KyronLabs/kyron/compare/v0.1.78...v0.1.79
 [0.1.78]: https://github.com/KyronLabs/kyron/compare/v0.1.77...v0.1.78
 [0.1.74]: https://github.com/KyronLabs/kyron/compare/v0.1.73...v0.1.74
 [0.1.73]: https://github.com/KyronLabs/kyron/compare/v0.1.72...v0.1.73

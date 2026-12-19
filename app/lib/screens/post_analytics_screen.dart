@@ -1,6 +1,7 @@
 // lib/screens/post_analytics_screen.dart
 import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -422,11 +423,11 @@ class _Timeline extends StatelessWidget {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(RadiusTokens.radius4),
-                    child: LinearProgressIndicator(
+                    child: KyronProgressBar(
                       value: day.views / peak,
                       minHeight: 10,
                       backgroundColor: scheme.surfaceContainerHigh,
-                      valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+                      color: scheme.primary,
                     ),
                   ),
                 ),

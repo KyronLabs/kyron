@@ -1,0 +1,1 @@
+ALTER TABLE "Post" ADD COLUMN "music" VARCHAR(16);

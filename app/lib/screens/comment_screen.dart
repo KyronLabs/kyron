@@ -1,3 +1,4 @@
+import 'package:kyron_app/models/music_clip.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/screens/comment_screen.dart
@@ -51,6 +52,7 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
   final _box = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  MusicClip? _music;
   PostComment? _replyingTo;
 
   /// The same basket the post composer and the chat use, so a reply can carry
@@ -151,7 +153,8 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
   /// an empty box is not. An attachment still uploading is fine: the send
   /// hands it to the queue, which waits for it rather than the writer
   /// waiting for it.
-  bool get _canSend => _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
+  bool get _canSend =>
+      _music != null || _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
 
   Future<void> _send() async {
     final text = _box.text.trim();
@@ -162,6 +165,7 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
 
     // One send, one id: a retry cannot become a second reply.
     final send = OutboxSend(
+      music: _music,
       id: clientRequestId(),
       content: text,
       media: List.of(_media.items),
@@ -175,6 +179,7 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
     // the server yet. The queue does the work of making it true.
     final me = ref.read(currentUserProvider).value;
     final drawn = PostComment(
+      music: send.music,
       id: send.id,
       content: text,
       createdAt: send.createdAt,
@@ -200,7 +205,10 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
 
     _box.clear();
     _media.clear();
-    setState(() => _replyingTo = null);
+    setState(() {
+      _music = null;
+      _replyingTo = null;
+    });
   }
 
   @override
@@ -361,6 +369,8 @@ class _CommentScreenState extends ConsumerState<CommentScreen> {
     final to = _replyingTo ?? state.root;
 
     return ReplyBar(
+      music: _music,
+      onMusic: (value) => setState(() => _music = value),
       controller: _box,
       focus: _focus,
       hintText:

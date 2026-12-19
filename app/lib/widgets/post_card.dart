@@ -25,6 +25,7 @@ import 'media_grid.dart';
 import 'poll_card.dart';
 import 'post_actions_row.dart';
 import 'voice_post_player.dart';
+import 'vinyl_preview.dart';
 import 'post_options_sheet.dart';
 import 'post_text.dart';
 import 'quoted_post_card.dart';
@@ -266,6 +267,11 @@ class PostCard extends ConsumerWidget {
                                 optimistic: optimistic,
                               ),
                             ],
+                            if (post.music != null)
+                              VinylPreview(
+                                  key: ValueKey(post.id),
+                                  autoplay: !optimistic,
+                                  clip: post.music!),
                             if (post.note != null) PostNoteCard(post.note!),
                             if (post.poll != null && !optimistic)
                               PollCard(
