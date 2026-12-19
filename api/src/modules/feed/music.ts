@@ -15,9 +15,13 @@ export const musicCatalog = [
 
 // IDs are immutable. Only include recordings with worldwide clip and remix rights.
 export function availableMusic() {
-  if (process.env.KYRON_MUSIC_PREVIEW !== 'true') return [];
+  const publicMode = process.env.KYRON_MUSIC_CATALOGUE === 'true';
+  const preview = process.env.KYRON_MUSIC_PREVIEW === 'true';
+  if (publicMode === preview) return [];
   const removed = (process.env.KYRON_DISABLED_TRACKS ?? '').split(',');
-  return musicCatalog.filter((song) => !removed.includes(String(song.id)));
+  return musicCatalog.filter(
+    (song) => (preview || song.id === 4) && !removed.includes(String(song.id)),
+  );
 }
 
 export function checkMusic(value?: string) {

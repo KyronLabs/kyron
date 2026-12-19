@@ -42,7 +42,11 @@ class PreviewSong {
   final Color ink;
   final List<String> lines;
 
-  String get artist => id==4?'Bautsch':id < 2 ? 'Kyron' : 'Kevin MacLeod';
+  String get artist => id == 4
+      ? 'Bautsch'
+      : id < 2
+          ? 'Kyron'
+          : 'Kevin MacLeod';
   bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
   int get limit => MusicClip.limits[id];
   static const songs = [
@@ -61,27 +65,29 @@ class PreviewSong {
     PreviewSong(1, 'Sea glass', Color(0xff194440), []),
     PreviewSong(2, 'Carefree', Color(0xff885019), []),
     PreviewSong(3, 'Monkeys Spinning Monkeys', Color(0xff51396b), []),
-    PreviewSong(4,'Auld Lang Syne',Color(0xff895d32),["Should auld","acquaintance be forgot","And never","brought to mind","Should auld","acquaintance be forgot","And auld lang syne","For auld lang syne","my dear","For auld lang syne","We’ll take a cup","of kindness yet","For auld lang syne"]),
+    PreviewSong(4, 'Auld Lang Syne', Color(0xff895d32), []),
   ];
 
-  LyricTimeline? get timing=>_timings[id];
+  LyricTimeline? get timing => _timings[id];
   String? lineAt(int seconds) {
-    final line=timing?.at(seconds*1000).text;
-    return line==null||line.isEmpty?null:line;
+    final line = timing?.at(seconds * 1000).text;
+    return line == null || line.isEmpty ? null : line;
   }
 }
 
 Future<PreviewSong?> chooseMusic(BuildContext context) {
   var query = '';
   Future<List<PreviewSong>> fetch() async {
-    if (!MusicClip.enabled || const String.fromEnvironment('shots').isNotEmpty)
+    if (!MusicClip.catalogue && (!MusicClip.enabled || const String.fromEnvironment('shots').isNotEmpty))
       return PreviewSong.songs;
     final api = ProviderScope.containerOf(context, listen: false)
         .read(apiClientProvider);
     final res = await api.dio.get<List<dynamic>>('/feed/music');
     final ids =
         res.data?.whereType<Map>().map((row) => row['id']).toSet() ?? {};
-    return PreviewSong.songs.where((song) => ids.contains(song.id)).toList();
+    return PreviewSong.songs
+        .where((song) => ids.contains(song.id) && (!MusicClip.catalogue || song.id == 4))
+        .toList();
   }
 
   final available = fetch();
@@ -92,7 +98,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     builder: (context) => FutureBuilder<List<PreviewSong>>(
         future: available,
         builder: (context, snapshot) {
-          final songs = snapshot.data ?? PreviewSong.songs;
+          final songs = snapshot.data ?? (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
           return StatefulBuilder(
             builder: (context, update) => Padding(
               padding: EdgeInsets.only(
@@ -114,7 +120,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                     ),
                   ),
                   if (snapshot.hasError)
-                    const Text("Offline · Showing downloaded songs"),
+                    Text(MusicClip.catalogue?'Music catalogue unavailable':'Offline · Showing downloaded songs'),
                   for (final song in songs)
                     if (song.matches(query))
                       ListTile(
@@ -125,7 +131,7 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (song.timing!=null)
+                            if (song.timing != null)
                               Text('LYRICS',
                                   style:
                                       Theme.of(context).textTheme.labelSmall),
@@ -232,7 +238,8 @@ class _Artwork extends CustomPainter {
           'Last bus\nto Osu',
           'Sea\nglass',
           'Carefree',
-          'Monkeys\nSpinning\nMonkeys','Auld Lang\nSyne'
+          'Monkeys\nSpinning\nMonkeys',
+          'Auld Lang\nSyne'
         ][song.id],
         style: const TextStyle(
           color: foil,
@@ -736,7 +743,7 @@ class _VinylPreviewState extends State<VinylPreview>
                                   style: _artistStyle(context),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
-                              if (lyrics && song.timing!=null) ...[
+                              if (lyrics && song.timing != null) ...[
                                 const SizedBox(height: 14),
                                 SizedBox(
                                     height: MediaQuery.textScalerOf(context)
@@ -809,7 +816,7 @@ class _VinylPreviewState extends State<VinylPreview>
                     ]),
                     if (widget.onChanged != null)
                       Row(children: [
-                        if (song.timing!=null)
+                        if (song.timing != null)
                           TextButton(
                               onPressed: () => change(offset, !lyrics),
                               child:
@@ -845,7 +852,8 @@ class _VinylPreviewState extends State<VinylPreview>
                           )
                         ])
                       ]),
-                    if ((song.id == 2 || song.id==3) && widget.onChanged != null)
+                    if ((song.id == 2 || song.id == 3) &&
+                        widget.onChanged != null)
                       Text(
                           'Kevin MacLeod · incompetech.com/music/royalty-free/?isrc=${song.id == 2 ? "USUAN1400037" : "USUAN1400011"}\nCC BY 4.0 · creativecommons.org/licenses/by/4.0/\nMono excerpt · interactive scratching',
                           style: Theme.of(context).textTheme.labelSmall),
@@ -872,9 +880,40 @@ class _VinylPreviewState extends State<VinylPreview>
 
 // Flite SLT word boundaries, corrected for the lead-in trim in prepare_music.sh.
 // The two tokens "did not" share a single printed contraction.
-final _timings=<int,LyricTimeline>{
-  0:LyricTimeline.words(PreviewSong.songs[0].lines,[0,5000,10000,15000,20000,25000,30000,35000,40000,45000],[[231,348,707,744,990],[5247,5542,5619,6169],[10166,10361,10651,11054,11171],[15129,15233,15714,15959,16349],[20056,20332,20479,20815],[25054,25256,25362,25840],[30153,30314,30493,30572,30872,31162],[35243,35352,35573,35642,36086,36295],[40129,40239,40612,40829]],tailMs:480),
-  4:LyricTimeline.words(PreviewSong.songs[4].lines,[1020,2330,6020,7910,10740,12050,15600,20430,24400,25200,30020,32200,34860,39700],[[1020,1560],[2330,4320,4910],[6020,6600],[7910,8510,9010],[10740,11280],[12050,13950,14400],[15600,16100,17300,18400],[20430,21020,22260,23370],[24400,24700],[25200,25800,27000,28200],[30020,30610,31250,31500],[32200,32900,34200],[34860,35400,36600,37850]]),
+const _bautsch = '''
+[00:01.020]<00:01.020>Should <00:01.560>auld
+[00:02.330]<00:02.330>acquaintance <00:04.320>be <00:04.910>forgot
+[00:06.020]<00:06.020>And <00:06.600>never
+[00:07.910]<00:07.910>brought <00:08.510>to <00:09.010>mind
+[00:10.740]<00:10.740>Should <00:11.280>auld
+[00:12.050]<00:12.050>acquaintance <00:13.950>be <00:14.400>forgot
+[00:15.600]<00:15.600>And <00:16.100>auld <00:17.300>lang <00:18.400>syne
+[00:20.430]<00:20.430>For <00:21.020>auld <00:22.260>lang <00:23.370>syne
+[00:24.400]<00:24.400>my <00:24.700>dear
+[00:25.200]<00:25.200>For <00:25.800>auld <00:27.000>lang <00:28.200>syne
+[00:30.020]<00:30.020>We’ll <00:30.610>take <00:31.250>a <00:31.500>cup
+[00:32.200]<00:32.200>of <00:32.900>kindness <00:34.200>yet
+[00:34.860]<00:34.860>For <00:35.400>auld <00:36.600>lang <00:37.850>syne
+[00:39.700]
+''';
+
+final _timings = <int, LyricTimeline>{
+  0: LyricTimeline.words(
+      PreviewSong.songs[0].lines,
+      [0, 5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000],
+      [
+        [231, 348, 707, 744, 990],
+        [5247, 5542, 5619, 6169],
+        [10166, 10361, 10651, 11054, 11171],
+        [15129, 15233, 15714, 15959, 16349],
+        [20056, 20332, 20479, 20815],
+        [25054, 25256, 25362, 25840],
+        [30153, 30314, 30493, 30572, 30872, 31162],
+        [35243, 35352, 35573, 35642, 36086, 36295],
+        [40129, 40239, 40612, 40829]
+      ],
+      tailMs: 480),
+  4: LyricTimeline.lrc(_bautsch, 42000),
 };
 
 class _Words extends StatefulWidget {
@@ -892,7 +931,8 @@ class _Words extends StatefulWidget {
 }
 
 class _WordsState extends State<_Words> {
-  LyricFrame get cue=>widget.song.timing!.at(widget.offset*1000+widget.position.value~/24);
+  LyricFrame get cue => widget.song.timing!
+      .at(widget.offset * 1000 + widget.position.value ~/ 24);
   late LyricFrame active;
   void update() {
     final next = cue;
@@ -920,8 +960,8 @@ class _WordsState extends State<_Words> {
 
   @override
   Widget build(BuildContext context) {
-    final line=active.text;
-    final match=active.end==0?null:active;
+    final line = active.text;
+    final match = active.end == 0 ? null : active;
     final style = TextStyle(
         fontSize: TypographyTokens.fontSize2,
         fontWeight: FontWeight.w500,
@@ -934,7 +974,7 @@ class _WordsState extends State<_Words> {
           else ...[
             TextSpan(text: line.substring(0, match.start)),
             TextSpan(
-                text: line.substring(match.start,match.end),
+                text: line.substring(match.start, match.end),
                 style: const TextStyle(color: Colors.black)),
             TextSpan(text: line.substring(match.end)),
           ]
@@ -978,7 +1018,7 @@ class _Wave extends CustomPainter {
     "ffedfffedeffeeeffedeffedeffedeffedeffedeffedfffedeffedeffedeffedeffedeffedeffedeffedfffedeffedeffede",
     "bbbcbadabccbcd9bdaccdcbbcbbaccccddcebdeebccdcebdddcbcbcbacdbbcbbadbdfaccbcdccdf88a98b8aab89b8aa89a64",
     "8999cc9a9889898969747879ace9a9996989977955876765677765568babbbbbacbbdadeeeccdeeefbcdded9ddbbefbdcdee",
-"0068ba9a8797cda888ccacee57c89996a97acb778888a7639faaab9ad8b8e9aa9a979d7ab889a7bc6dab9767899753210000"
+    "0068ba9a8797cda888ccacee57c89996a97acb778888a7639faaab9ad8b8e9aa9a979d7ab889a7bc6dab9767899753210000"
   ];
   @override
   void paint(Canvas canvas, Size size) {

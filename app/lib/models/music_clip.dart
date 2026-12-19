@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 class MusicClip {
   const MusicClip(this.track, {this.offset = 0, this.lyrics = false});
 
+  static const catalogue = bool.fromEnvironment('KYRON_MUSIC_CATALOGUE');
+  static const preview = bool.fromEnvironment('KYRON_MUSIC_PREVIEW');
+
   static bool get enabled =>
-      const bool.fromEnvironment('KYRON_MUSIC_PREVIEW') &&
+      catalogue != preview &&
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android;
 
@@ -23,9 +26,10 @@ class MusicClip {
       return null;
     final fields = value.split(':');
     final id = int.parse(fields[1]);
+    if (catalogue && (preview || id != 4)) return null;
     if (fields[0] != (id < 2 ? 'v1' : 'v2') ||
         int.parse(fields[2]) > limits[id] ||
-        (id != 0 && id!=4 && fields[3] == '1')) return null;
+        (id != 0 && id != 4 && fields[3] == '1')) return null;
     return MusicClip(int.parse(fields[1]),
         offset: int.parse(fields[2]), lyrics: fields[3] == '1');
   }

@@ -7,6 +7,7 @@ describe('music catalogue', () => {
       ...env,
       KYRON_MUSIC_PREVIEW: 'true',
       KYRON_DISABLED_TRACKS: '',
+      KYRON_MUSIC_CATALOGUE: 'false',
     };
   });
   afterEach(() => {
@@ -31,6 +32,17 @@ describe('music catalogue', () => {
     ]) {
       expect(() => checkMusic(clip)).toThrow();
     }
+  });
+
+  it('isolates public recordings and fails closed on conflicting flags', () => {
+    process.env.KYRON_MUSIC_CATALOGUE = 'true';
+    expect(availableMusic()).toEqual([]);
+    delete process.env.KYRON_MUSIC_PREVIEW;
+    expect(availableMusic().map((song) => song.id)).toEqual([4]);
+    expect(() => checkMusic('v1:0:0:1')).toThrow();
+    expect(() => checkMusic('v2:4:12:1')).not.toThrow();
+    process.env.KYRON_DISABLED_TRACKS = '4';
+    expect(() => checkMusic('v2:4:0:1')).toThrow();
   });
 
   it('enforces removal and the deployment flag', () => {
