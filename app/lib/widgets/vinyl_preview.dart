@@ -13,7 +13,11 @@ import 'dart:math' as math;
 
 import 'package:visibility_detector/visibility_detector.dart';
 import '../models/music_clip.dart';
-import 'app_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../providers/current_user_provider.dart';
+import 'kyron_app_bar.dart';
+import 'hairline.dart';
+import 'list_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter/services.dart';
@@ -129,81 +133,186 @@ class PreviewSong {
 }
 
 Future<PreviewSong?> chooseMusic(BuildContext context) {
-  var query = '';
-  Future<List<PreviewSong>> fetch() async {
-    if (!MusicClip.catalogue &&
-        (!MusicClip.enabled ||
-            const String.fromEnvironment('shots').isNotEmpty))
-      return PreviewSong.songs;
-    return ProviderScope.containerOf(context, listen: false)
-        .refresh(_catalogue.future);
+  final bundled = !MusicClip.catalogue &&
+      (!MusicClip.enabled || const String.fromEnvironment('shots').isNotEmpty);
+  final scope =
+      bundled ? null : ProviderScope.containerOf(context, listen: false);
+  final user = scope?.read(currentUserProvider).asData?.value.id;
+  return Navigator.of(context).push<PreviewSong>(MaterialPageRoute(
+    builder: (_) => _MusicPicker(
+      load: () =>
+          scope?.refresh(_catalogue.future) ?? Future.value(PreviewSong.songs),
+      historyKey: bundled
+          ? 'music.demo'
+          : user == null
+              ? null
+              : 'music.recent.$user',
+    ),
+  ));
+}
+
+class _MusicPicker extends StatefulWidget {
+  const _MusicPicker({required this.load, required this.historyKey});
+  final Future<List<PreviewSong>> Function() load;
+  final String? historyKey;
+
+  @override
+  State<_MusicPicker> createState() => _MusicPickerState();
+}
+
+class _MusicPickerState extends State<_MusicPicker> {
+  final _search = TextEditingController();
+  late Future<List<PreviewSong>> _songs = widget.load();
+  bool _recent = false;
+  List<String> _ids = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_history());
   }
 
-  final available = fetch();
-  return showModalBottomSheet<PreviewSong>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (context) => FutureBuilder<List<PreviewSong>>(
-        future: available,
-        builder: (context, snapshot) {
-          final songs = snapshot.data ??
-              (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
-          return StatefulBuilder(
-            builder: (context, update) => Padding(
-              padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewInsetsOf(context).bottom),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  const SheetHandle(),
-                  const ListTile(
-                      title: Text('Add music'),
-                      subtitle: Text('Choose a 30-second clip')),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: TextField(
-                      decoration:
-                          const InputDecoration(hintText: 'Search songs'),
-                      onChanged: (s) =>
-                          update(() => query = s.trim().toLowerCase()),
-                    ),
-                  ),
-                  if (snapshot.hasError)
-                    Text(MusicClip.catalogue
-                        ? 'Music catalogue unavailable'
-                        : 'Offline · Showing downloaded songs'),
-                  for (final song in songs)
-                    if (song.matches(query))
-                      ListTile(
-                        leading: _Sleeve(song, 44),
-                        title: Text(song.title, style: _titleStyle),
-                        subtitle:
-                            Text(song.artist, style: _artistStyle(context)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (song.timing != null)
-                              Text('LYRICS',
-                                  style:
-                                      Theme.of(context).textTheme.labelSmall),
-                            VinylPreview(
-                              key: ValueKey(song.id),
-                              clip: MusicClip(song.id),
-                              listenOnly: true,
-                            ),
-                          ],
-                        ),
-                        onTap: () => Navigator.pop(context, song),
-                      ),
-                  if (!songs.any((s) => s.matches(query)))
-                    const ListTile(title: Text('No songs found')),
-                ],
-              ),
-            ),
-          );
-        }),
-  );
+  Future<void> _history([int? selection]) async {
+    final key = widget.historyKey;
+    if (key == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ids = prefs.getStringList(key) ?? [];
+      if (selection != null) {
+        final updated = {'$selection', ...ids};
+        await prefs.setStringList(key, updated.take(30).toList());
+      } else if (mounted) {
+        setState(() => _ids = ids);
+      }
+    } catch (_) {
+      // History is optional. A storage failure must never block attaching music.
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: const KyronAppBar(title: Text('Add music')),
+        body: SafeArea(
+            top: false,
+            child: Column(children: [
+              Padding(
+                  padding: const EdgeInsets.all(SpacingTokens.space16),
+                  child: ListSearchField(
+                      controller: _search, hint: 'Search songs or artists')),
+              const Padding(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
+                  child: BrokenRuleLine()),
+              const SizedBox(height: SpacingTokens.space8),
+              ListChipRow(children: [
+                ListChip(
+                    label: 'All songs',
+                    selected: !_recent,
+                    onTap: () => setState(() => _recent = false)),
+                const SizedBox(width: SpacingTokens.space8),
+                ListChip(
+                    label: 'Recently used',
+                    selected: _recent,
+                    onTap: () => setState(() => _recent = true)),
+              ]),
+              const SizedBox(height: SpacingTokens.space8),
+              const RuleLine(),
+              Expanded(
+                  child: FutureBuilder<List<PreviewSong>>(
+                      future: _songs,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Center(
+                              child: CircularProgressIndicator());
+                        }
+                        final songs = snapshot.data ??
+                            (MusicClip.catalogue
+                                ? const <PreviewSong>[]
+                                : PreviewSong.songs);
+                        final byId = {
+                          for (final song in songs) song.id.toString(): song
+                        };
+                        final source = _recent
+                            ? _ids
+                                .map((id) => byId[id])
+                                .whereType<PreviewSong>()
+                            : songs;
+                        return Column(children: [
+                          if (snapshot.hasError)
+                            TextButton(
+                                onPressed: () =>
+                                    setState(() => _songs = widget.load()),
+                                child: Text(MusicClip.catalogue
+                                    ? 'Music unavailable · Retry'
+                                    : 'Showing downloaded songs · Retry')),
+                          if (songs.isNotEmpty || !snapshot.hasError)
+                            Expanded(
+                                child: ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _search,
+                                    builder: (context, value, _) {
+                                      final q = value.text.trim().toLowerCase();
+                                      final matches = source
+                                          .where((song) => song.matches(q))
+                                          .toList();
+                                      if (matches.isEmpty)
+                                        return Center(
+                                            child: Text(_recent && q.isEmpty
+                                                ? 'Songs you select will appear here'
+                                                : 'No songs found'));
+                                      return ListView.builder(
+                                          key: ValueKey(_recent),
+                                          keyboardDismissBehavior:
+                                              ScrollViewKeyboardDismissBehavior
+                                                  .onDrag,
+                                          itemCount: matches.length,
+                                          itemBuilder: (context, index) {
+                                            final song = matches[index];
+                                            return ListTile(
+                                              key: ValueKey(song.id),
+                                              leading: _Sleeve(song, 44),
+                                              title: Text(song.title,
+                                                  style: _titleStyle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis),
+                                              subtitle: Text(song.artist,
+                                                  style: _artistStyle(context),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis),
+                                              trailing: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if (song.timing != null)
+                                                      Text('LYRICS',
+                                                          style:
+                                                              Theme.of(context)
+                                                                  .textTheme
+                                                                  .labelSmall),
+                                                    VinylPreview(
+                                                        clip:
+                                                            MusicClip(song.id),
+                                                        resolved: song,
+                                                        listenOnly: true),
+                                                  ]),
+                                              onTap: () {
+                                                unawaited(_history(song.id));
+                                                Navigator.pop(context, song);
+                                              },
+                                            );
+                                          });
+                                    })),
+                        ]);
+                      })),
+            ])),
+      );
 }
 
 class _Sleeve extends StatelessWidget {
@@ -759,16 +868,44 @@ class _VinylPreviewState extends State<VinylPreview>
     if (widget.listenOnly) {
       return IconButton(
         tooltip: failed
-            ? 'Audio unavailable'
-            : playing
-                ? 'Pause'
-                : 'Preview',
+            ? 'Retry preview'
+            : _loading
+                ? 'Cancel loading'
+                : playing
+                    ? 'Pause'
+                    : 'Preview',
         onPressed: MusicClip.enabled ? _tap : null,
-        icon: Icon(failed
-            ? Iconsax.info_circle_copy
-            : playing
-                ? Iconsax.pause_copy
-                : Iconsax.play_copy),
+        icon: Stack(alignment: Alignment.center, children: [
+          if (_loading || ready)
+            SizedBox.square(
+                dimension: 34,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _position,
+                  builder: (context, samples, _) => CircularProgressIndicator(
+                    value: _loading
+                        ? null
+                        : (samples / _length).clamp(0.0, 1.0).toDouble(),
+                    strokeWidth: 2.5,
+                    strokeCap: StrokeCap.round,
+                    color: Theme.of(context).colorScheme.primary,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: .12),
+                    semanticsLabel:
+                        _loading ? 'Loading preview' : 'Preview progress',
+                  ),
+                )),
+          Icon(
+              failed
+                  ? Iconsax.info_circle_copy
+                  : _loading
+                      ? Iconsax.close_circle_copy
+                      : playing
+                          ? Iconsax.pause
+                          : Iconsax.play,
+              size: 20),
+        ]),
       );
     }
     final scheme = Theme.of(context).colorScheme;

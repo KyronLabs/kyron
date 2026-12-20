@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kyron_app/models/music_clip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,7 @@ void main() {
 
   testWidgets('only timed tracks have a badge and search filters results',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
     PreviewSong? picked;
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -54,5 +56,15 @@ void main() {
     await tester.tap(find.text('Sea glass'));
     await tester.pumpAndSettle();
     expect(picked, PreviewSong.songs[1]);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.text('Recently used'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sea glass'), findsOneWidget);
+    expect(find.text('Last bus to Osu'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(picked, isNull);
   });
 }
