@@ -18,6 +18,19 @@ function recording(
   };
 }
 
+function duru(id: number, title: string, file: string, waveform: string) {
+  const source = `https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/${file}.mp3`;
+  return {
+    id,
+    title,
+    artist: 'DURU-AI',
+    waveform,
+    lyrics: false,
+    lrc: '',
+    credit: `DURU-AI · ${source}\nCC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/\nMono excerpt · interactive scratching`,
+  };
+}
+
 export const recordings = [
   recording(
     100,
@@ -96,5 +109,65 @@ export const recordings = [
     'Merry Go',
     'USUAN1100731',
     '8977b968776789778a78886bdabcba9bacfeb8a6675995e7a978657668cba776877958ce897598775889a776877986a88b8a',
+  ),
+  duru(
+    115,
+    'Music from Code',
+    'duru-ai-ep2-music',
+    '666645555666653555777766466877766647999888887a9a8788899baa9899abab99989ceecddddafeeebdcdccededbddcfc',
+  ),
+  duru(
+    116,
+    'Arcade Vibe',
+    'duru-arcade-vibe',
+    '83aacebbeeebcfbbeeebcebbc893bcbbeeebcebbdbdb9fb6fbdb8fb7ceebcebbee93332233324cbbeeebcecbeedbcfcbeeba',
+  ),
+  duru(
+    117,
+    'Channel Surf',
+    'duru-rondo',
+    '2224acdedceeddfdfeecffdddeeeecfdceeededcfdcdedceddeedefdeefdea494673939468394858ddddeddfddefddfeefc7',
+  ),
+  duru(
+    118,
+    'Lo-Fi Radio Room',
+    'duru-roomscene-lofi',
+    '33433342437d98d6ca5bb6c89a8ac7aa6bb8d79a99b4ca7bb8d7a85465522232f8bb6db6da9b7bd5bcaba8e8bd7baba98ea9',
+  ),
+  duru(
+    119,
+    'Rhythm Game',
+    'hyak-ep1-rhythm',
+    '112234568accbbaccbeeffeeefeeeefffeeeeeeeffeeeefeeefeeeefffeefeeeefffeefeeeeffeeefefeeffee99a9a9a9998',
+  ),
+  duru(
+    120,
+    'Suika',
+    'hyak-ep3-suika',
+    '112234568abbbaabbbeeeeedefeeeeeeeeefeeeeeeeeeeeeeeeeeeeeeeeeffeeeeeeeefeeeeeeefefeeeeeefe999999a9998',
+  ),
+  duru(
+    121,
+    'Black Hole',
+    'hyak-ep4-blackhole',
+    'a999999acbcceeccc8b8b8b8c8b8b8b8c8b8b8b8c8b8b8b8fbdbdbebfbdbebebfbdbdbebfbdbdbeba9a9a9a9a9a9a9a9cbcd',
+  ),
+  duru(
+    122,
+    '2048',
+    'hyak-ep5-2048',
+    '11234459bbbbbbbbbbbbccceeeeeeeeeeeeeeeeeeeeeeeeeeefeeeeffffefeefffffeeffffffeefefffe9a8a8a898a8a8a8b',
+  ),
+  duru(
+    123,
+    'Galaxy Collision',
+    'hyak-ep6-galaxy',
+    '44455679bbccccccdccddddaaa9a9aaa9a9a9a99aaaaaaa9a9aaadfefefefefeffeeeeefffefefeeefee877887877677877b',
+  ),
+  duru(
+    124,
+    'Bullet-Hell Dodge',
+    'hyak-ep7-danmaku',
+    '2222222adedeeeeedeeeeedcccccccddcccbcbcbdccdcccccccddeeedeefeffefeeeedfefefefeeefeed584838383838383e',
   ),
 ];

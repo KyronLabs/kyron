@@ -1,4 +1,4 @@
-import { availableMusic, checkMusic } from './music';
+import { availableMusic, checkMusic, remoteMusic } from './music';
 
 describe('music catalogue', () => {
   const env = process.env;
@@ -43,6 +43,24 @@ describe('music catalogue', () => {
     expect(() => checkMusic('v2:4:12:1')).not.toThrow();
     process.env.KYRON_DISABLED_TRACKS = '4';
     expect(() => checkMusic('v2:4:0:1')).toThrow();
+  });
+
+  it('serves the instrumental clips without lyrics and honors removal', () => {
+    process.env.KYRON_MUSIC_PREVIEW = 'false';
+    process.env.KYRON_MUSIC_CATALOGUE = 'true';
+    const tracks = remoteMusic();
+    expect(new Set(tracks.map((t) => t.id)).size).toBe(tracks.length);
+    for (let id = 115; id <= 124; id++) {
+      const song = tracks.find((t) => t.id === id);
+      expect(song?.waveform).toMatch(/^[a-f0-9]{100}$/);
+      expect(song?.credit).toContain('CC0 1.0');
+      expect(song?.lyrics).toBe(false);
+      expect(() => checkMusic(`v3:${id}:30:0`)).not.toThrow();
+      expect(() => checkMusic(`v3:${id}:0:1`)).toThrow();
+    }
+    process.env.KYRON_DISABLED_TRACKS = '115,124';
+    expect(remoteMusic().some((t) => t.id === 115 || t.id === 124)).toBe(false);
+    expect(() => checkMusic('v3:115:0:0')).toThrow();
   });
 
   it('checks server tracks at publication and honors removal', () => {
