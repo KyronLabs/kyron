@@ -13,3 +13,7 @@ For an isolated Android candidate run `sh tool/prepare_music.sh catalogue` in a 
 Before expanding beyond this allowlist verify recording, composition, lyrics, artwork, territories, editing, scratching, offline storage and social sharing permissions for each recording version. Contract-restricted recordings require server checks at playback, expiring access and provider-specific usage reporting. Keep provider secrets on the API. Never infer licensed coverage from a matching title or a preview URL.
 
 LyricTimeline uses absolute milliseconds and end-exclusive UTF-16 ranges. Validate the recording version before ingest. Use line LRC for line timing, enhanced LRC for tagged segments, and explicit spans for syllables, characters or phrases. Untimed text must be an approved static excerpt. Do not fabricate karaoke timing.
+
+## Wikimedia Commons catalogue
+
+The API searches Wikimedia Commons audio and admits only CC0 or public-domain files with a duration of at least 30 seconds. Files marked as needing license review, MIDI files, and other licenses are excluded. The server stores the stable Commons page ID in `v4:<page-id>:<offset>` attachments; lyrics are not enabled for these recordings. Playback normalises the source to the same padded 60-second mono PCM used by bundled recordings and caches it under `KYRON_COMMONS_MUSIC_CACHE` (or the system temporary directory). License metadata is rechecked at publication and playback, and `KYRON_DISABLED_TRACKS` can revoke a page ID.

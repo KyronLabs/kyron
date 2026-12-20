@@ -20,6 +20,7 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **Find more cleared music.** Search Wikimedia Commons for CC0 and public-domain audio and attach a 30-second clip to posts and replies.
 
 ## [0.1.82] - 2026-12-19
 - **More music for posts and replies.** Choose from 13 new instrumentals by Kevin MacLeod and select your favourite 30 seconds.

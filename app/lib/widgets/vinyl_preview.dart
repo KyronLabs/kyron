@@ -37,7 +37,8 @@ TextStyle _artistStyle(BuildContext context) => TextStyle(
 
 class _ServerSong extends PreviewSong {
   _ServerSong(this.keyId, String title, this.artist, this.credit, this.bars,
-      this.timing)
+      this.timing,
+      {this.commons = false, this.limit = 30})
       : super(keyId, title, Colors.primaries[keyId % Colors.primaries.length],
             const []);
   final int keyId;
@@ -47,8 +48,40 @@ class _ServerSong extends PreviewSong {
   final String bars;
   @override
   final LyricTimeline? timing;
+  final bool commons;
   @override
-  int get limit => 30;
+  final int limit;
+}
+
+_ServerSong? _serverSong(Map row) {
+  final id = row['id'];
+  if (id is! int || id < 100 || id > 9999999999) return null;
+  final bars = row['waveform'];
+  if (bars is! String ||
+      (bars.isNotEmpty && !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))) {
+    return null;
+  }
+  final commons = row['commons'] == true;
+  final limit = row['limit'];
+  if (commons && (limit is! int || limit < 0 || limit > 30)) return null;
+  final lrc = row['lrc'];
+  if (commons && lrc is String && lrc.isNotEmpty) return null;
+  LyricTimeline? timeline;
+  if (lrc is String && lrc.isNotEmpty) {
+    try {
+      timeline = LyricTimeline.lrc(lrc, 60000);
+    } on FormatException {
+      timeline = null;
+    }
+  }
+  if (row['title'] is! String ||
+      row['artist'] is! String ||
+      row['credit'] is! String) {
+    return null;
+  }
+  return _ServerSong(
+      id, row['title'], row['artist'], row['credit'], bars, timeline,
+      commons: commons, limit: commons ? (limit as int) : 30);
 }
 
 final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
@@ -63,28 +96,24 @@ final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
         id < PreviewSong.songs.length &&
         (!MusicClip.catalogue || id == 4)) {
       result.add(PreviewSong.songs[id]);
-    } else if (id >= 100 && id < 100000000) {
-      final bars = row['waveform'];
-      if (bars is! String || !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))
-        continue;
-      final lrc = row['lrc'];
-      LyricTimeline? timeline;
-      if (lrc is String && lrc.isNotEmpty) {
-        try {
-          timeline = LyricTimeline.lrc(lrc, 60000);
-        } on FormatException {
-          timeline = null;
-        }
-      }
-      if (row['title'] is String &&
-          row['artist'] is String &&
-          row['credit'] is String) {
-        result.add(_ServerSong(
-            id, row['title'], row['artist'], row['credit'], bars, timeline));
-      }
+    } else {
+      final song = _serverSong(row);
+      if (song != null) result.add(song);
     }
   }
   return result;
+});
+
+final _remoteSong = FutureProvider.family<PreviewSong?, int>((ref, id) async {
+  final api = ref.watch(apiClientProvider);
+  try {
+    final res = await api.dio.get<Map<String, dynamic>>(
+        '/feed/music/commons/$id');
+    final song = _serverSong(res.data ?? <String, dynamic>{});
+    return song?.commons ? song : null;
+  } catch (_) {
+    return null;
+  }
 });
 
 class PreviewSong {
@@ -100,6 +129,7 @@ class PreviewSong {
       : id < 2
           ? 'Kyron'
           : 'Kevin MacLeod';
+  bool get commons => false;
   bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
   int get limit => MusicClip.limits[id];
   static const songs = [
@@ -130,6 +160,7 @@ class PreviewSong {
 
 Future<PreviewSong?> chooseMusic(BuildContext context) {
   var query = '';
+  Future<List<PreviewSong>>? search;
   Future<List<PreviewSong>> fetch() async {
     if (!MusicClip.catalogue &&
         (!MusicClip.enabled ||
@@ -137,6 +168,19 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
       return PreviewSong.songs;
     return ProviderScope.containerOf(context, listen: false)
         .refresh(_catalogue.future);
+  }
+
+  Future<List<PreviewSong>> searchCommons(String term) async {
+    final api = ProviderScope.containerOf(context, listen: false)
+        .read(apiClientProvider);
+    final res = await api.dio.get<List<dynamic>>('/feed/music/commons',
+        queryParameters: {'q': term});
+    final result = <PreviewSong>[];
+    for (final row in res.data?.whereType<Map>() ?? const <Map>[]) {
+      final song = _serverSong(row);
+      if (song?.commons == true) result.add(song!);
+    }
+    return result;
   }
 
   final available = fetch();
@@ -149,8 +193,28 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
         builder: (context, snapshot) {
           final songs = snapshot.data ??
               (MusicClip.catalogue ? const <PreviewSong>[] : PreviewSong.songs);
-          return StatefulBuilder(
-            builder: (context, update) => Padding(
+          return StatefulBuilder(builder: (context, update) {
+            Widget tile(PreviewSong song) => ListTile(
+                  leading: _Sleeve(song, 44),
+                  title: Text(song.title, style: _titleStyle),
+                  subtitle: Text(song.artist, style: _artistStyle(context)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (song.timing != null)
+                        Text('LYRICS',
+                            style: Theme.of(context).textTheme.labelSmall),
+                      VinylPreview(
+                        key: ValueKey(song.id),
+                        clip: MusicClip(song.id, commons: song.commons),
+                        listenOnly: true,
+                        resolved: song,
+                      ),
+                    ],
+                  ),
+                  onTap: () => Navigator.pop(context, song),
+                );
+            return Padding(
               padding: EdgeInsets.only(
                   bottom: MediaQuery.viewInsetsOf(context).bottom),
               child: ListView(
@@ -165,8 +229,15 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                     child: TextField(
                       decoration:
                           const InputDecoration(hintText: 'Search songs'),
-                      onChanged: (s) =>
-                          update(() => query = s.trim().toLowerCase()),
+                      onChanged: (s) {
+                        final term = s.trim();
+                        update(() {
+                          query = term.toLowerCase();
+                          search = term.isEmpty || !MusicClip.enabled
+                              ? null
+                              : searchCommons(term);
+                        });
+                      },
                     ),
                   ),
                   if (snapshot.hasError)
@@ -174,34 +245,34 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
                         ? 'Music catalogue unavailable'
                         : 'Offline · Showing downloaded songs'),
                   for (final song in songs)
-                    if (song.matches(query))
-                      ListTile(
-                        leading: _Sleeve(song, 44),
-                        title: Text(song.title, style: _titleStyle),
-                        subtitle:
-                            Text(song.artist, style: _artistStyle(context)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (song.timing != null)
-                              Text('LYRICS',
-                                  style:
-                                      Theme.of(context).textTheme.labelSmall),
-                            VinylPreview(
-                              key: ValueKey(song.id),
-                              clip: MusicClip(song.id),
-                              listenOnly: true,
-                            ),
-                          ],
-                        ),
-                        onTap: () => Navigator.pop(context, song),
-                      ),
-                  if (!songs.any((s) => s.matches(query)))
+                    if (song.matches(query)) tile(song),
+                  if (search != null)
+                    FutureBuilder<List<PreviewSong>>(
+                        future: search,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return const ListTile(
+                                title: Text('Searching Wikimedia Commons…'));
+                          }
+                          if (snapshot.hasError) {
+                            return const ListTile(
+                                title: Text('Music catalogue unavailable'));
+                          }
+                          final found = snapshot.data ?? const <PreviewSong>[];
+                          return Column(children: [
+                            for (final song in found)
+                              if (song.matches(query)) tile(song),
+                            if (!found.any((s) => s.matches(query)))
+                              const ListTile(title: Text('No songs found')),
+                          ]);
+                        }),
+                  if (search == null && !songs.any((s) => s.matches(query)))
                     const ListTile(title: Text('No songs found')),
                 ],
               ),
-            ),
-          );
+            );
+          });
         }),
   );
 }
@@ -636,8 +707,8 @@ class _VinylPreviewState extends State<VinylPreview>
   }
 
   void change(int seconds, bool show) {
-    widget.onChanged
-        ?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
+    widget.onChanged?.call(MusicClip(widget.song.id,
+        offset: seconds, lyrics: show, commons: widget.song.commons));
   }
 
   Future<void> poll() async {
@@ -736,23 +807,30 @@ class _VinylPreviewState extends State<VinylPreview>
   Widget build(BuildContext context) {
     if (widget.clip.remote && widget.resolved == null) {
       return Consumer(builder: (context, ref, _) {
-        final catalog = ref.watch(_catalogue);
-        final song = catalog.asData?.value
-            .where((s) => s.id == widget.clip.track)
-            .firstOrNull;
-        if (song == null) {
-          if (catalog.isLoading) return const SizedBox(height: 48);
-          return TextButton(
-              onPressed: () => ref.invalidate(_catalogue),
-              child: const Text('Music unavailable · Retry'));
-        }
-        return VinylPreview(
-            key: ValueKey(song.id),
+        Widget preview(PreviewSong resolved) => VinylPreview(
+            key: ValueKey(resolved.id),
             clip: widget.clip,
             autoplay: widget.autoplay,
             listenOnly: widget.listenOnly,
             onChanged: widget.onChanged,
-            resolved: song);
+            resolved: resolved);
+        final catalog = ref.watch(_catalogue);
+        final song = catalog.asData?.value
+            .where((s) => s.id == widget.clip.track)
+            .firstOrNull;
+        if (song != null) return preview(song);
+        final remote = ref.watch(_remoteSong(widget.clip.track));
+        final resolved = remote.asData?.value;
+        if (resolved != null) return preview(resolved);
+        if (catalog.isLoading || remote.isLoading) {
+          return const SizedBox(height: 48);
+        }
+        return TextButton(
+            onPressed: () {
+              ref.invalidate(_catalogue);
+              ref.invalidate(_remoteSong(widget.clip.track));
+            },
+            child: const Text('Music unavailable · Retry'));
       });
     }
     final song = widget.song;
@@ -1146,11 +1224,12 @@ class _Wave extends CustomPainter {
   ];
   @override
   void paint(Canvas canvas, Size size) {
+    final bars =
+        song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
+    if (bars.isEmpty) return;
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = size.width / 160;
-    final bars =
-        song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
     for (int i = 0; i < bars.length; i++) {
       final t = (i + .5) / bars.length;
       final time = t * (song.limit + 30);

@@ -1,6 +1,11 @@
 import { createReadStream } from 'node:fs';
-import { NotFoundException, StreamableFile } from '@nestjs/common';
-import { availableMusic, remoteMusic } from './music';
+import {
+  NotFoundException,
+  ServiceUnavailableException,
+  StreamableFile,
+} from '@nestjs/common';
+import { availableMusic, remoteMusic, remoteMusicEnabled } from './music';
+import { commonsMusic, commonsPcm, searchCommonsMusic } from './commons-music';
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -39,11 +44,47 @@ import type { AuthRequest } from '../../common/types/auth-request';
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
 
+  @Get('music/commons')
+  async commons(@Query('q') query?: string) {
+    if (!remoteMusicEnabled()) return [];
+    try {
+      return await searchCommonsMusic(typeof query === 'string' ? query : '');
+    } catch {
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
+
+  @Get('music/commons/:id')
+  async commonsTrack(@Param('id') id: string) {
+    if (!remoteMusicEnabled()) throw new NotFoundException();
+    try {
+      const track = await commonsMusic(id);
+      if (!track) throw new NotFoundException();
+      return track;
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
+
   @Get('music/:id/audio')
-  audio(@Param('id') id: string) {
+  async audio(@Param('id') id: string) {
     const track = remoteMusic().find((item) => String(item.id) === id);
-    if (!track) throw new NotFoundException();
-    return new StreamableFile(createReadStream(`music/${track.id}.pcm`), {
+    if (track) {
+      return new StreamableFile(createReadStream(`music/${track.id}.pcm`), {
+        type: 'application/octet-stream',
+        length: 2880000,
+      });
+    }
+    if (!remoteMusicEnabled()) throw new NotFoundException();
+    let path: string | null;
+    try {
+      path = await commonsPcm(id);
+    } catch {
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+    if (!path) throw new NotFoundException();
+    return new StreamableFile(createReadStream(path), {
       type: 'application/octet-stream',
       length: 2880000,
     });

@@ -411,7 +411,7 @@ export class FeedService {
     if (input.note?.format?.length) {
       validateNoteFormat(input.note);
     }
-    checkMusic(input.music);
+    await checkMusic(input.music);
     if (
       input.music &&
       (poll || media.some((item) => item.kind === MediaKind.VOICE))
@@ -2376,7 +2376,7 @@ export class FeedService {
         `A comment can carry at most ${FeedService.maxCommentMedia} attachments.`,
       );
     }
-    checkMusic(music);
+    await checkMusic(music);
     if (music && media.some((item) => item.kind === MediaKind.VOICE)) {
       throw new BadRequestException('Invalid music attachment.');
     }
