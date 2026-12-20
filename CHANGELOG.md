@@ -20,6 +20,7 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **Music posts.** Preview reviewed Wikimedia Commons recordings directly on Android and attach a 30-second clip to a post or reply.
 
 ## [0.1.76] - 2026-12-15
 - **Voice posts and messages.** Pause and continue a recording, then tap Stop to listen before you share it.
