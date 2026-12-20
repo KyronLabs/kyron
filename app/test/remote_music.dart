@@ -11,6 +11,33 @@ import 'package:kyron_app/widgets/vinyl_preview.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 void main() {
+  testWidgets('preview shows loading then tracks playback and pause',
+      (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('so.kyron.app/vinyl'), (call) async {
+      if (call.method == 'state') return [360000, true, true, false];
+      return null;
+    });
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+      body: VinylPreview(clip: MusicClip(4), listenOnly: true),
+    )));
+    await tester.tap(find.byTooltip('Preview'));
+    await tester.pump();
+    final ring = find.byType(CircularProgressIndicator);
+    expect(tester.widget<CircularProgressIndicator>(ring).value, isNull);
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump();
+    expect(tester.widget<CircularProgressIndicator>(ring).value, .5);
+    await tester.tap(find.byTooltip('Pause'));
+    await tester.pump();
+    expect(find.byTooltip('Preview'), findsOneWidget);
+    expect(tester.widget<CircularProgressIndicator>(ring).value, .5);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('remote post fetches only metadata until tapped', (tester) async {
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
     final api = ApiClient()..dio.interceptors.clear();
