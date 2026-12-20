@@ -104,9 +104,10 @@ describe('Commons music', () => {
     );
     const calls = fetcher.mock.calls as unknown as [URL][];
     const url = calls[0][0];
+    expect(url.href).not.toContain('blue');
     expect(url.hostname).toBe('commons.wikimedia.org');
     expect(url.searchParams.get('gsrsearch')).toBe(
-      'filetype:audio music incategory:CC-Zero blue',
+      'filetype:audio music incategory:CC-Zero',
     );
   });
 

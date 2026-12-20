@@ -255,7 +255,7 @@ function discoverPages(url: URL, fetcher: typeof fetch) {
     if (searches.get(key)?.job === job) searches.delete(key);
     throw error;
   });
-  searches.set(key, { until: Date.now() + 30000, job });
+  searches.set(key, { until: Date.now() + 900000, job });
   return job;
 }
 
@@ -267,35 +267,50 @@ export async function searchCommonsMusic(
   const url = new URL(API);
   url.searchParams.set('action', 'query');
   url.searchParams.set('format', 'json');
-  if (process.env.KYRON_MUSIC_PREVIEW !== 'true' || term === 'music') {
-    url.searchParams.set('pageids', [...approved.keys()].join('|'));
-  } else {
-    url.searchParams.set('generator', 'search');
-    url.searchParams.set(
-      'gsrsearch',
-      `filetype:audio music incategory:CC-Zero ${term}`,
-    );
-    url.searchParams.set('gsrnamespace', '6');
-    url.searchParams.set('gsrlimit', '20');
-  }
   url.searchParams.set('prop', 'imageinfo');
   url.searchParams.set('iiprop', 'url|size|sha1|mime|extmetadata');
-  const data = await discoverPages(url, fetcher);
+  const requests: Promise<CommonsResponse>[] = [];
+  if (
+    process.env.KYRON_MUSIC_PREVIEW === 'true' &&
+    process.env.KYRON_MUSIC_CATALOGUE !== 'true'
+  ) {
+    const sample = new URL(url);
+    sample.searchParams.set('generator', 'search');
+    sample.searchParams.set(
+      'gsrsearch',
+      'filetype:audio music incategory:CC-Zero',
+    );
+    sample.searchParams.set('gsrnamespace', '6');
+    sample.searchParams.set('gsrlimit', '40');
+    requests.push(discoverPages(sample, fetcher));
+  }
+  url.searchParams.set('pageids', [...approved.keys()].join('|'));
+  requests.unshift(discoverPages(url, fetcher));
+  const results = await Promise.allSettled(requests);
+  const pages = new Map<number, CommonsPage>();
+  for (const result of results) {
+    if (result.status === 'rejected') continue;
+    for (const page of Object.values(result.value.query?.pages ?? {})) {
+      if (page.pageid && !pages.has(page.pageid)) pages.set(page.pageid, page);
+    }
+  }
   const tracks: HostedTrack[] = [];
-  for (const page of Object.values(data.query?.pages ?? {})) {
+  for (const page of pages.values()) {
     const source = parsePage(page);
     if (!source || disabled(source.id)) continue;
 
     tracks.push(source);
   }
-  return tracks
+  const matches = tracks
     .filter(
       (t) =>
         term === 'music' ||
-        process.env.KYRON_MUSIC_PREVIEW === 'true' ||
         (t.title + ' ' + t.artist).toLowerCase().includes(term.toLowerCase()),
     )
     .slice(0, 12);
+  if (!matches.length && results.some((r) => r.status === 'rejected'))
+    throw new Error('Commons API unavailable.');
+  return matches;
 }
 
 export async function commonsMusic(
