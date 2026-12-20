@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/music_clip.dart';
+
 /// Only trusted adapters can supply delivery hosts. Never share Kyron's
 /// authenticated HTTP client or follow a redirect to a different host.
 class MusicDelivery {
@@ -13,20 +15,21 @@ class MusicDelivery {
   final int size;
   final String digest;
 
-  static const _hosts = {'commons': 'upload.wikimedia.org'};
   static MusicDelivery? parse(Map row) {
+    final provider = MusicProvider.named(row['provider']);
+    if (provider == null) return null;
     final raw = row['url'];
     final uri = raw is String ? Uri.tryParse(raw) : null;
     final size = row['bytes'];
     final digest = row['sha1'];
     if (uri == null ||
         uri.scheme != 'https' ||
-        uri.host != _hosts[row['provider']] ||
+        uri.host != provider.host ||
         uri.port != 443 ||
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
-        !uri.path.startsWith('/wikipedia/commons/') ||
+        !uri.path.startsWith(provider.path) ||
         size is! int ||
         size < 1 ||
         size > 8388608 ||

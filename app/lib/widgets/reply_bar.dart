@@ -218,7 +218,7 @@ class ReplyBar extends StatelessWidget {
                     final selected = await chooseMusic(context);
                     if (context.mounted && selected != null) {
                       onMusic!(
-                          MusicClip(selected.id, commons: selected.commons));
+                          MusicClip(selected.id, provider: selected.provider));
                     }
                   },
                 ),

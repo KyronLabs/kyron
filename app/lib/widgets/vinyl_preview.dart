@@ -42,7 +42,7 @@ TextStyle _artistStyle(BuildContext context) => TextStyle(
 
 class _ServerSong extends PreviewSong {
   _ServerSong(this.keyId, String title, this.artist, this.credit, this.bars,
-      this.timing, {this.commons = false, this.limit = 30})
+      this.timing, {this.provider, this.limit = 30})
       : super(keyId, title, Colors.primaries[keyId % Colors.primaries.length],
             const []);
   final int keyId;
@@ -52,7 +52,7 @@ class _ServerSong extends PreviewSong {
   final String bars;
   @override
   final LyricTimeline? timing;
-  final bool commons;
+  final MusicProvider? provider;
   @override
   final int limit;
 }
@@ -65,11 +65,14 @@ _ServerSong? _serverSong(Map row) {
       (bars.isNotEmpty && !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))) {
     return null;
   }
-  final commons = row['provider'] == 'commons';
+  final provider = MusicProvider.named(row['provider']);
+  final hosted = provider != null;
+  if (!hosted && (row['provider'] != null || id > 99999999 || bars.isEmpty))
+    return null;
   final limit = row['limit'];
-  if (commons && (limit is! int || limit < 0 || limit > 30)) return null;
+  if (hosted && (limit is! int || limit < 0 || limit > 30)) return null;
   final lrc = row['lrc'];
-  if (commons && lrc is String && lrc.isNotEmpty) return null;
+  if (hosted && lrc is String && lrc.isNotEmpty) return null;
   LyricTimeline? timeline;
   if (lrc is String && lrc.isNotEmpty) {
     try {
@@ -85,7 +88,7 @@ _ServerSong? _serverSong(Map row) {
   }
   return _ServerSong(
       id, row['title'], row['artist'], row['credit'], bars, timeline,
-      commons: commons, limit: commons ? (limit as int) : 30);
+      provider: provider, limit: hosted ? (limit as int) : 30);
 }
 
 final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
@@ -108,14 +111,17 @@ final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
   return result;
 });
 
-final _remoteSong =
-    FutureProvider.autoDispose.family<PreviewSong?, int>((ref, id) async {
+final _remoteSong = FutureProvider.autoDispose
+    .family<PreviewSong?, (MusicProvider, int)>((ref, key) async {
+  final (provider, id) = key;
   final api = ref.watch(apiClientProvider);
   try {
-    final res = await api.dio
-        .get<Map<String, dynamic>>('/feed/music/providers/commons/$id');
+    final res =
+        await api.dio.get<Map<String, dynamic>>('${provider.endpoint}/$id');
     final song = _serverSong(res.data ?? <String, dynamic>{});
-    return song != null && song.commons && song.id == id ? song : null;
+    return song != null && song.provider == provider && song.id == id
+        ? song
+        : null;
   } catch (_) {
     return null;
   }
@@ -134,8 +140,9 @@ class PreviewSong {
       : id < 2
           ? 'Kyron'
           : 'Kevin MacLeod';
-  bool get commons => false;
-  String get identity => commons ? 'commons:$id' : id.toString();
+  MusicProvider? get provider => null;
+  bool get hosted => provider != null;
+  String get identity => hosted ? '${provider!.name}:$id' : id.toString();
   bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
   int get limit => MusicClip.limits[id];
   static const songs = [
@@ -177,17 +184,21 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
       discover: scope == null
           ? null
           : (term, cancel) async {
-              final response = await scope
-                  .read(apiClientProvider)
-                  .dio
-                  .get<List<dynamic>>('/feed/music/providers/commons',
-                      queryParameters: {'q': term}, cancelToken: cancel);
-              return (response.data ?? [])
-                  .whereType<Map>()
-                  .map(_serverSong)
-                  .whereType<_ServerSong>()
-                  .where((s) => s.commons)
-                  .toList();
+              final groups =
+                  await Future.wait(MusicProvider.values.map((provider) async {
+                final response = await scope
+                    .read(apiClientProvider)
+                    .dio
+                    .get<List<dynamic>>(provider.endpoint,
+                        queryParameters: {'q': term}, cancelToken: cancel);
+                return (response.data ?? [])
+                    .whereType<Map>()
+                    .map(_serverSong)
+                    .whereType<_ServerSong>()
+                    .where((s) => s.provider == provider)
+                    .toList();
+              }));
+              return groups.expand((g) => g).toList();
             },
       historyKey: bundled
           ? 'music.demo'
@@ -223,7 +234,7 @@ class _MusicPickerState extends State<_MusicPicker> {
   void _lookup() {
     final load = widget.discover;
     final term = _search.text.trim().toLowerCase();
-    if (load == null || term == _term) return;
+    if (_recent || load == null || term == _term) return;
     _term = term;
     _delay?.cancel();
     _request?.cancel();
@@ -242,7 +253,7 @@ class _MusicPickerState extends State<_MusicPicker> {
         setState(() {
           _results = rows;
           for (final song in rows) {
-            _found[song.identity] = song;
+            if (_ids.contains(song.identity)) _found[song.identity] = song;
           }
           _busy = false;
         });
@@ -275,21 +286,31 @@ class _MusicPickerState extends State<_MusicPicker> {
         await prefs.setStringList(key, updated.take(30).toList());
       } else if (mounted) {
         setState(() => _ids = ids);
-        if (widget.discover != null) {
-          final pending = ids.where((id) => id.startsWith('commons:')).take(30);
-          for (final key in pending) {
-            if (!mounted) return;
-            final id = int.tryParse(key.substring(8));
-            if (id == null || _found.containsKey(key)) continue;
-            final result =
-                await ProviderScope.containerOf(context, listen: false)
-                    .read(_remoteSong(id).future);
-            if (mounted && result != null) setState(() => _found[key] = result);
-          }
-        }
+        await _restoreRecent();
       }
     } catch (_) {
       // History is optional. A storage failure must never block attaching music.
+    }
+  }
+
+  bool _restoring = false;
+  Future<void> _restoreRecent() async {
+    if (_restoring || !_recent || widget.discover == null) return;
+    _restoring = true;
+    try {
+      for (final key in _ids.take(30)) {
+        if (!mounted || !_recent) return;
+        final parts = key.split(':');
+        if (parts.length != 2 || _found.containsKey(key)) continue;
+        final provider = MusicProvider.named(parts.first);
+        final id = int.tryParse(parts.last);
+        if (provider == null || id == null) continue;
+        final result = await ProviderScope.containerOf(context, listen: false)
+            .read(_remoteSong((provider, id)).future);
+        if (mounted && result != null) setState(() => _found[key] = result);
+      }
+    } finally {
+      _restoring = false;
     }
   }
 
@@ -320,12 +341,18 @@ class _MusicPickerState extends State<_MusicPicker> {
                 ListChip(
                     label: 'All songs',
                     selected: !_recent,
-                    onTap: () => setState(() => _recent = false)),
+                    onTap: () {
+                      setState(() => _recent = false);
+                      _lookup();
+                    }),
                 const SizedBox(width: SpacingTokens.space8),
                 ListChip(
                     label: 'Recently used',
                     selected: _recent,
-                    onTap: () => setState(() => _recent = true)),
+                    onTap: () {
+                      setState(() => _recent = true);
+                      unawaited(_restoreRecent());
+                    }),
               ]),
               const SizedBox(height: SpacingTokens.space8),
               const RuleLine(),
@@ -378,7 +405,7 @@ class _MusicPickerState extends State<_MusicPicker> {
                                       final matches = source
                                           .where((song) =>
                                               song.matches(q) ||
-                                              (!_recent && song.commons))
+                                              (!_recent && song.hosted))
                                           .toList();
                                       if (matches.isEmpty && _busy && !_recent)
                                         return const Center(
@@ -421,8 +448,8 @@ class _MusicPickerState extends State<_MusicPicker> {
                                                                   .labelSmall),
                                                     VinylPreview(
                                                         clip: MusicClip(song.id,
-                                                            commons:
-                                                                song.commons),
+                                                            provider:
+                                                                song.provider),
                                                         resolved: song,
                                                         listenOnly: true),
                                                   ]),
@@ -775,16 +802,16 @@ class _VinylPreviewState extends State<VinylPreview>
     try {
       final api = ProviderScope.containerOf(context, listen: false)
           .read(apiClientProvider);
-      if (widget.clip.commons) {
+      if (widget.clip.provider != null) {
         final id = widget.clip.track;
         final res = await api.dio.get<Map<String, dynamic>>(
-            '/feed/music/providers/commons/$id',
+            '${widget.clip.provider!.endpoint}/$id',
             cancelToken: cancel);
         final row = res.data ?? <String, dynamic>{};
         final track = _serverSong(row);
         final delivery = MusicDelivery.parse(row);
         if (track == null ||
-            !track.commons ||
+            track.provider != widget.clip.provider ||
             track.id != id ||
             track.limit < offset ||
             delivery == null) throw const FormatException();
@@ -890,7 +917,7 @@ class _VinylPreviewState extends State<VinylPreview>
 
   void change(int seconds, bool show) {
     widget.onChanged?.call(MusicClip(widget.song.id,
-        offset: seconds, lyrics: show, commons: widget.song.commons));
+        offset: seconds, lyrics: show, provider: widget.song.provider));
   }
 
   Future<void> poll() async {
@@ -996,8 +1023,9 @@ class _VinylPreviewState extends State<VinylPreview>
             listenOnly: widget.listenOnly,
             onChanged: widget.onChanged,
             resolved: resolved);
-        if (widget.clip.commons) {
-          final result = ref.watch(_remoteSong(widget.clip.track));
+        if (widget.clip.provider != null) {
+          final result = ref
+              .watch(_remoteSong((widget.clip.provider!, widget.clip.track)));
           final song = result.asData?.value;
           if (song != null && offset <= song.limit) return preview(song);
           if (result.isLoading) return const SizedBox(height: 48);
@@ -1011,8 +1039,9 @@ class _VinylPreviewState extends State<VinylPreview>
         }
         return TextButton(
             onPressed: () {
-              if (widget.clip.commons) {
-                ref.invalidate(_remoteSong(widget.clip.track));
+              if (widget.clip.provider != null) {
+                ref.invalidate(
+                    _remoteSong((widget.clip.provider!, widget.clip.track)));
               } else {
                 ref.invalidate(_catalogue);
               }
@@ -1254,11 +1283,11 @@ class _VinylPreviewState extends State<VinylPreview>
                                       painter: _Wave(
                                           song, offset, scheme.onSurface)))),
                           Slider(
-                            activeColor: song.commons
+                            activeColor: song.hosted
                                 ? scheme.primary
                                 : Colors.transparent,
                             inactiveColor:
-                                song.commons ? null : Colors.transparent,
+                                song.hosted ? null : Colors.transparent,
                             thumbColor: scheme.onSurface,
                             value: offset.toDouble(),
                             max: song.limit.toDouble(),

@@ -15,6 +15,7 @@ interface CommonsPage {
 }
 
 interface CommonsResponse {
+  error?: unknown;
   query?: { pages?: Record<string, CommonsPage> };
 }
 
@@ -140,7 +141,7 @@ function parsePage(page: CommonsPage): HostedTrack | null {
     .replace(/^File:/i, '')
     .replace(/\.(ogg|oga|mp3|flac)$/i, '')
     .replace(/_/g, ' ');
-  if (!title) return null;
+  if (!title || /^stem \d+ from /i.test(title)) return null;
 
   const artist =
     metadata(page, 'Artist') ||
@@ -208,7 +209,11 @@ async function fetchJson(
     response.body?.cancel().catch(() => undefined);
     throw new Error(`Commons answered ${response.status}.`);
   }
-  return JSON.parse(await readCapped(response, 2_000_000)) as CommonsResponse;
+  const data = JSON.parse(
+    await readCapped(response, 2_000_000),
+  ) as CommonsResponse;
+  if (data.error) throw new Error('Commons API unavailable.');
+  return data;
 }
 
 async function sourceById(
@@ -233,6 +238,27 @@ async function sourceById(
   return source;
 }
 
+// Coalesce identical searches. Only metadata is retained. Never cache playback
+// or publication checks, and apply the removal list after every cache hit.
+const searches = new Map<
+  string,
+  { until: number; job: Promise<CommonsResponse> }
+>();
+function discoverPages(url: URL, fetcher: typeof fetch) {
+  if (fetcher !== fetch) return fetchJson(url, fetcher);
+  const key = url.href;
+  const hit = searches.get(key);
+  if (hit && hit.until > Date.now()) return hit.job;
+  if (searches.size >= 12)
+    searches.delete(searches.keys().next().value as string);
+  const job = fetchJson(url, fetcher).catch((error: unknown) => {
+    if (searches.get(key)?.job === job) searches.delete(key);
+    throw error;
+  });
+  searches.set(key, { until: Date.now() + 30000, job });
+  return job;
+}
+
 export async function searchCommonsMusic(
   query: string,
   fetcher: typeof fetch = fetch,
@@ -247,14 +273,14 @@ export async function searchCommonsMusic(
     url.searchParams.set('generator', 'search');
     url.searchParams.set(
       'gsrsearch',
-      `filetype:audio music${term === 'music' ? '' : ` ${term}`}`,
+      `filetype:audio music incategory:CC-Zero ${term}`,
     );
     url.searchParams.set('gsrnamespace', '6');
     url.searchParams.set('gsrlimit', '20');
   }
   url.searchParams.set('prop', 'imageinfo');
   url.searchParams.set('iiprop', 'url|size|sha1|mime|extmetadata');
-  const data = await fetchJson(url, fetcher);
+  const data = await discoverPages(url, fetcher);
   const tracks: HostedTrack[] = [];
   for (const page of Object.values(data.query?.pages ?? {})) {
     const source = parsePage(page);

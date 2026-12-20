@@ -54,6 +54,15 @@ describe('Commons music', () => {
   afterEach(() => {
     process.env = env;
   });
+  it('surfaces upstream search errors instead of an empty result', async () => {
+    await expect(
+      searchCommonsMusic('rain', () =>
+        Promise.resolve(
+          response({ error: { code: 'cirrussearch-too-busy-error' } }),
+        ),
+      ),
+    ).rejects.toThrow('Commons API unavailable');
+  });
   it('returns only cleared, full-length audio', async () => {
     const fetcher = jest.fn().mockResolvedValue(
       response({
@@ -96,7 +105,9 @@ describe('Commons music', () => {
     const calls = fetcher.mock.calls as unknown as [URL][];
     const url = calls[0][0];
     expect(url.hostname).toBe('commons.wikimedia.org');
-    expect(url.searchParams.get('gsrsearch')).toBe('filetype:audio music blue');
+    expect(url.searchParams.get('gsrsearch')).toBe(
+      'filetype:audio music incategory:CC-Zero blue',
+    );
   });
 
   it('rejects swapped files, unreviewed public tracks and oversized audio', async () => {

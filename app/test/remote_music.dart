@@ -61,7 +61,7 @@ void main() {
         child: MaterialApp(
             home: Scaffold(
                 body: VinylPreview(
-                    clip: const MusicClip(101, commons: true),
+                    clip: const MusicClip(101, provider: MusicProvider.commons),
                     onChanged: (_) {})))));
     await tester.pumpAndSettle();
     expect(paths, ['/feed/music/providers/commons/101']);

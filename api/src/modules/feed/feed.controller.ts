@@ -7,9 +7,6 @@ import {
 import { availableMusic, remoteMusic, remoteMusicEnabled } from './music';
 import { commonsProvider } from './commons-music';
 import type { MusicProvider } from './music-provider';
-const providers = new Map<string, MusicProvider>([
-  ['commons', commonsProvider],
-]);
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -38,6 +35,10 @@ import { RecordViewDto } from './dto/record-view.dto';
 import { RecordImpressionsDto } from './dto/record-impressions.dto';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
+
+const providers = new Map<string, MusicProvider>([
+  ['commons', commonsProvider],
+]);
 
 @Controller('feed')
 // Every route is guarded. Creating a post was previously open, and took the

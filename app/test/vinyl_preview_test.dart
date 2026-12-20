@@ -24,7 +24,8 @@ void main() {
     }
   });
   test('Commons clips round trip without lyrics', () {
-    const clip = MusicClip(91000001, offset: 15, commons: true);
+    const clip =
+        MusicClip(91000001, offset: 15, provider: MusicProvider.commons);
     expect(clip.toJson(), 'v4:91000001:15');
     expect(clip.remote, isTrue);
     expect(MusicClip.read('v4:91000001:15')?.toJson(), clip.toJson());

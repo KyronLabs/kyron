@@ -1,12 +1,22 @@
 import 'package:flutter/foundation.dart';
 
+enum MusicProvider {
+  commons('v4', 'upload.wikimedia.org', '/wikipedia/commons/');
+
+  const MusicProvider(this.version, this.host, this.path);
+  final String version, host, path;
+  String get endpoint => '/feed/music/providers/$name';
+  static MusicProvider? named(Object? key) =>
+      values.where((p) => p.name == key).firstOrNull;
+}
+
 /// An immutable recording ID, never a URL or user-supplied audio.
 class MusicClip {
   const MusicClip(
     this.track, {
     this.offset = 0,
     this.lyrics = false,
-    this.commons = false,
+    this.provider,
   });
 
   static const catalogue = bool.fromEnvironment('KYRON_MUSIC_CATALOGUE');
@@ -20,11 +30,11 @@ class MusicClip {
   final int track;
   final int offset;
   final bool lyrics;
-  final bool commons;
+  final MusicProvider? provider;
 
-  bool get remote => commons || track >= 100;
+  bool get remote => provider != null || track >= 100;
   String toJson() {
-    if (commons) return 'v4:$track:$offset';
+    if (provider != null) return '${provider!.version}:$track:$offset';
     return remote
         ? 'v3:$track:$offset:${lyrics ? 1 : 0}'
         : 'v${track < 2 ? 1 : 2}:$track:$offset:${lyrics ? 1 : 0}';
@@ -38,7 +48,7 @@ class MusicClip {
           .firstMatch(value);
       if (commons != null)
         return MusicClip(int.parse(commons[1]!),
-            offset: int.parse(commons[2]!), commons: true);
+            offset: int.parse(commons[2]!), provider: MusicProvider.commons);
       final remote =
           RegExp(r'^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$')
               .firstMatch(value);
