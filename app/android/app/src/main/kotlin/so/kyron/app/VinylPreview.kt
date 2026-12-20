@@ -49,6 +49,7 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
             when (call.method) {
                 "load" -> load(n)
                 "remote" -> load(-1, call.arguments as ByteArray)
+                "encoded" -> load(-1, call.arguments as ByteArray, true)
                 "offset" -> current?.select(n)
                 "play" -> if (n == 1 && focus()) current?.play(true) else silence()
                 "jump" -> current?.jump(n)
@@ -119,13 +120,15 @@ internal class VinylPreview(context: Context, messenger: BinaryMessenger) {
         return data
     }
 
-    private fun load(song: Int, pcm: ByteArray? = null) {
+    private fun load(song: Int, pcm: ByteArray? = null, encoded: Boolean = false) {
         stop()
         val id = generation
         thread(name = "VinylPreview") {
             var track: AudioTrack? = null
             try {
-                val transport = VinylTransport(if (pcm == null) samples(song) else {
+                val transport = VinylTransport(if (pcm == null) samples(song) else if (encoded) {
+                    ClipDecoder.decode(pcm) { id != generation }
+                } else {
                     require(pcm.size == 60 * VinylTransport.RATE * 2)
                     val data = ShortArray(pcm.size / 2)
                     java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN)

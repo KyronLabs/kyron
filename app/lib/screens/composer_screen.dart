@@ -83,7 +83,9 @@ class _ComposerScreenState extends ConsumerState<ComposerScreen>
   Future<void> _chooseMusic() async {
     FocusScope.of(context).unfocus();
     final song = await chooseMusic(context);
-    if (mounted && song != null) _notifier.setMusic(MusicClip(song.id));
+    if (mounted && song != null) {
+      _notifier.setMusic(MusicClip(song.id, commons: song.commons));
+    }
   }
 
   @override

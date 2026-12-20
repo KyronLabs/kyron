@@ -1,8 +1,14 @@
+jest.mock('./commons-music', () => ({ commonsMusic: jest.fn() }));
+
+import { commonsMusic } from './commons-music';
 import { availableMusic, checkMusic } from './music';
+
+const commonsMock = commonsMusic as jest.MockedFunction<typeof commonsMusic>;
 
 describe('music catalogue', () => {
   const env = process.env;
   beforeEach(() => {
+    commonsMock.mockReset();
     process.env = {
       ...env,
       KYRON_MUSIC_PREVIEW: 'true',
@@ -62,5 +68,44 @@ describe('music catalogue', () => {
     expect(availableMusic()).toEqual([]);
     expect(() => checkMusic('v1:0:0:0')).toThrow();
     expect(() => checkMusic()).not.toThrow();
+  });
+
+  it('validates Commons clips against the current licence and duration', async () => {
+    commonsMock.mockResolvedValue({
+      id: 91000001,
+      provider: 'commons',
+      url: 'https://upload.wikimedia.org/example.ogg',
+      bytes: 1024,
+      sha1: 'a'.repeat(40),
+      title: 'Blue Note',
+      artist: 'Artist',
+      credit: 'Credit',
+      waveform: '',
+      lrc: '',
+      limit: 15,
+    });
+    await expect(
+      checkMusic('v4:91000001:15') as Promise<void>,
+    ).resolves.toBeUndefined();
+    await expect(checkMusic('v4:91000001:16') as Promise<void>).rejects.toThrow(
+      'Invalid music attachment.',
+    );
+    await expect(
+      checkMusic('v4:91000001:0:0') as Promise<void>,
+    ).rejects.toThrow('Invalid music attachment.');
+    expect(commonsMock).toHaveBeenCalledWith('91000001');
+
+    commonsMock.mockResolvedValue(null);
+    await expect(checkMusic('v4:91000001:0') as Promise<void>).rejects.toThrow(
+      'Invalid music attachment.',
+    );
+  });
+
+  it('rejects Commons clips when remote music is disabled', async () => {
+    process.env.KYRON_MUSIC_PREVIEW = 'false';
+    await expect(checkMusic('v4:91000001:0') as Promise<void>).rejects.toThrow(
+      'Invalid music attachment.',
+    );
+    expect(commonsMock).not.toHaveBeenCalled();
   });
 });

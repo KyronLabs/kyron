@@ -23,6 +23,21 @@ void main() {
       expect(MusicClip.read(value), isNull);
     }
   });
+  test('Commons clips round trip without lyrics', () {
+    const clip = MusicClip(91000001, offset: 15, commons: true);
+    expect(clip.toJson(), 'v4:91000001:15');
+    expect(clip.remote, isTrue);
+    expect(MusicClip.read('v4:91000001:15')?.toJson(), clip.toJson());
+    expect(MusicClip.read('v4:91000001:15')?.lyrics, isFalse);
+    for (final value in [
+      'v4:91000001:31',
+      'v4:91000001:0:0',
+      'v4:0:0',
+      'v4:91000001',
+    ]) {
+      expect(MusicClip.read(value), isNull);
+    }
+  });
   test('timing follows absolute recording time and handles missing lyrics', () {
     final song = PreviewSong.songs.first;
     expect(song.lineAt(-1), isNull);

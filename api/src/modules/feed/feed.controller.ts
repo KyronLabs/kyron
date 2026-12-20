@@ -1,6 +1,15 @@
 import { createReadStream } from 'node:fs';
-import { NotFoundException, StreamableFile } from '@nestjs/common';
-import { availableMusic, remoteMusic } from './music';
+import {
+  NotFoundException,
+  ServiceUnavailableException,
+  StreamableFile,
+} from '@nestjs/common';
+import { availableMusic, remoteMusic, remoteMusicEnabled } from './music';
+import { commonsProvider } from './commons-music';
+import type { MusicProvider } from './music-provider';
+const providers = new Map<string, MusicProvider>([
+  ['commons', commonsProvider],
+]);
 import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
@@ -38,6 +47,34 @@ import type { AuthRequest } from '../../common/types/auth-request';
 @UseGuards(AuthGuard)
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
+
+  @Get('music/providers/:provider')
+  async searchMusic(
+    @Param('provider') key: string,
+    @Query('q') query?: string,
+  ) {
+    const provider = providers.get(key);
+    if (!provider || !remoteMusicEnabled()) return [];
+    try {
+      return await provider.search(typeof query === 'string' ? query : '');
+    } catch {
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
+
+  @Get('music/providers/:provider/:id')
+  async providerTrack(@Param('provider') key: string, @Param('id') id: string) {
+    const provider = providers.get(key);
+    if (!provider || !remoteMusicEnabled()) throw new NotFoundException();
+    try {
+      const track = await provider.resolve(id);
+      if (!track) throw new NotFoundException();
+      return track;
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
 
   @Get('music/:id/audio')
   audio(@Param('id') id: string) {
