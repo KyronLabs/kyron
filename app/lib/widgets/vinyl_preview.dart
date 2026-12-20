@@ -900,7 +900,7 @@ class _VinylPreviewState extends State<VinylPreview>
               failed
                   ? Iconsax.info_circle_copy
                   : _loading
-                      ? Icons.close
+                      ? Iconsax.close_circle_copy
                       : playing
                           ? Iconsax.pause
                           : Iconsax.play,
