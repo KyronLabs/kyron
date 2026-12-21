@@ -21,16 +21,23 @@ class MusicDelivery {
     final raw = row['url'];
     final uri = raw is String ? Uri.tryParse(raw) : null;
     final size = row['bytes'];
-    final duru = provider == MusicProvider.duru;
-    final digest = row[duru ? 'sha256' : 'sha1'];
+    final signed = provider == MusicProvider.vk;
+    final strong = signed || provider == MusicProvider.duru;
+    final digest = row[strong ? 'sha256' : 'sha1'];
     final pattern =
-        duru ? RegExp(r'^[0-9a-f]{64}$') : RegExp(r'^[0-9a-f]{40}$');
+        strong ? RegExp(r'^[0-9a-f]{64}$') : RegExp(r'^[0-9a-f]{40}$');
     if (uri == null ||
         uri.scheme != 'https' ||
         uri.host != provider.host ||
         uri.port != 443 ||
         uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
+        (signed
+            ? provider.host.isEmpty ||
+                uri.path != '${provider.path}${row['id']}/$digest.mp3' ||
+                uri.queryParametersAll.length != 1 ||
+                uri.queryParametersAll['token']?.length != 1 ||
+                (uri.queryParameters['token'] ?? '').isEmpty
+            : uri.hasQuery) ||
         uri.hasFragment ||
         !uri.path.startsWith(provider.path) ||
         size is! int ||
@@ -46,19 +53,26 @@ class MusicDelivery {
   static String _sha256(Uint8List data) => sha256.convert(data).toString();
 
   Future<Uint8List> fetch(CancelToken cancel) async {
-    final client = Dio(BaseOptions(
+    final client = Dio(
+      BaseOptions(
         connectTimeout: const Duration(seconds: 8),
         receiveTimeout: const Duration(seconds: 12),
         followRedirects: false,
         headers: {
-          'User-Agent': 'KyronMusic/1.0 (https://github.com/KyronLabs)'
-        }));
-    final timeout =
-        Timer(const Duration(seconds: 30), () => client.close(force: true));
+          'User-Agent': 'KyronMusic/1.0 (https://github.com/KyronLabs)',
+        },
+      ),
+    );
+    final timeout = Timer(
+      const Duration(seconds: 30),
+      () => client.close(force: true),
+    );
     try {
-      final res = await client.get<ResponseBody>(url,
-          options: Options(responseType: ResponseType.stream),
-          cancelToken: cancel);
+      final res = await client.get<ResponseBody>(
+        url,
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: cancel,
+      );
       final data = Uint8List(size);
       int at = 0;
       await for (final chunk in res.data!.stream) {

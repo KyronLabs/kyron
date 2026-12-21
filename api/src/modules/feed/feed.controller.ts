@@ -1,3 +1,4 @@
+import { vkProvider } from './vk-music';
 import { duruProvider } from './duru-music';
 import { createReadStream } from 'node:fs';
 import {
@@ -14,6 +15,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -40,6 +42,7 @@ import type { AuthRequest } from '../../common/types/auth-request';
 const providers = new Map<string, MusicProvider>([
   ['commons', commonsProvider],
   ['duru', duruProvider],
+  ['vk', vkProvider],
 ]);
 
 @Controller('feed')
@@ -52,6 +55,7 @@ export class FeedController {
   constructor(private readonly svc: FeedService) {}
 
   @Get('music/providers/:provider')
+  @Header('Cache-Control', 'private, no-store')
   async searchMusic(
     @Param('provider') key: string,
     @Query('q') query?: string,
@@ -63,12 +67,13 @@ export class FeedController {
         typeof query === 'string' ? query : '',
       );
       return rows.map(
-        ({ id, title, artist, credit, waveform, limit, provider }) => ({
+        ({ id, title, artist, credit, waveform, limit, provider, lrc }) => ({
           id,
           title,
           artist,
           credit,
           waveform,
+          ...(provider === 'vk' ? { lrc } : {}),
           limit,
           provider,
         }),
@@ -79,6 +84,7 @@ export class FeedController {
   }
 
   @Get('music/providers/:provider/:id')
+  @Header('Cache-Control', 'private, no-store')
   async providerTrack(@Param('provider') key: string, @Param('id') id: string) {
     const provider = providers.get(key);
     if (!provider || !remoteMusicEnabled()) throw new NotFoundException();

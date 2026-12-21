@@ -1,3 +1,4 @@
+import { vkTracks } from './vk-music';
 import { licensedLyrics } from './lyrics-provider';
 import { duruTrack } from './duru-music';
 import { recordings } from './recordings';
@@ -58,6 +59,16 @@ async function checkCommonsMusic(value: string) {
 
 export function checkMusic(value?: string): void | Promise<void> {
   if (value == null) return;
+  if (value.startsWith('v6:')) {
+    const m = /^v6:([1-9][0-9]{3,7}):([0-9]|[12][0-9]|30):([01])$/.exec(value);
+    const track =
+      m &&
+      remoteMusicEnabled() &&
+      vkTracks().find((t) => String(t.id) === m[1]);
+    if (!m || !track || (m[3] === '1' && !track.lrc))
+      throw new BadRequestException('Invalid music attachment.');
+    return;
+  }
   if (value.startsWith('v5:')) {
     const match = /^v5:(11[5-9]|12[0-4]):([0-9]|[12][0-9]|30)$/.exec(value);
     if (!remoteMusicEnabled() || !match || !duruTrack(match[1]))
