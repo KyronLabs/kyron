@@ -39,9 +39,26 @@ class RealtimeEvent {
 /// rather than two, and means a dropped connection costs freshness and never
 /// correctness -- everything still arrives on the next refresh.
 class RealtimeClient {
-  final String baseUrl;
+  String _baseUrl;
+  String get baseUrl => _baseUrl;
+  bool get isAway => _away;
 
-  RealtimeClient({required this.baseUrl});
+  RealtimeClient({required String baseUrl}) : _baseUrl = baseUrl;
+
+  // Keep the stream, lifecycle state and sign-out intent across route changes.
+  Future<void> switchOrigin(String origin) async {
+    if (_baseUrl == origin) return;
+    _baseUrl = origin;
+    _retry?.cancel();
+    _retry = null;
+    _backoff = const Duration(seconds: 1);
+    try {
+      await _teardown();
+    } catch (_) {
+      // A dead transport may already have closed.
+    }
+    if (_wanted && _baseUrl == origin) _connect();
+  }
 
   final _events = StreamController<RealtimeEvent>.broadcast();
   Stream<RealtimeEvent> get events => _events.stream;
@@ -106,7 +123,7 @@ class RealtimeClient {
   }
 
   void _connect() {
-    if (!_wanted || _channel != null) return;
+    if (!_wanted || _channel != null || baseUrl.isEmpty) return;
 
     // Read off the live session: the SDK refreshes in the background, and a
     // token cached when the app started is stale by the time a socket

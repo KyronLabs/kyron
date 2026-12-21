@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.1.83",
+    "items": [
+      {
+        "title": "Connection recovery.",
+        "detail": "Kyron can now switch to a verified server when the current one becomes unavailable."
+      }
+    ]
+  },
+  {
     "version": "0.1.82",
     "items": [
       {
@@ -48,19 +57,6 @@
       {
         "title": "Find your saves faster.",
         "detail": "Switch between Posts, Comments and Folders in Saved."
-      }
-    ]
-  },
-  {
-    "version": "0.1.78",
-    "items": [
-      {
-        "title": "Format Notes more easily.",
-        "detail": "The redesigned toolbar puts fonts, bold, italics, underline, strikethrough, highlights and colours in one row."
-      },
-      {
-        "title": "See your colour choices.",
-        "detail": "Separate Paper and Ink rows show which background and text colours are selected."
       }
     ]
   }
