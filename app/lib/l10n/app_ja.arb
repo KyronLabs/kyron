@@ -73,6 +73,10 @@
   "nameScreen": "<name>画面",
   "newEmailAddress": "新しいメールアドレス",
   "newPassword": "新しいパスワード",
+  "ui_note_read_more": "続きを読む",
+  "ui_post_note": "ノート",
+  "ui_post_note_title": "タイトル（任意）",
+  "ui_post_note_body": "書き始めましょう…",
   "newPost": "新しい投稿",
   "nothingToCopy": "コピーするものがありません",
   "notifications": "通知",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6桁のコード",
   "ui_2fa_enter": "認証アプリのコードを入力してください",
   "ui_2fa_verify": "確認",
-  "ui_password_breached": "このパスワードはデータ漏えいで見つかっているため、攻撃者が最初に試すものの一つです。別のパスワードを選んでください。"
+  "ui_password_breached": "このパスワードはデータ漏えいで見つかっているため、攻撃者が最初に試すものの一つです。別のパスワードを選んでください。",
+  "ui_wallet_title": "ウォレット",
+  "ui_wallet_spendable": "使用できるコイン",
+  "ui_wallet_received": "ギフトによる総収益",
+  "ui_wallet_qualifying": "対象ギフトによる収益（支払い審査前）",
+  "ui_wallet_available_earnings": "支払い保留と予約を差し引いた後の利用可能額"
 }

@@ -11,6 +11,11 @@ import {
 import { PostMediaDto } from './create-post.dto';
 
 export class CreateCommentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  music?: string;
+
   // Not MinLength(1): a reply carrying only a picture is a reply. The service
   // rejects one that is empty *and* unattached.
   @IsString()
@@ -20,6 +25,14 @@ export class CreateCommentDto {
   // Shorter than a post on purpose: a reply is a reply.
   @MaxLength(500, { message: 'A comment is at most 500 characters.' })
   content!: string;
+
+  /**
+   * The client's id for one send, as CreatePostDto.clientRequestId is for a
+   * post: a retried reply meets the first comment rather than a second one.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'clientRequestId must be a UUID.' })
+  clientRequestId?: string;
 
   @IsOptional()
   @IsArray()

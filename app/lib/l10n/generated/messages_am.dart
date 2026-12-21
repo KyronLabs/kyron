@@ -860,6 +860,10 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> ክፍል"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("አዲስ ኢሜይል አድራሻ"),
       "newPassword": MessageLookupByLibrary.simpleMessage("አዲስ የይለፍ ቃል"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("ተጨማሪ ያንብቡ"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("ማስታወሻ"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage("ርዕስ (አማራጭ)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("መጻፍ ይጀምሩ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("አዲስ ጽሑፍ"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("አሁን አይደለም"),
@@ -2374,6 +2378,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("አረጋግጥ"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ይህ የይለፍ ቃል በመረጃ ጥሰት ውስጥ ታይቷል፤ ስለዚህ አጥቂዎች መጀመሪያ ከሚሞክሯቸው አንዱ ነው። ሌላ ይምረጡ።"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("የሳንቲም ቦርሳ"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("ለማውጣት የሚቻሉ ሳንቲሞች"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("ከስጦታ የተገኘ ጠቅላላ ገቢ"),
+      "ui_wallet_qualifying":
+          MessageLookupByLibrary.simpleMessage("ከብቁ ስጦታዎች፣ ከክፍያ ማረጋገጫ በፊት"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ከክፍያ ማቆየት እና ከመጠባበቂያዎች በኋላ የሚገኘው"),
     };
 
 final messageLookup = MessageLookup();

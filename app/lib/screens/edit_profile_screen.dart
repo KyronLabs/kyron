@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
 import '../models/country.dart';
@@ -14,6 +15,8 @@ import '../providers/current_user_provider.dart';
 import '../providers/profile_provider.dart';
 import '../services/profile_service.dart';
 import '../utils/api_error_message.dart';
+import '../utils/local_date.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/country_sheet.dart';
 import '../widgets/images_field.dart';
 import '../widgets/kyron_app_bar.dart';
@@ -35,11 +38,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _name = TextEditingController();
   final _bio = TextEditingController();
   final _website = TextEditingController();
+  final _dob = TextEditingController();
 
   bool _prefilled = false;
 
   /// Picked from a list, so it is a code and not a controller.
   String? _country;
+
+  /// The date of birth this session picked, if the account had none and the
+  /// reader chose one. Null once saved or when one was already recorded: the
+  /// field is left out of the save either way, because the backend locks it
+  /// after the first recording and refuses anything sent afterwards.
+  DateTime? _pickedDob;
+
   bool _saving = false;
   ImageSlot? _uploading;
 
@@ -48,6 +59,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _name.dispose();
     _bio.dispose();
     _website.dispose();
+    _dob.dispose();
     super.dispose();
   }
 
@@ -90,6 +102,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             _bio.text = user.bio ?? '';
             _country = Countries.isCode(user.country) ? user.country : null;
             _website.text = user.website ?? '';
+            _dob.text = _formatIsoDob(user.dateOfBirth) ?? '';
           }
 
           return SafeArea(
@@ -127,6 +140,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     onChanged: (code) => setState(() => _country = code),
                   ),
                   const SizedBox(height: SpacingTokens.space16),
+                  _dobField(),
+                  const SizedBox(height: SpacingTokens.space16),
                   _field(
                     _website,
                     AppLocalizations.of(context)
@@ -152,6 +167,64 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         },
       ),
     );
+  }
+
+  /// An ISO date from the API, shown the reader's way. Null when it does not
+  /// parse: a cached copy or a malformed value leaves the line empty rather
+  /// than crashing the screen.
+  String? _formatIsoDob(String? iso) {
+    if (iso == null) return null;
+    final date = DateTime.tryParse(iso);
+    if (date == null) return null;
+    return localDate(
+      Localizations.localeOf(context).toString(),
+      DateFormat.yMMMd,
+      date,
+    );
+  }
+
+  /// The date of birth. Editable once, through a picker: the backend records
+  /// it the first time it is sent and locks it after that, so a date already
+  /// on the account shows as settled instead of offering an edit that would
+  /// only be refused.
+  Widget _dobField() {
+    final locked = _pickedDob == null && _dob.text.isNotEmpty;
+    return TextFormField(
+      controller: _dob,
+      readOnly: true,
+      onTap: locked ? null : _pickDob,
+      decoration: InputDecoration(
+        labelText: AppLocalizations.of(context)
+            .ui('profile_date_of_birth', 'Date of birth'),
+        prefixIcon: const Icon(Iconsax.calendar_1_copy, size: 18),
+        suffixIcon: locked ? const Icon(Iconsax.lock_1_copy, size: 18) : null,
+        helperText: locked
+            ? AppLocalizations.of(context).ui(
+                'profile_date_of_birth_locked',
+                'Recorded. This cannot be changed.',
+              )
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _pickDob() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _pickedDob ?? DateTime(now.year - 18, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pickedDob = picked;
+      _dob.text = localDate(
+        Localizations.localeOf(context).toString(),
+        DateFormat.yMMMd,
+        picked,
+      );
+    });
   }
 
   Widget _field(
@@ -205,20 +278,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   Future<void> _upload(ImageSlot slot) async {
+    if (slot == ImageSlot.cover) {
+      await _chooseCover();
+      return;
+    }
     final picked = await _picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: slot == ImageSlot.cover ? 1600 : 800,
+      maxWidth: 800,
     );
     if (picked == null) return;
 
     setState(() => _uploading = slot);
     try {
-      final file = File(picked.path);
-      if (slot == ImageSlot.avatar) {
-        await _service.uploadAvatar(file);
-      } else {
-        await _service.uploadCover(file);
-      }
+      await _service.uploadAvatar(File(picked.path));
       // Re-read rather than patching locally: the URL comes from storage, and
       // guessing it is how a stale image ends up cached forever.
       ref.read(currentUserProvider.notifier).refresh();
@@ -228,6 +300,88 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     } finally {
       if (mounted) setState(() => _uploading = null);
     }
+  }
+
+  /// Where a cover comes from, asked the way Create your profile asks: a
+  /// sheet with the gallery and one of Kyron's own. The cover tap used to go
+  /// straight to the gallery, so the preset covers the profile screen
+  /// advertises were unreachable once onboarding was over.
+  Future<void> _chooseCover() async {
+    final choice = await ActionSheet.show<_CoverSource>(
+      context,
+      title: AppLocalizations.of(context).literalcoverPhoto,
+      actions: [
+        SheetAction(
+          value: _CoverSource.gallery,
+          label: AppLocalizations.of(context).literalchooseFromGallery,
+          icon: Iconsax.gallery_copy,
+        ),
+        SheetAction(
+          value: _CoverSource.random,
+          label: AppLocalizations.of(context).literaluseOneOfOurs,
+          icon: Iconsax.shuffle_copy,
+          detail: 'A picture from Kyron, if you have not got one in mind',
+        ),
+      ],
+    );
+
+    switch (choice) {
+      case _CoverSource.gallery:
+        await _uploadCoverFromGallery();
+      case _CoverSource.random:
+        await _useOurCover();
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _uploadCoverFromGallery() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+    );
+    if (picked == null) return;
+
+    setState(() => _uploading = ImageSlot.cover);
+    try {
+      await _service.uploadCover(File(picked.path));
+      ref.read(currentUserProvider.notifier).refresh();
+      ref.read(profileProvider(null).notifier).load(force: true);
+    } catch (e) {
+      _report(describeApiError(e, sessionIsLive: true));
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+
+  Future<void> _useOurCover() async {
+    setState(() => _uploading = ImageSlot.cover);
+    try {
+      final url = await _service.randomCover();
+      if (url == null) {
+        // Storage holds no default covers, so there is nothing to pick.
+        // Saying so beats a button that appears to do nothing.
+        _report('No default covers are available yet.');
+        return;
+      }
+      await _service.updateProfile(name: _name.text.trim(), coverUrl: url);
+      ref.read(currentUserProvider.notifier).refresh();
+      ref.read(profileProvider(null).notifier).load(force: true);
+    } catch (e) {
+      _report(describeApiError(e, sessionIsLive: true));
+    } finally {
+      if (mounted) setState(() => _uploading = null);
+    }
+  }
+
+  /// The picked date as the ISO day the API wants, built without intl: a
+  /// DateFormat takes the app's locale, and languages with no intl date data
+  /// would throw here before anything was sent.
+  String _serializeDob(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   Future<void> _save() async {
@@ -240,6 +394,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         bio: _bio.text.trim(),
         country: (code: _country),
         website: _website.text.trim(),
+        dateOfBirth: _pickedDob == null ? null : _serializeDob(_pickedDob!),
       );
       ref.read(currentUserProvider.notifier).refresh();
       ref.read(profileProvider(null).notifier).load(force: true);
@@ -261,6 +416,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 }
+
+/// Where a cover comes from.
+enum _CoverSource { gallery, random }
 
 class _Failed extends StatelessWidget {
   final String message;

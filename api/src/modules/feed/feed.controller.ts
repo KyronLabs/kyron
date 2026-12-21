@@ -1,3 +1,13 @@
+import { createReadStream } from 'node:fs';
+import {
+  NotFoundException,
+  ServiceUnavailableException,
+  StreamableFile,
+} from '@nestjs/common';
+import { availableMusic, remoteMusic, remoteMusicEnabled } from './music';
+import { commonsProvider } from './commons-music';
+import type { MusicProvider } from './music-provider';
+import { SaveFolderDto } from './dto/save-folder.dto';
 import {
   Body,
   Controller,
@@ -26,6 +36,10 @@ import { RecordImpressionsDto } from './dto/record-impressions.dto';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 
+const providers = new Map<string, MusicProvider>([
+  ['commons', commonsProvider],
+]);
+
 @Controller('feed')
 // Every route is guarded. Creating a post was previously open, and took the
 // author from the request body, so any caller could post as any user simply by
@@ -34,6 +48,56 @@ import type { AuthRequest } from '../../common/types/auth-request';
 @UseGuards(AuthGuard)
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
+
+  @Get('music/providers/:provider')
+  async searchMusic(
+    @Param('provider') key: string,
+    @Query('q') query?: string,
+  ) {
+    const provider = providers.get(key);
+    if (!provider || !remoteMusicEnabled()) return [];
+    try {
+      return await provider.search(typeof query === 'string' ? query : '');
+    } catch {
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
+
+  @Get('music/providers/:provider/:id')
+  async providerTrack(@Param('provider') key: string, @Param('id') id: string) {
+    const provider = providers.get(key);
+    if (!provider || !remoteMusicEnabled()) throw new NotFoundException();
+    try {
+      const track = await provider.resolve(id);
+      if (!track) throw new NotFoundException();
+      return track;
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      throw new ServiceUnavailableException('Music catalogue unavailable.');
+    }
+  }
+
+  @Get('music/:id/audio')
+  audio(@Param('id') id: string) {
+    const track = remoteMusic().find((item) => String(item.id) === id);
+    if (!track) throw new NotFoundException();
+    return new StreamableFile(createReadStream(`music/${track.id}.pcm`), {
+      type: 'application/octet-stream',
+      length: 2880000,
+    });
+  }
+
+  @Get('music')
+  music(@Query('q') query?: string, @Query('v') version?: string) {
+    const term = typeof query === 'string' ? query.trim().toLowerCase() : '';
+    const tracks =
+      version === '3'
+        ? [...availableMusic(), ...remoteMusic()]
+        : availableMusic();
+    return tracks.filter((track) =>
+      `${track.title} ${track.artist}`.toLowerCase().includes(term),
+    );
+  }
 
   @Post('posts')
   create(@Req() req: AuthRequest, @Body() dto: CreatePostDto) {
@@ -48,8 +112,11 @@ export class FeedController {
       media: dto.media,
       quotedPostId: dto.quotedPostId,
       replyPolicy: dto.replyPolicy,
+      ...(dto.music && { music: dto.music }),
+      note: dto.note,
       poll: dto.poll,
       topics: dto.topics,
+      clientRequestId: dto.clientRequestId,
     });
   }
 
@@ -134,6 +201,64 @@ export class FeedController {
     return this.svc.listLiked(req.user.id, query.limit, query.cursor);
   }
 
+  @Get('folders')
+  folders(@Req() req: AuthRequest) {
+    return this.svc.folders(req.user.id);
+  }
+
+  @Post('folders')
+  createFolder(@Req() req: AuthRequest, @Body() body: SaveFolderDto) {
+    return this.svc.writeFolder(req.user.id, body.name);
+  }
+
+  @Patch('folders/:id')
+  renameFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SaveFolderDto,
+  ) {
+    return this.svc.writeFolder(req.user.id, body.name, id);
+  }
+
+  @Delete('folders/:id')
+  deleteFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.svc.deleteFolder(req.user.id, id);
+  }
+
+  @Get('folders/:id/posts')
+  folderPosts(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: ListFeedDto,
+  ) {
+    return this.svc.folderPosts(req.user.id, id, query.limit, query.cursor);
+  }
+
+  @Get('posts/:id/folder')
+  currentFolder(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.svc.currentFolder(req.user.id, id);
+  }
+
+  @Put('posts/:id/folder/:folderId')
+  filePost(
+    @Req() req: AuthRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('folderId', ParseUUIDPipe) folderId: string,
+  ) {
+    return this.svc.filePost(req.user.id, id, folderId);
+  }
+
+  @Delete('posts/:id/folder')
+  unfilePost(@Req() req: AuthRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.unfilePost(req.user.id, id);
+  }
+
   /** Your saved posts. Saves are private, so likewise only ever your own. */
   @Get('saved')
   saved(@Req() req: AuthRequest, @Query() query: ListFeedDto) {
@@ -180,6 +305,8 @@ export class FeedController {
       dto.content,
       dto.parentId,
       dto.media,
+      dto.clientRequestId,
+      ...(dto.music != null ? [dto.music] : []),
     );
   }
 

@@ -792,6 +792,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
           MessageLookupByLibrary.simpleMessage("Sabon adireshin imel"),
       "newPassword":
           MessageLookupByLibrary.simpleMessage("Sabuwar kalmar sirri"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Karanta ƙari"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Rubutu"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Take (na zaɓi)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("Fara rubutu…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Sabon rubutu"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ba yanzu ba"),
@@ -2380,6 +2385,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Tabbatar"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Wannan kalmar sirri ta bayyana a cikin satar bayanai, don haka tana cikin na farko da maharan ke gwadawa. Zaɓi wata daban."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Jakar kuɗi"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Tsabar da za a iya kashewa"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Jimillar abin da aka samu daga kyaututtuka"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Daga kyaututtukan da suka cancanta, kafin binciken biyan kuɗi"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Yana nan bayan rikon biyan kuɗi da ajiyayyu"),
     };
 
 final messageLookup = MessageLookup();

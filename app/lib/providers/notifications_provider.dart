@@ -76,6 +76,34 @@ class NotificationListNotifier extends StateNotifier<NotificationListState> {
     }
   }
 
+  /// The reader does not want [id] on the screen again. The row is gone at
+  /// once, and back if the server says no: a delete that silently failed
+  /// would return with the next refresh, but the list should not lie in the
+  /// meantime. True when the server took it.
+  Future<bool> dismiss(String id) async {
+    final previous = state;
+    state = state.copyWith(
+      items: state.items.where((row) => row.id != id).toList(),
+    );
+    try {
+      await _repo.delete(id);
+      return true;
+    } catch (_) {
+      state = previous;
+      return false;
+    }
+  }
+
+  /// The row was dismissed through another tab's notifier: drop it here
+  /// without a round trip. The server already has the dismissal, so a tab
+  /// not yet loaded leaves it out on its own.
+  void hide(String id) {
+    if (!state.items.any((row) => row.id == id)) return;
+    state = state.copyWith(
+      items: state.items.where((row) => row.id != id).toList(),
+    );
+  }
+
   Future<void> loadMore() async {
     final cursor = state.cursor;
     if (cursor == null || state.loadingMore || state.loadingFirstPage) return;

@@ -1051,6 +1051,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       ),
       "newPassword":
           MessageLookupByLibrary.simpleMessage("Νέος κωδικός πρόσβασης"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Διαβάστε περισσότερα"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Σημείωση"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Τίτλος (προαιρετικός)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Ξεκινήστε να γράφετε…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Νέα δημοσίευση"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Όχι τώρα"),
@@ -2789,6 +2796,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Επαλήθευση"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Αυτός ο κωδικός πρόσβασης έχει εμφανιστεί σε διαρροή δεδομένων, άρα είναι από τους πρώτους που δοκιμάζουν οι επιτιθέμενοι. Διάλεξε άλλον."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Πορτοφόλι"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Νομίσματα για χρήση"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Συνολικά έσοδα από δώρα"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Από επιλέξιμα δώρα, πριν από τους ελέγχους πληρωμής"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Διαθέσιμο μετά από κρατήσεις πληρωμών και δεσμεύσεις"),
     };
 
 final messageLookup = MessageLookup();

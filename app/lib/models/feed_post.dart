@@ -1,6 +1,25 @@
 import 'post_media.dart';
+import 'music_clip.dart';
+import 'post_note.dart';
 import 'poll.dart';
 import '../widgets/create_post/url_preview.dart' show firstLinkIn;
+
+/// Where a post is on its way to the server, when it is on its way at all.
+///
+/// Everything read back from the API is [live]: it exists there, and the
+/// word means what it says. The other two belong to the one post this device
+/// has sent but the server has not answered about yet -- a card drawn from
+/// the device's own state while the outbox finishes the work.
+enum PostSendState {
+  live,
+
+  /// In the send queue, not on the server yet.
+  sending,
+
+  /// The queue gave up on it. Still only on this device, with its reason,
+  /// until it is retried or discarded.
+  failed,
+}
 
 /// A post exactly as GET /feed/recent returns it.
 ///
@@ -15,9 +34,29 @@ class FeedPost {
   final DateTime createdAt;
   final FeedAuthor author;
 
+  /// Whether this row exists on the server yet. Everything read back from
+  /// the API is [PostSendState.live]; only an optimistic row -- one drawn
+  /// from the send queue on the way out -- is [PostSendState.sending] or
+  /// [PostSendState.failed], and only its author ever sees it.
+  final PostSendState sendState;
+
+  /// Why the send failed, when it did. A sentence to read, shown on the
+  /// dimmed card beside its Retry.
+  final String? sendError;
+
   /// When its words were last changed by its author; null if never. Shown
   /// as "Edited", so a reply to the first version is not left looking wrong.
   final DateTime? editedAt;
+
+  /// The author only: the machine is looking at this post before anyone else
+  /// sees it. A reader sees the post or does not, and is never told that a
+  /// wait happened. See docs/MODERATION_AUTOMATION.md, Phases 2 and 4.
+  final bool held;
+
+  /// The author only: the machine flagged it below the hold line, so it
+  /// reaches fewer people. A reader sees the reach, never the flag. See
+  /// docs/MODERATION_AUTOMATION.md, Phase 3.
+  final bool demoted;
 
   /// How long after posting its words can still be changed. The server's
   /// rule (FeedService.editWindowMs), mirrored to know when to offer it.
@@ -61,6 +100,9 @@ class FeedPost {
   final bool saved;
   final bool reposted;
 
+  final MusicClip? music;
+  final PostNote? note;
+
   /// The poll attached to it, or null. Most posts have none.
   final Poll? poll;
 
@@ -82,6 +124,8 @@ class FeedPost {
     required this.createdAt,
     required this.author,
     this.editedAt,
+    this.held = false,
+    this.demoted = false,
     this.likes = 0,
     this.comments = 0,
     this.reposts = 0,
@@ -94,9 +138,13 @@ class FeedPost {
     this.liked = false,
     this.saved = false,
     this.reposted = false,
+    this.music,
+    this.note,
     this.poll,
     this.community,
     this.followingAuthor = false,
+    this.sendState = PostSendState.live,
+    this.sendError,
   });
 
   factory FeedPost.fromJson(Map<String, dynamic> json) => FeedPost(
@@ -110,6 +158,8 @@ class FeedPost {
         ),
         editedAt:
             DateTime.tryParse(json['editedAt'] as String? ?? '')?.toLocal(),
+        held: json['held'] == true,
+        demoted: json['demoted'] == true,
         likes: (json['likes'] as num?)?.toInt() ?? 0,
         comments: (json['comments'] as num?)?.toInt() ?? 0,
         reposts: (json['reposts'] as num?)?.toInt() ?? 0,
@@ -128,6 +178,8 @@ class FeedPost {
         liked: json['likedByViewer'] == true,
         saved: json['savedByViewer'] == true,
         reposted: json['repostedByViewer'] == true,
+        music: MusicClip.read(json['music']),
+        note: PostNote.read(json['note']),
         poll: json['poll'] is Map<String, dynamic>
             ? Poll.fromJson(json['poll'] as Map<String, dynamic>)
             : null,
@@ -148,6 +200,9 @@ class FeedPost {
     bool? saved,
     bool? reposted,
     Poll? poll,
+    PostSendState? sendState,
+    String? sendError,
+    bool clearSendError = false,
   }) =>
       FeedPost(
         id: id,
@@ -155,6 +210,8 @@ class FeedPost {
         createdAt: createdAt,
         author: author,
         editedAt: editedAt,
+        held: held,
+        demoted: demoted,
         likes: likes ?? this.likes,
         comments: comments ?? this.comments,
         reposts: reposts ?? this.reposts,
@@ -167,9 +224,13 @@ class FeedPost {
         liked: liked ?? this.liked,
         saved: saved ?? this.saved,
         reposted: reposted ?? this.reposted,
+        music: music,
+        note: note,
         poll: poll ?? this.poll,
         community: community,
         followingAuthor: followingAuthor,
+        sendState: sendState ?? this.sendState,
+        sendError: clearSendError ? null : (sendError ?? this.sendError),
       );
 
   /// The first link in the text, or null.

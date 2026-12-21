@@ -814,6 +814,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Bagong email address"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Bagong password"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Magbasa pa"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Tala"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Pamagat (opsyonal)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Magsimulang magsulat…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Bagong post"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Hindi ngayon"),
@@ -2420,6 +2426,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("I-verify"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Lumabas na ang password na ito sa isang data breach, kaya isa ito sa mga unang sinusubukan ng mga umaatake. Pumili ng iba."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Wallet"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Mga baryang maaaring gastusin"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Kabuuang kita mula sa mga regalo"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Mula sa mga kwalipikadong regalo, bago suriin ang pagbabayad"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Magagamit matapos ang mga hold sa payout at mga reserba"),
     };
 
 final messageLookup = MessageLookup();

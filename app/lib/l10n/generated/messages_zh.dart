@@ -189,6 +189,10 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> 页面"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("新的邮箱地址"),
       "newPassword": MessageLookupByLibrary.simpleMessage("新密码"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("阅读更多"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("笔记"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage("标题（选填）"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("开始写作…"),
       "newPost": MessageLookupByLibrary.simpleMessage("新帖"),
       "nothingToCopy": MessageLookupByLibrary.simpleMessage("没有可复制的内容"),
       "notifications": MessageLookupByLibrary.simpleMessage("通知"),
@@ -2033,6 +2037,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("验证"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "此密码曾出现在数据泄露中，因此是攻击者最先尝试的密码之一。请换一个。"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("钱包"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage("可用金币"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage("礼物总收益"),
+      "ui_wallet_qualifying":
+          MessageLookupByLibrary.simpleMessage("来自符合条件的礼物，尚待付款审核"),
+      "ui_wallet_available_earnings":
+          MessageLookupByLibrary.simpleMessage("扣除付款冻结和预留后可用"),
     };
 
 final messageLookup = MessageLookup();

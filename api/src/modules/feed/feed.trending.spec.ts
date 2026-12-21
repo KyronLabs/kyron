@@ -3,6 +3,7 @@ import { RecordingDelivery } from '../push/delivery.test-double';
 import { ModerationService } from '../moderation/moderation.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /** No blocks, no mutes: the plain case, so the ranking is what is under test. */
 const noFilters = {
@@ -13,6 +14,7 @@ const noFilters = {
     mutedPostIds: [],
     mutedPhrases: [],
   }),
+  uploadGated: jest.fn(() => Promise.resolve(false)),
 } as unknown as ModerationService;
 
 type GroupByArgs = { where?: Record<string, unknown> };
@@ -41,6 +43,7 @@ function serviceWith(options: {
       options.moderation ?? noFilters,
       new RankingService(),
       new RecordingDelivery(),
+      new MediaScanQueue(prisma),
     ),
     calls,
   };

@@ -806,6 +806,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Naujas el. pašto adresas"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Naujas slaptažodis"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Skaityti daugiau"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Užrašas"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Pavadinimas (nebūtina)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Pradėkite rašyti…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Naujas įrašas"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne dabar"),
@@ -2415,6 +2422,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Patikrinti"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Šis slaptažodis pasirodė duomenų nutekėjime, todėl jis vienas pirmųjų, kuriuos bando užpuolikai. Pasirinkite kitą."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Piniginė"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Išleidžiamos monetos"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Visos pajamos iš dovanų"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Iš reikalavimus atitinkančių dovanų prieš išmokos patikrą"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Galima po išmokėjimo sulaikymų ir rezervų"),
     };
 
 final messageLookup = MessageLookup();

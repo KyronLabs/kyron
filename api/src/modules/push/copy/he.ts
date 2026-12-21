@@ -33,6 +33,13 @@ export const he: Copy = {
   mod_removed_reply: 'התגובה שלך הוסרה.',
   mod_removed_message: 'ההודעה שלך בצ׳אט של קהילה הוסרה.',
   mod_removed_other: 'משהו שפרסמת הוסר.',
+  mod_demoted_post:
+    'פחות אנשים יראו את הפוסט שלך כל עוד הוא עלול להפר את הכללים.',
+  mod_held_post_up: 'הפוסט שלך פורסם.',
+  mod_held_reply_up: 'התשובה שלך פורסמה.',
+  mod_strikes_review: 'החלטות חוזרות רשומות על החשבון שלך, ואדם יסקור אותן.',
+  mod_gate_start:
+    'עד שהדברים ירגעו, מה שאתה מפרסם נבדק לפני שמישהו אחר רואה אותו.',
   mod_warned: 'החשבון שלך קיבל אזהרה.',
   mod_suspended_until: 'החשבון שלך מושעה עד {date}.',
   mod_banned: 'החשבון שלך נחסם.',

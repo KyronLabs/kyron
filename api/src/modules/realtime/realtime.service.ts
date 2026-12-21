@@ -60,9 +60,16 @@ export type RealtimeEvent =
   | {
       type: 'notification.new';
       kind: string;
-      actorId: string;
+      /** Who did it. Null for wallet rows, which name nobody. */
+      actorId?: string;
       /** The post it is about, when it is about one. */
       postId?: string;
+      /** The local purchase a wallet row is about, when it names one. */
+      purchaseId?: string;
+      /** The Google Play order a wallet row is about, when it names one. */
+      orderId?: string;
+      /** The withdrawal a wallet row is about, when it names one. */
+      withdrawalId?: string;
     }
   /**
    * Somebody the reader talks to opened the app or put it away. Only ever

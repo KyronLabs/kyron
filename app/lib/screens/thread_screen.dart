@@ -93,6 +93,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
   /// into view. Rows are built lazily, so this is how one off screen is
   /// found once the list has been moved near it.
   final Map<String, GlobalKey> _rows = {};
+  final Map<String, List<Color>> _onceTones = {};
 
   /// The message a quote was just followed to, while it is being pointed
   /// out.
@@ -204,10 +205,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
       _scroll.position.maxScrollExtent - _scroll.position.pixels < 120;
 
   void _recalculate() {
-    // A picture with no words is a message; an empty box is not. Never while
-    // an upload is in flight, or the server is sent a file it does not have.
-    _canSend = (_box.text.trim().isNotEmpty || _media.ready.isNotEmpty) &&
-        !_media.isUploading;
+    // A picture with no words is a message; an empty box is not. An upload
+    // still running is no reason to wait: the queue takes the send with the
+    // upload in hand and settles it when its turn comes.
+    _canSend = _box.text.trim().isNotEmpty || _media.items.isNotEmpty;
   }
 
   Future<void> _attach({required bool video}) async {
@@ -253,12 +254,10 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
     final answering = _replyingTo;
     setState(() => _replyingTo = null);
     unawaited(HapticFeedback.selectionClick());
-    final feed = ref.read(feedRepositoryProvider);
     unawaited(
       ref.read(threadProvider(widget.args.conversationId).notifier).sendVoice(
             recording,
             senderId: me,
-            upload: feed.uploadMedia,
             replyToId: answering?.id,
           ),
     );
@@ -310,6 +309,9 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
     if (once.opened || once.gone) return;
     await ViewOnceViewer.open(
       context,
+      onTones: (tones) {
+        if (mounted) setState(() => _onceTones[message.id] = tones);
+      },
       conversationId: widget.args.conversationId,
       message: message,
       senderName: senderName,
@@ -549,13 +551,14 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
       _link = null;
       _droppedLink = null;
     });
-    unawaited(HapticFeedback.selectionClick());
+    unawaited(HapticFeedback.lightImpact());
     await ref.read(threadProvider(widget.args.conversationId).notifier).send(
           text,
           senderId: me,
-          media: quick == null ? _media.ready : const [],
+          media: quick == null ? _media.items : const [],
           replyToId: answering?.id,
           linkCardLater: card,
+          uploads: quick == null ? _media.uploads : const {},
         );
     if (quick == null) _media.clear();
     _toNewest(animate: true);
@@ -1024,7 +1027,11 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
                   AppLocalizations.of(context).ui('ui_dm_someone', 'Someone')
               : null,
           group: state.isGroup,
-          onOpenOnce: message.once == null
+          onceTones: _onceTones[message.id],
+          onOpenOnce: message.once == null ||
+                  (mine
+                      ? message.once!.spent
+                      : message.once!.opened || message.once!.gone)
               ? null
               : () => _openOnce(
                     message,
@@ -1093,7 +1100,7 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen>
   /// Says so if a reaction did not stick. The notifier has already put the
   /// bubble back the way it was.
   Future<void> _afterReaction(Future<String?> attempt) async {
-    unawaited(HapticFeedback.lightImpact());
+    unawaited(HapticFeedback.mediumImpact());
     final error = await attempt;
     if (error != null && mounted) Toast.show(context, error);
   }
@@ -1158,6 +1165,7 @@ class _Bubble extends StatelessWidget {
 
   /// Opens a view-once message.
   final VoidCallback? onOpenOnce;
+  final List<Color>? onceTones;
 
   const _Bubble({
     required this.message,
@@ -1180,6 +1188,7 @@ class _Bubble extends StatelessWidget {
     this.senderName,
     this.group = false,
     this.onOpenOnce,
+    this.onceTones,
   });
 
   /// The avatar's width plus the gap after it, which every bubble from the
@@ -1408,9 +1417,16 @@ class _Bubble extends StatelessWidget {
     required bool overlapping,
   }) {
     final visual = message.media.where((m) => m.isVisual).toList();
+    final once = message.once;
+    // A view-once picture or clip is its own blurred tile, not a line in a
+    // bubble: nothing is known of what it holds, and the tile is where the
+    // blur and the speckles live.
+    final onceTile = once != null && _showsOnceTile(once)
+        ? _onceTile(context, scheme, once, overlapping: overlapping)
+        : null;
     final hasWords = message.unreadable ||
         message.body.trim().isNotEmpty ||
-        message.once != null ||
+        (once != null && onceTile == null) ||
         message.media.any((m) => m.isVoice);
 
     final pictures = visual.isEmpty
@@ -1420,10 +1436,21 @@ class _Bubble extends StatelessWidget {
         ? _bubble(
             context,
             scheme,
-            overlapping: overlapping && pictures == null,
+            overlapping: overlapping && pictures == null && onceTile == null,
           )
         : null;
 
+    if (onceTile != null) {
+      return Column(
+        crossAxisAlignment:
+            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          onceTile,
+          if (words != null) ...[const SizedBox(height: 2), words],
+        ],
+      );
+    }
     if (pictures != null && words != null) {
       return Column(
         crossAxisAlignment:
@@ -1433,6 +1460,44 @@ class _Bubble extends StatelessWidget {
       );
     }
     return pictures ?? words ?? const SizedBox.shrink();
+  }
+
+  /// Whether a view-once attachment is a picture or a clip -- the kinds the
+  /// blurred tile stands in for. A voice note keeps its player in a bubble.
+  bool _showsOnceTile(ViewOnce once) =>
+      (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
+      !(mine ? once.spent : once.opened || once.gone);
+
+  /// The blurred tile a view-once picture or clip is drawn as.
+  Widget _onceTile(
+    BuildContext context,
+    ColorScheme scheme,
+    ViewOnce once, {
+    required bool overlapping,
+  }) {
+    Widget tile = SizedBox(
+      width: MediaQuery.sizeOf(context).width * 0.66,
+      child: OnceGhostTile(
+        seed: message.id,
+        localPath: once.localPath,
+        label: OnceLabel(
+          once: once,
+          mine: mine,
+          group: group,
+          ink: Colors.white,
+        ),
+      ),
+    );
+    if (message.failed) tile = Opacity(opacity: 0.5, child: tile);
+    if (!overlapping) return tile;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(RadiusTokens.radius16 + 2),
+      ),
+      child: tile,
+    );
   }
 
   /// A message's pictures: at most three tiles, with the rest counted on the
@@ -1469,11 +1534,18 @@ class _Bubble extends StatelessWidget {
     final above = joinsAbove ? _tucked : _round;
     final below = joinsBelow ? _tucked : _round;
     final hasText = message.unreadable || message.body.trim().isNotEmpty;
-    final ink = message.failed
-        ? scheme.onSurface
-        : mine
-            ? scheme.onPrimary
-            : scheme.onSurface;
+    final once = message.once;
+    final blurred = once != null &&
+        (once.kind == MediaKind.image || once.kind == MediaKind.video) &&
+        !_showsOnceTile(once) &&
+        (mine ? once.openedCount > 0 : once.opened);
+    final ink = blurred
+        ? Colors.white
+        : message.failed
+            ? scheme.onSurface
+            : mine
+                ? scheme.onPrimary
+                : scheme.onSurface;
     final card = hasText && !message.unreadable ? message.linkCard : null;
     // A message that is only its card's address -- a post sent from Share --
     // shows the card alone: the address under it says nothing the card does
@@ -1481,6 +1553,76 @@ class _Bubble extends StatelessWidget {
     final onlyTheCard = card != null && message.body.trim() == card.url;
     final width = MediaQuery.sizeOf(context).width;
 
+    final content = Column(
+      // A card spans the bubble, whatever the length of its title.
+      crossAxisAlignment:
+          card != null ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (message.once != null && !_showsOnceTile(message.once!))
+          OnceLabel(
+            once: message.once!,
+            mine: mine,
+            group: group,
+            ink: ink,
+          ),
+        // Unframed: the bubble is the frame. In the sender's own bubble,
+        // which is filled with the accent, it is drawn in the bubble's ink
+        // -- in the accent it would be a waveform the colour of its page.
+        for (final voice in message.media.where((m) => m.isVoice)) ...[
+          VoicePostPlayer(
+            media: voice,
+            framed: false,
+            ink: mine && !message.failed ? scheme.onPrimary : null,
+          ),
+          if (hasText) const SizedBox(height: SpacingTokens.space8),
+        ],
+        // The link's card first, the words that carried it under it: the
+        // order a reader meets them in every messenger.
+        if (card != null)
+          LinkCard(
+            key: ValueKey('link-card-${message.id}'),
+            preview: card.asPreview,
+            image: card.image == null ? null : MemoryImage(card.image!),
+            ink: ink,
+            // A shade of whatever the bubble is, rather than a hairline
+            // inside an edge that is already there.
+            fill: mine && !message.failed
+                ? Colors.black.withValues(alpha: 0.14)
+                : scheme.onSurface.withValues(alpha: 0.05),
+            // The bubble's own corners clip it.
+            radius: 0,
+            placeholder: false,
+          ),
+        if (hasText && !onlyTheCard)
+          Padding(
+            padding: card == null
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            child: Text(
+              // Said, not shown as ciphertext, and set apart from anything
+              // somebody actually wrote: in italics, a step quieter.
+              message.awaitingKey
+                  ? AppLocalizations.of(context).ui(
+                      'ui_dm_waiting',
+                      'Waiting for this message. This may take a while.',
+                    )
+                  : message.unreadable
+                      ? AppLocalizations.of(context).ui(
+                          'ui_dm_unreadable',
+                          'This message cannot be read on this device.',
+                        )
+                      : message.body,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize3,
+                height: 1.3,
+                fontStyle: message.unreadable ? FontStyle.italic : null,
+                color: message.unreadable ? ink.withValues(alpha: 0.7) : ink,
+              ),
+            ),
+          ),
+      ],
+    );
     return Container(
       constraints: BoxConstraints(maxWidth: width * 0.75),
       // A card sets the bubble's width -- the share of the screen a message's
@@ -1494,12 +1636,12 @@ class _Bubble extends StatelessWidget {
       // tall again as a line of text. A card runs to the bubble's edges:
       // inset, it was framed in the bubble's colour, the thick blue frame
       // the pictures were taken out of the bubble to be rid of.
-      padding: card != null
+      padding: card != null || blurred
           ? EdgeInsets.zero
           : !hasText && message.media.any((m) => m.isVoice)
               ? const EdgeInsets.fromLTRB(4, 4, 14, 4)
               : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      clipBehavior: card != null ? Clip.antiAlias : Clip.none,
+      clipBehavior: card != null || blurred ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
         color: message.failed
             ? scheme.error.withValues(alpha: 0.12)
@@ -1528,77 +1670,9 @@ class _Bubble extends StatelessWidget {
           bottomRight: mine ? below : _round,
         ),
       ),
-      child: Column(
-        // A card spans the bubble, whatever the length of its title.
-        crossAxisAlignment: card != null
-            ? CrossAxisAlignment.stretch
-            : CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (message.once != null)
-            _OnceLabel(
-              once: message.once!,
-              mine: mine,
-              group: group,
-              ink: ink,
-            ),
-          // Unframed: the bubble is the frame. In the sender's own bubble,
-          // which is filled with the accent, it is drawn in the bubble's ink
-          // -- in the accent it would be a waveform the colour of its page.
-          for (final voice in message.media.where((m) => m.isVoice)) ...[
-            VoicePostPlayer(
-              media: voice,
-              framed: false,
-              ink: mine && !message.failed ? scheme.onPrimary : null,
-            ),
-            if (hasText) const SizedBox(height: SpacingTokens.space8),
-          ],
-          // The link's card first, the words that carried it under it: the
-          // order a reader meets them in every messenger.
-          if (card != null)
-            LinkCard(
-              key: ValueKey('link-card-${message.id}'),
-              preview: card.asPreview,
-              image: card.image == null ? null : MemoryImage(card.image!),
-              ink: ink,
-              // A shade of whatever the bubble is, rather than a hairline
-              // inside an edge that is already there.
-              fill: mine && !message.failed
-                  ? Colors.black.withValues(alpha: 0.14)
-                  : scheme.onSurface.withValues(alpha: 0.05),
-              // The bubble's own corners clip it.
-              radius: 0,
-              placeholder: false,
-            ),
-          if (hasText && !onlyTheCard)
-            Padding(
-              padding: card == null
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.fromLTRB(14, 8, 14, 10),
-              child: Text(
-                // Said, not shown as ciphertext, and set apart from anything
-                // somebody actually wrote: in italics, a step quieter.
-                message.awaitingKey
-                    ? AppLocalizations.of(context).ui(
-                        'ui_dm_waiting',
-                        'Waiting for this message. This may take a while.',
-                      )
-                    : message.unreadable
-                        ? AppLocalizations.of(context).ui(
-                            'ui_dm_unreadable',
-                            'This message cannot be read on this device.',
-                          )
-                        : message.body,
-                style: TextStyle(
-                  fontSize: TypographyTokens.fontSize3,
-                  height: 1.3,
-                  fontStyle: message.unreadable ? FontStyle.italic : null,
-                  color: message.unreadable ? ink.withValues(alpha: 0.7) : ink,
-                ),
-              ),
-            ),
-        ],
-      ),
+      child: blurred
+          ? OpenedOnceBlur(seed: message.id, tones: onceTones, child: content)
+          : content,
     );
   }
 
@@ -1618,7 +1692,7 @@ class _Bubble extends StatelessWidget {
     if (box is! RenderBox || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
 
-    unawaited(HapticFeedback.mediumImpact());
+    unawaited(HapticFeedback.lightImpact());
     final mineReaction = me == null ? null : message.reactionOf(me!);
     _focused.value = message.id;
     final chosen = await MessageFocus.show(
@@ -3165,13 +3239,13 @@ class _EventLine extends StatelessWidget {
 /// One line, the height of a line of text, so a view-once message is a pill
 /// like any other. The ring already says "view once"; a second line saying
 /// it again made the bubble half as tall again as a message.
-class _OnceLabel extends StatelessWidget {
+class OnceLabel extends StatelessWidget {
   final ViewOnce once;
   final bool mine;
   final bool group;
   final Color ink;
 
-  const _OnceLabel({
+  const OnceLabel({
     required this.once,
     required this.mine,
     required this.group,
@@ -3223,7 +3297,8 @@ class _OnceLabel extends StatelessWidget {
                     text: spent ? status ?? kind : kind,
                     style: line.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: spent ? ink.withValues(alpha: 0.6) : ink,
+                      fontStyle: spent ? FontStyle.italic : null,
+                      color: spent ? ink.withValues(alpha: 0.75) : ink,
                     ),
                   )
                 : TextSpan(

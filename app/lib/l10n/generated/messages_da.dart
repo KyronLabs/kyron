@@ -962,6 +962,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Ny e-mailadresse"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Ny adgangskode"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Læs mere"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Note"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titel (valgfri)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Begynd at skrive…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nyt opslag"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ikke nu"),
@@ -2614,6 +2620,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Bekræft"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Denne adgangskode er dukket op i et datalæk, så den er blandt de første, angribere prøver. Vælg en anden."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Tegnebog"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Mønter til rådighed"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Samlet indtjening fra gaver"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Fra kvalificerede gaver før kontrol af udbetaling"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Tilgængelig efter tilbageholdelse af udbetalinger og reservationer"),
     };
 
 final messageLookup = MessageLookup();

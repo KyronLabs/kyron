@@ -379,6 +379,10 @@
   "nameScreen": "מסך <name>",
   "newEmailAddress": "כתובת אימייל חדשה",
   "newPassword": "סיסמה חדשה",
+  "ui_note_read_more": "קראו עוד",
+  "ui_post_note": "הערה",
+  "ui_post_note_title": "כותרת (לא חובה)",
+  "ui_post_note_body": "התחילו לכתוב…",
   "newPost": "פוסט חדש",
   "normalised": "#\\$normalised",
   "notNow": "לא עכשיו",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "קוד בן 6 ספרות",
   "ui_2fa_enter": "הזינו את הקוד מאפליקציית האימות",
   "ui_2fa_verify": "אימות",
-  "ui_password_breached": "הסיסמה הזו הופיעה בדליפת נתונים, ולכן היא מהראשונות שתוקפים מנסים. בחרו סיסמה אחרת."
+  "ui_password_breached": "הסיסמה הזו הופיעה בדליפת נתונים, ולכן היא מהראשונות שתוקפים מנסים. בחרו סיסמה אחרת.",
+  "ui_wallet_title": "ארנק",
+  "ui_wallet_spendable": "מטבעות זמינים לשימוש",
+  "ui_wallet_received": "סך ההכנסות ממתנות",
+  "ui_wallet_qualifying": "מתוך מתנות שעומדות בתנאים, לפני בדיקות התשלום",
+  "ui_wallet_available_earnings": "זמין לאחר עיכבות תשלום ושמירות"
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/models/composer_model.dart';
 import 'package:kyron_app/models/composer_poll.dart';
 import 'package:kyron_app/models/feed_post.dart';
+import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/models/post_media.dart';
 import 'package:kyron_app/providers/composer_provider.dart';
 
@@ -34,6 +35,27 @@ ComposerDraft _draft({
     );
 
 void main() {
+  test('notes survive draft storage without a caption', () {
+    const note = PostNote(
+      title: 'A day',
+      body: 'My story',
+      paper: 'pine',
+      format: [0, 161, 163, 3],
+    );
+    final draft = ComposerDraft(
+      content: '',
+      note: note,
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final restored = ComposerDraft.fromMap(draft.toMap());
+    expect(restored.hasContent, isTrue);
+    expect(restored.note?.toJson(), note.toJson());
+    const state = ComposerState(content: '', placeholderText: '', note: note);
+    expect(state.canPost, isTrue);
+    expect(state.copyWith(clearNote: true).canPost, isFalse);
+  });
+
   // The reply-setting and poll buttons buzz the handset, which needs the
   // services binding even when nothing is being rendered.
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,6 +167,37 @@ void main() {
     /// Long enough for the shortened debounce above to have fired.
     Future<void> settle() =>
         Future<void>.delayed(const Duration(milliseconds: 40));
+
+    test('a title alone survives reopening but needs a body to post', () async {
+      final c = composer();
+      await pumpEventQueue();
+      c.notifier.setNote(const PostNote(title: 'First idea', body: ''));
+      await c.notifier.flushDraft();
+      final saved = ComposerDraft.fromMap(c.drafts.held!.toMap());
+      expect(saved.note?.title, 'First idea');
+      c.notifier.restore(saved);
+      expect(c.notifier.state.canPost, isFalse);
+    });
+
+    test('removing a note leaves the caption in its draft', () async {
+      final c = composer();
+      await pumpEventQueue();
+      c.notifier.updateContent('Caption');
+      c.notifier.setNote(const PostNote(body: 'My story'));
+      await c.notifier.flushDraft();
+      await c.notifier.removeNote();
+      expect(c.drafts.held?.note, isNull);
+      expect(c.drafts.held?.content, 'Caption');
+    });
+
+    test('removing the only note clears the stale draft', () async {
+      final c = composer();
+      await pumpEventQueue();
+      c.notifier.setNote(const PostNote(body: 'My story'));
+      await c.notifier.flushDraft();
+      await c.notifier.removeNote();
+      expect(c.drafts.held, isNull);
+    });
 
     test('writes what was typed without being asked', () async {
       // Saving only on the way out meant the app being killed with the

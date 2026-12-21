@@ -802,6 +802,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Àdírẹ́sì ímeèlì tuntun"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Ọ̀rọ̀ aṣínà tuntun"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Ka síwájú"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Àkọsílẹ̀"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Àkọlé (bí o bá fẹ́)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Bẹ̀rẹ̀ sí í kọ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Ìfiránṣẹ́ tuntun"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Kì í ṣe báyìí"),
@@ -2393,6 +2399,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Ṣàyẹ̀wò"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Ọ̀rọ̀ aṣínà yìí ti fara hàn nínú jíjò dátà, nítorí náà ó wà lára àwọn àkọ́kọ́ tí àwọn olùkọlù ń gbìyànjú. Yan òmíràn."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Àpò owó"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Ẹyọ owó tí o lè ná"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Àpapọ̀ èrè láti inú àwọn ẹ̀bùn"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Láti inú àwọn ẹ̀bùn tó péye, ṣáájú àyẹ̀wò ìsanwó"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Ó ṣeé ṣe lẹ́yìn ìdẹ́rí ìsanwó àti àpàmọ́"),
     };
 
 final messageLookup = MessageLookup();

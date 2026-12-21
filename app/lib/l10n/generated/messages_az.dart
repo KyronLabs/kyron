@@ -999,6 +999,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Yeni e-poçt ünvanı"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Yeni şifrə"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Daha çox oxu"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Qeyd"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Başlıq (istəyə bağlı)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Yazmağa başlayın…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Yeni paylaşım"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("İndi yox"),
@@ -2676,6 +2682,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Yoxla"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Bu parol məlumat sızmasında görünüb, ona görə də hücumçuların ilk sınadıqlarından biridir. Başqasını seçin."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Pul kisəsi"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Xərclənə bilən sikkələr"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Hədiyyələrdən ümumi qazanc"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Ödəniş yoxlamasından əvvəl uyğun hədiyyələrdən qazanc"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Ödəniş saxlamaları və rezervlərdən sonra mövcuddur"),
     };
 
 final messageLookup = MessageLookup();

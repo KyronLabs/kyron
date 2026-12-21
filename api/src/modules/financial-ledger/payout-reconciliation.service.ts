@@ -1,17 +1,21 @@
 import {
   ConflictException,
   Injectable,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import {
+  CreatorConnectedAccountStatus,
   CreatorEarningReservationStatus,
   CreatorWithdrawalStatus,
   PayoutAttemptStatus,
+  PayoutDestinationStatus,
   PayoutProviderEventOutcome,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { DeliveryService } from '../push/delivery.service';
 
 export interface NormalizedPayoutWebhookEvent {
   providerEventId: string;
@@ -19,8 +23,21 @@ export interface NormalizedPayoutWebhookEvent {
   outcome: PayoutProviderEventOutcome;
   providerTransferRef?: string;
   idempotencyKey?: string;
-  amountMinor: bigint;
-  currency: string;
+  /**
+   * The connected account the delivery's envelope names, when the event came
+   * from one of the platform's connected accounts — a payout or destination
+   * verdict on a creator's own account. Null for the platform's own events.
+   */
+  providerAccountRef?: string;
+  /** The destination a destination-verdict event names. */
+  providerDestinationRef?: string;
+  /**
+   * Terminal payout deliveries always carry an amount and a currency, but a
+   * provider also sends events that name no money at all — destination
+   * approvals, account changes. Those are kept as evidence, pending.
+   */
+  amountMinor: bigint | null;
+  currency: string | null;
   occurredAt: Date;
 }
 
@@ -61,6 +78,10 @@ export class PayoutReconciliationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly webhookProvider: PayoutWebhookProvider,
+    // Optional so a spec that builds this by hand need not supply it; with
+    // none, a settled or failed payout is on the notifications list the
+    // next time it loads, and not told to a socket that moment.
+    @Optional() private readonly delivery?: DeliveryService,
   ) {}
 
   async ingest(
@@ -97,8 +118,10 @@ export class PayoutReconciliationService {
           outcome: event.outcome,
           providerTransferRef: event.providerTransferRef ?? null,
           providerIdempotencyKey: event.idempotencyKey ?? null,
-          amountMinor: event.amountMinor,
-          currency: event.currency,
+          providerAccountRef: event.providerAccountRef ?? null,
+          providerDestinationRef: event.providerDestinationRef ?? null,
+          amountMinor: event.amountMinor ?? null,
+          currency: event.currency ?? null,
           providerOccurredAt: event.occurredAt,
         },
         select: { id: true },
@@ -131,8 +154,135 @@ export class PayoutReconciliationService {
     }
   }
 
+  /**
+   * Records a Connect destination verdict. A `payout_destination.approved`
+   * or `.rejected` event whose envelope names a connected account is the
+   * provider's own verdict on the destination the creator entered on the
+   * hosted page: it is HMAC-verified, it carries the destination reference,
+   * currency, status and usability, and it is the documented source of
+   * truth — so the destination row is recorded from the event alone, bound
+   * to the connected account and through it to the creator. Returns null
+   * when the event is not a correlated destination verdict, leaving the
+   * terminal-payout reconciliation to handle it. An event that names no
+   * account Kyron holds stays unprocessed for reprocessing, like an
+   * unmatched payout event.
+   */
+  private async recordDestinationVerdict(eventId: string): Promise<{
+    status: 'DUPLICATE' | 'UNMATCHED' | 'DESTINATION_VERDICT_RECORDED';
+  } | null> {
+    const event = await this.prisma.payoutProviderEvent.findUnique({
+      where: { id: eventId },
+    });
+    if (!event) return null;
+    if (
+      !event.providerDestinationRef ||
+      !event.providerAccountRef ||
+      !/^payout_destination\.(approved|rejected)$/.test(event.eventType)
+    ) {
+      return null;
+    }
+    if (event.processedAt) return { status: 'DUPLICATE' as const };
+    const account = await this.prisma.creatorConnectedAccount.findUnique({
+      where: {
+        providerCode_providerAccountRef: {
+          providerCode: event.providerCode,
+          providerAccountRef: event.providerAccountRef,
+        },
+      },
+    });
+    if (!account) return { status: 'UNMATCHED' as const };
+    const currency =
+      typeof event.currency === 'string' && /^[A-Z]{3}$/.test(event.currency)
+        ? event.currency
+        : null;
+    if (!currency) {
+      throw new ConflictException(
+        'Payout destination event names no parsable currency.',
+      );
+    }
+    const approved = event.eventType === 'payout_destination.approved';
+    const verdictStatus = approved ? 'approved' : 'rejected';
+    const recorded = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PayoutProviderEvent" WHERE id = ${event.id}::uuid FOR UPDATE`;
+      const locked = await tx.payoutProviderEvent.findUnique({
+        where: { id: event.id },
+      });
+      if (locked?.processedAt) return { status: 'DUPLICATE' as const };
+      const existing = await tx.payoutDestination.findUnique({
+        where: {
+          providerCode_providerRecipientRef: {
+            providerCode: event.providerCode,
+            providerRecipientRef: event.providerDestinationRef as string,
+          },
+        },
+      });
+      if (existing) {
+        await tx.payoutDestination.update({
+          where: { id: existing.id },
+          data: {
+            providerStatus: verdictStatus,
+            providerUsable: approved,
+            providerVerifiedAt: new Date(),
+            connectedAccountId: existing.connectedAccountId ?? account.id,
+          },
+        });
+      } else {
+        await tx.payoutDestination.create({
+          data: {
+            creatorId: account.creatorId,
+            providerCode: event.providerCode,
+            providerRecipientRef: event.providerDestinationRef as string,
+            countryCode: account.countryCode,
+            currency,
+            providerStatus: verdictStatus,
+            providerUsable: approved,
+            providerVerifiedAt: new Date(),
+            connectedAccountId: account.id,
+            status: PayoutDestinationStatus.ACTIVE,
+          },
+        });
+      }
+      await tx.creatorConnectedAccount.update({
+        where: { id: account.id },
+        data: {
+          status: approved
+            ? CreatorConnectedAccountStatus.ACTIVE
+            : CreatorConnectedAccountStatus.REJECTED,
+        },
+      });
+      await tx.financialAuditEvent.create({
+        data: {
+          actorId: account.creatorId,
+          eventType: approved
+            ? 'CREATOR_PAYOUT_DESTINATION_PROVIDER_APPROVED'
+            : 'CREATOR_PAYOUT_DESTINATION_PROVIDER_REJECTED',
+          subjectType: 'PAYOUT_DESTINATION',
+          subjectId: event.providerDestinationRef,
+          requestId: event.providerEventId,
+          metadata: {
+            connectedAccountId: account.id,
+            providerAccountRef: event.providerAccountRef,
+            currency,
+            eventType: event.eventType,
+          },
+        },
+      });
+      const claimed = await tx.payoutProviderEvent.updateMany({
+        where: { id: event.id, processedAt: null },
+        data: { processedAt: new Date(), processingError: null },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException('Payout event was processed concurrently.');
+      }
+      return { status: 'DESTINATION_VERDICT_RECORDED' as const };
+    });
+    return recorded ?? { status: 'DESTINATION_VERDICT_RECORDED' as const };
+  }
+
   async reconcile(eventId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const destinationOutcome = await this.recordDestinationVerdict(eventId);
+    if (destinationOutcome) return destinationOutcome;
+    const outcome = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "PayoutProviderEvent" WHERE id = ${eventId}::uuid FOR UPDATE`;
       const event = await tx.payoutProviderEvent.findUnique({
         where: { id: eventId },
@@ -151,16 +301,42 @@ export class PayoutReconciliationService {
         return { status: 'NON_TERMINAL' as const };
       }
 
-      const attempt = await tx.payoutAttempt.findFirst({
-        where: {
-          providerCode: event.providerCode,
-          ...(event.providerTransferRef
-            ? { providerTransferRef: event.providerTransferRef }
-            : { idempotencyKey: event.providerIdempotencyKey ?? '' }),
-        },
-        include: { withdrawal: true },
-      });
+      // A submission whose HTTP response was lost stores no transfer
+      // reference, yet a webhook for it arrives carrying one. Match on the
+      // reference first; when that finds nothing, the event's idempotency
+      // key — which the submission carried and the provider echoes back —
+      // correlates the attempt, and the missing reference is claimed
+      // atomically below so every later event matches directly.
+      let attempt = event.providerTransferRef
+        ? await tx.payoutAttempt.findFirst({
+            where: {
+              providerCode: event.providerCode,
+              providerTransferRef: event.providerTransferRef,
+            },
+            include: { withdrawal: true },
+          })
+        : null;
+      if (!attempt && event.providerIdempotencyKey) {
+        attempt = await tx.payoutAttempt.findFirst({
+          where: {
+            providerCode: event.providerCode,
+            idempotencyKey: event.providerIdempotencyKey,
+          },
+          include: { withdrawal: true },
+        });
+      }
       if (!attempt) return { status: 'UNMATCHED' as const };
+      if (event.providerTransferRef && attempt.providerTransferRef === null) {
+        const claimed = await tx.payoutAttempt.updateMany({
+          where: { id: attempt.id, providerTransferRef: null },
+          data: { providerTransferRef: event.providerTransferRef },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException(
+            'Payout webhook references do not identify the same attempt.',
+          );
+        }
+      }
       if (
         (event.providerTransferRef &&
           attempt.providerTransferRef !== event.providerTransferRef) ||
@@ -226,12 +402,18 @@ export class PayoutReconciliationService {
           withdrawalId: withdrawal.id,
         };
       }
+      // CREATED is recoverable here on purpose: a crash between the
+      // attempt transaction and the provider response leaves an attempt
+      // that may or may not exist on the provider. Only authenticated
+      // terminal evidence the withdrawal snapshot validates can move it,
+      // and the evidence carries the submission's own reference.
       if (
+        lockedAttempt.status !== PayoutAttemptStatus.CREATED &&
         lockedAttempt.status !== PayoutAttemptStatus.SUBMITTED &&
         lockedAttempt.status !== PayoutAttemptStatus.UNKNOWN
       ) {
         throw new ConflictException(
-          'Only submitted or unknown payout attempts can be reconciled.',
+          'Only an unresolved payout attempt can be reconciled.',
         );
       }
       if (withdrawal.status !== CreatorWithdrawalStatus.PROCESSING) {
@@ -318,11 +500,32 @@ export class PayoutReconciliationService {
       return {
         status: succeeded ? ('PAID' as const) : ('FAILED' as const),
         withdrawalId: withdrawal.id,
+        creatorId: withdrawal.creatorId,
       };
     });
+    if (
+      (outcome.status === 'PAID' || outcome.status === 'FAILED') &&
+      this.delivery
+    ) {
+      this.delivery.tell(outcome.creatorId, {
+        type: 'notification.new',
+        kind: 'withdrawal',
+        withdrawalId: outcome.withdrawalId,
+      });
+    }
+    return outcome;
   }
 
   private validateEvent(event: NormalizedPayoutWebhookEvent): void {
+    // A terminal delivery settles real money, so it must name the amount and
+    // currency it settled and identify the attempt it closes. A pending
+    // event — a destination approval, an account change, an unmatched payout
+    // notice — carries evidence only; whatever it does name must still be
+    // well formed.
+    const terminal =
+      event?.outcome === PayoutProviderEventOutcome.SUCCEEDED ||
+      event?.outcome === PayoutProviderEventOutcome.FAILED;
+    const amountPresent = typeof event?.amountMinor === 'bigint';
     if (
       !event ||
       !['PENDING', 'SUCCEEDED', 'FAILED'].includes(event.outcome) ||
@@ -330,12 +533,17 @@ export class PayoutReconciliationService {
       event.providerEventId.length > 255 ||
       !event.eventType?.trim() ||
       event.eventType.length > 100 ||
-      (!event.providerTransferRef?.trim() && !event.idempotencyKey?.trim()) ||
+      (terminal &&
+        !event.providerTransferRef?.trim() &&
+        !event.idempotencyKey?.trim()) ||
       (event.providerTransferRef?.length ?? 0) > 255 ||
       (event.idempotencyKey?.length ?? 0) > 200 ||
-      event.amountMinor <= 0n ||
-      event.amountMinor > 9_223_372_036_854_775_807n ||
-      !/^[A-Z]{3}$/.test(event.currency) ||
+      (amountPresent &&
+        (event.amountMinor! <= 0n ||
+          event.amountMinor! > 9_223_372_036_854_775_807n)) ||
+      (terminal && !amountPresent) ||
+      (event.currency != null && !/^[A-Z]{3}$/.test(event.currency)) ||
+      (terminal && !event.currency) ||
       !(event.occurredAt instanceof Date) ||
       !Number.isFinite(event.occurredAt.getTime())
     ) {

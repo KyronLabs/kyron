@@ -33,6 +33,14 @@ export const tr: Copy = {
   mod_removed_reply: 'Yanıtın kaldırıldı.',
   mod_removed_message: 'Bir topluluk sohbetindeki mesajın kaldırıldı.',
   mod_removed_other: 'Paylaştığın bir şey kaldırıldı.',
+  mod_demoted_post:
+    'Kuralları ihlal edebileceği sürece gönderinizi daha az kişi görür.',
+  mod_held_post_up: 'Gönderin yayında.',
+  mod_held_reply_up: 'Yanıtın yayında.',
+  mod_strikes_review:
+    'Hesabınızda tekrarlanan kararlar var ve bir kişi bunları inceleyecek.',
+  mod_gate_start:
+    'İşler yatışana kadar paylaştıklarınız, başkaları görmeden önce kontrol edilir.',
   mod_warned: 'Hesabın bir uyarı aldı.',
   mod_suspended_until: 'Hesabın {date} tarihine kadar askıya alındı.',
   mod_banned: 'Hesabın yasaklandı.',

@@ -379,6 +379,10 @@
   "nameScreen": "<name> ክፍል",
   "newEmailAddress": "አዲስ ኢሜይል አድራሻ",
   "newPassword": "አዲስ የይለፍ ቃል",
+  "ui_note_read_more": "ተጨማሪ ያንብቡ",
+  "ui_post_note": "ማስታወሻ",
+  "ui_post_note_title": "ርዕስ (አማራጭ)",
+  "ui_post_note_body": "መጻፍ ይጀምሩ…",
   "newPost": "አዲስ ጽሑፍ",
   "normalised": "#\\$normalised",
   "notNow": "አሁን አይደለም",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "ባለ6 አሃዝ ኮድ",
   "ui_2fa_enter": "ከአረጋጋጭ መተግበሪያዎ ኮዱን ያስገቡ",
   "ui_2fa_verify": "አረጋግጥ",
-  "ui_password_breached": "ይህ የይለፍ ቃል በመረጃ ጥሰት ውስጥ ታይቷል፤ ስለዚህ አጥቂዎች መጀመሪያ ከሚሞክሯቸው አንዱ ነው። ሌላ ይምረጡ።"
+  "ui_password_breached": "ይህ የይለፍ ቃል በመረጃ ጥሰት ውስጥ ታይቷል፤ ስለዚህ አጥቂዎች መጀመሪያ ከሚሞክሯቸው አንዱ ነው። ሌላ ይምረጡ።",
+  "ui_wallet_title": "የሳንቲም ቦርሳ",
+  "ui_wallet_spendable": "ለማውጣት የሚቻሉ ሳንቲሞች",
+  "ui_wallet_received": "ከስጦታ የተገኘ ጠቅላላ ገቢ",
+  "ui_wallet_qualifying": "ከብቁ ስጦታዎች፣ ከክፍያ ማረጋገጫ በፊት",
+  "ui_wallet_available_earnings": "ከክፍያ ማቆየት እና ከመጠባበቂያዎች በኋላ የሚገኘው"
 }

@@ -2,6 +2,8 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/composer_model.dart';
+import '../models/music_clip.dart';
+import '../models/post_note.dart';
 import '../models/composer_poll.dart';
 import '../models/feed_post.dart';
 import '../models/post_media.dart';
@@ -81,6 +83,8 @@ class DraftService {
   Future<void> saveDraft({
     required String content,
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    MusicClip? music,
+    PostNote? note,
     ComposerPoll? poll,
     List<String> topics = const [],
     QuotedPost? quoting,
@@ -92,6 +96,8 @@ class DraftService {
       id: _currentDraftId ?? now.millisecondsSinceEpoch.toString(),
       content: content,
       replyPolicy: replyPolicy,
+      music: music,
+      note: note,
       poll: poll,
       topics: topics,
       quoting: quoting,

@@ -771,6 +771,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("نشانی ایمیل جدید"),
       "newPassword": MessageLookupByLibrary.simpleMessage("رمز عبور جدید"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("ادامه مطلب"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("یادداشت"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("عنوان (اختیاری)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("شروع به نوشتن کنید…"),
       "newPost": MessageLookupByLibrary.simpleMessage("پست جدید"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("الان نه"),
@@ -2314,6 +2320,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("بررسی"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "این گذرواژه در یک نشت داده دیده شده است، پس از نخستین گذرواژه‌هایی است که مهاجمان امتحان می‌کنند. گذرواژهٔ دیگری انتخاب کنید."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("کیف پول"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("سکه‌های قابل خرج"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("کل درآمد از هدیه‌ها"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "از هدیه‌های واجد شرایط، پیش از بررسی پرداخت"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "پس از توقف پرداخت‌ها و رزروها در دسترس است"),
     };
 
 final messageLookup = MessageLookup();

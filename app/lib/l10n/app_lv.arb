@@ -379,6 +379,10 @@
   "nameScreen": "<name> ekrāns",
   "newEmailAddress": "Jauna e-pasta adrese",
   "newPassword": "Jauna parole",
+  "ui_note_read_more": "Lasīt vairāk",
+  "ui_post_note": "Piezīme",
+  "ui_post_note_title": "Virsraksts (neobligāts)",
+  "ui_post_note_body": "Sāciet rakstīt…",
   "newPost": "Jauna ziņa",
   "normalised": "#\\$normalised",
   "notNow": "Ne tagad",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6 ciparu kods",
   "ui_2fa_enter": "Ievadiet kodu no autentifikācijas lietotnes",
   "ui_2fa_verify": "Pārbaudīt",
-  "ui_password_breached": "Šī parole ir parādījusies datu noplūdē, tāpēc tā ir viena no pirmajām, ko izmēģina uzbrucēji. Izvēlieties citu."
+  "ui_password_breached": "Šī parole ir parādījusies datu noplūdē, tāpēc tā ir viena no pirmajām, ko izmēģina uzbrucēji. Izvēlieties citu.",
+  "ui_wallet_title": "Maks",
+  "ui_wallet_spendable": "Tērēšanai pieejamās monētas",
+  "ui_wallet_received": "Kopējie ienākumi no dāvanām",
+  "ui_wallet_qualifying": "No atbilstošām dāvanām pirms izmaksas pārbaudes",
+  "ui_wallet_available_earnings": "Pieejams pēc izmaksu aizturējumiem un rezervācijām"
 }

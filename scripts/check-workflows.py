@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Check that a release actually ships everything it promises.
 
-Kyron is one app on several platforms, and every build of it -- a tag, or a
-push to main -- is supposed to produce Windows and Android together. That is
-not one setting: it is two build jobs on two operating systems, a build number
-they have to agree on, and a publish job that waits for both. Nothing about
-getting one of those wrong fails a build. It just publishes half a release.
+Kyron's Windows build is temporarily paused to keep CI and artifact storage
+within the available Actions allowance. Development and versioned releases
+currently publish Android only. The validator checks that the Android build
+and its release artifact stay wired together.
 
 So the shape is asserted here and checked in CI. This is not a YAML linter --
 GitHub will tell you soon enough if the file will not parse. It checks the
@@ -26,13 +25,12 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 # each that does the publishing.
 PUBLISHING = {
     "flutter-release.yml": "publish",
-    "flutter-debug.yml": "publish",
+    "flutter-debug.yml": "android",
 }
 
-# What a published build has to carry. The key is the job name; the value is
-# what its runner has to be, because an Android build on Windows and a Windows
-# build on Ubuntu both fail in ways that look like something else.
-PLATFORMS = {"android": "ubuntu-latest", "windows": "windows-latest"}
+# What a published build has to carry. Windows is intentionally paused;
+# the Android output remains the only supported release platform for now.
+PLATFORMS = {"android": "ubuntu-24.04"}
 
 
 def check(name: str, publish_job: str) -> list[str]:
@@ -57,27 +55,39 @@ def check(name: str, publish_job: str) -> list[str]:
         said.append(f"{name}: no {publish_job!r} job")
         return said
 
-    # The publish job waiting on both is what makes one release rather than a
-    # race between two of them.
+    # A versioned release publishes from a separate job; the development
+    # build publishes in its Android job after validating the local files.
     needs = publish.get("needs") or []
     if isinstance(needs, str):
         needs = [needs]
     for platform in PLATFORMS:
-        if platform in jobs and platform not in needs:
+        if platform in jobs and platform != publish_job and platform not in needs:
             said.append(
                 f"{name}: {publish_job!r} does not wait for {platform!r}, so a "
                 f"release can be published without it"
             )
 
-    said += check_build_number(name, workflow, [*PLATFORMS, publish_job])
+    # Require CI-only resource limits before compilation and diagnostics
+    # around every distribution build.
+    android_steps = (jobs.get("android") or {}).get("steps") or []
+    configured = False
+    for step in android_steps:
+        run = str(step.get("run", ""))
+        if "scripts/android-ci.sh configure" in run:
+            configured = True
+        if "flutter build" in run:
+            if not configured:
+                said.append(f"{name}: configure Android CI resources before building")
+            if "scripts/android-ci.sh run app flutter build" not in run:
+                said.append(f"{name}: Android builds must collect resource diagnostics")
 
-    # And the publish job checks the files are there. download-artifact
-    # answering with nothing is not an error, so without this a Windows build
-    # that failed to upload publishes an Android-only release.
+    said += check_build_number(name, workflow, list(dict.fromkeys([*PLATFORMS, publish_job])))
+
+    # Check local files or downloaded files before publishing.
     body = "\n".join(
         str(step.get("run", "")) for step in publish.get("steps", [])
     )
-    for expected in ("windows-x64.zip", "arm64-v8a.apk"):
+    for expected in ("arm64-v8a.apk",):
         if expected not in body:
             said.append(
                 f"{name}: {publish_job!r} does not check for {expected} before "
@@ -94,7 +104,7 @@ COUNTER = "scripts/build-number.sh"
 def check_build_number(name: str, workflow: dict, readers: list[str]) -> list[str]:
     """One build number for the whole run, and the same kind in both workflows.
 
-    Per-job, the two platforms out of one tag would carry different ones. And
+    Per-job builds out of one tag would carry different build numbers. And
     it is the commit count, worked out once by scripts/build-number.sh, not
     the run number: each workflow has its own run number, so the development
     builds were at 119 when Release ran for the first time as 1, and one
@@ -210,6 +220,8 @@ def check_install_guard(name: str) -> list[str]:
         for i, step in enumerate(steps)
         if str(step.get("uses", "")).startswith("actions/upload-artifact")
     ]
+    if any("--build" not in str(steps[i].get("run", "")) for i in checks):
+        said.append(f"{name}: APK checks must verify the counted build number")
     if uploads and min(checks) > min(uploads):
         said.append(
             f"{name}: {INSTALL_CHECK} runs after the upload, which is after "
@@ -217,17 +229,16 @@ def check_install_guard(name: str) -> list[str]:
         )
 
     for step in steps:
-        # Each split gets versionCode `abi * 1000 + build` and the universal
-        # APK the plain build number, so one build ships four files the phone
-        # will not install over each other. The Gradle build refuses the flag
-        # too; this catches it on the pull request instead of eight minutes
-        # into a build.
-        if "--split-per-abi" in str(step.get("run", "")):
+        # Flutter's normal ABI split offsets break sideloaded updates. The
+        # supported explicit override keeps every APK at the base versionCode.
+        run = str(step.get("run", ""))
+        if (
+            "--split-per-abi" in run
+            and "--android-project-arg=force-version-code-ignoring-abi=true" not in run
+        ):
             said.append(
-                f"{name}: {step.get('name')!r} builds with --split-per-abi, "
-                f"which gives every APK in the build a different versionCode "
-                f"-- the second file a reader tries is then refused as a "
-                f"downgrade. Build one --target-platform at a time"
+                f"{name}: {step.get('name')!r} must suppress ABI versionCode "
+                "offsets when splitting APKs"
             )
 
         if "--print-certs" in str(step.get("run", "")):
@@ -322,6 +333,10 @@ def check_bundle(name: str) -> list[str]:
     runs = [str(step.get("run", "")) for step in steps]
 
     builds = [i for i, run in enumerate(runs) if "flutter build appbundle" in run]
+    if name == "flutter-debug.yml":
+        if builds or any(BUNDLE_CHECK in run for run in runs):
+            return [f"{name}: Play bundles belong only to versioned releases"]
+        return []
     if not builds:
         return [f"{name}: the 'android' job builds no app bundle, so it has nothing for Play"]
 
@@ -424,10 +439,10 @@ def check_wiring(name: str) -> list[str]:
 def check_release_trigger() -> list[str]:
     """That cutting a release starts the build of it.
 
-    "Create Versioned Release" bumps the version, tags it and pushes the tag
+    "Create Versioned Release" tags the reviewed version and pushes the tag
     with the workflow's own GITHUB_TOKEN -- and GitHub starts no workflow for
     an event that token caused. So the Release workflow's `on: push: tags`
-    never fires for a tag pushed there: the version is bumped, the tag is
+    never fires for a tag pushed there: the tag is
     up, and nothing builds it. Dispatch is the documented exception, so the
     release has to be asked for by name.
     """
@@ -468,8 +483,8 @@ def check_release_trigger() -> list[str]:
 def check_debug_build_reliability() -> list[str]:
     """Keep the long-running development Android build from self-cancelling.
 
-    The four APK variants are intentionally separate because each must carry
-    the same versionCode. A newer push must not SIGTERM the active Gradle
+    Build the three ABI APKs together with the version-code override, then
+    build the universal APK. A newer push must not SIGTERM the active Gradle
     process; the newest pending run can build after it. Dependency resolution
     is performed once before the builds, so each Flutter build must use
     --no-pub. The job timeout and shell diagnostic trap make an actual
@@ -479,6 +494,12 @@ def check_debug_build_reliability() -> list[str]:
     path = WORKFLOWS / name
     workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
     said: list[str] = []
+
+    triggers = workflow.get("on", workflow.get(True)) or {}
+    if "main" not in (triggers.get("push") or {}).get("branches", []):
+        said.append(f"{name}: automatic development builds must remain enabled on main")
+    if "workflow_dispatch" not in triggers:
+        said.append(f"{name}: manual reruns must remain available")
 
     concurrency = workflow.get("concurrency") or {}
     if concurrency.get("cancel-in-progress") is not False:
@@ -492,10 +513,61 @@ def check_debug_build_reliability() -> list[str]:
     if not isinstance(timeout, int) or timeout < 120:
         said.append(
             f"{name}: the Android job needs an explicit timeout-minutes of at "
-            "least 120 for its four release APK builds and Play bundle"
+            "least 120 for its four release APK builds"
         )
 
     steps = android.get("steps") or []
+    # Direct publish avoids the temporary Actions artifact quota. Require
+    # local validation before the release action and never upload to Play.
+    all_steps = [
+        step
+        for job in (workflow.get("jobs") or {}).values()
+        for step in (job.get("steps") or [])
+    ]
+    if any(
+        str(step.get("uses", "")).startswith(("actions/upload-artifact", "actions/download-artifact"))
+        for step in all_steps
+    ):
+        said.append(f"{name}: development builds must not use temporary Actions artifacts")
+    publishes = [
+        i for i, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith("softprops/action-gh-release")
+    ]
+    if len(publishes) != 1:
+        said.append(f"{name}: Android must publish its checked local files directly")
+    else:
+        index = publishes[0]
+        before = "\n".join(str(step.get("run", "")) for step in steps[:index])
+        options = steps[index].get("with") or {}
+        if (
+            INSTALL_CHECK not in before
+            or '--pin "$KYRON_DEV_CERT_SHA256"' not in before
+            or 'for abi in arm64-v8a armeabi-v7a x86_64 universal' not in before
+            or options.get("files") != "debug-artifacts/*.apk"
+            or options.get("fail_on_unmatched_files") is not True
+            or options.get("prerelease") is not True
+            or options.get("make_latest") is not False
+        ):
+            said.append(f"{name}: require all local checks before direct prerelease publication")
+        if (android.get("permissions") or {}).get("contents") != "write":
+            said.append(f"{name}: direct release publication needs contents: write")
+        if not any(
+            str(step.get("uses", "")).startswith("actions/checkout")
+            and (step.get("with") or {}).get("persist-credentials") is False
+            for step in steps[:index]
+        ):
+            said.append(f"{name}: do not persist the write-capable checkout token")
+    if android.get("if") != "github.ref == 'refs/heads/main'":
+        said.append(f"{name}: official development signing must be restricted to main")
+    if any(
+        re.search(r"secrets\.(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_PASSWORD|ANDROID_KEY_ALIAS|PLAY_SERVICE_ACCOUNT_JSON)\b", str(step))
+        for step in all_steps
+    ):
+        said.append(f"{name}: development must not receive Play signing/upload credentials")
+    if (WORKFLOWS.parents[1] / "app/android/dev-signing/kyron-dev.jks").exists():
+        said.append(f"{name}: retired development private key must not be tracked")
+    if not any("The retired development signing certificate" in str(step.get("run", "")) for step in steps):
+        said.append(f"{name}: reject the retired development certificate")
     build_runs = [
         str(step.get("run", ""))
         for step in steps
@@ -521,6 +593,14 @@ def check_debug_build_reliability() -> list[str]:
             f"{name}: the APK build needs stage-aware EXIT, TERM and INT "
             "diagnostics so interruptions identify the active ABI and elapsed time"
         )
+    if (
+        "build split --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true" not in apk_step
+        or "build universal" not in apk_step
+        or "build arm64-v8a" in apk_step
+        or "build armeabi-v7a" in apk_step
+        or "build x86_64" in apk_step
+    ):
+        said.append(f"{name}: use one split APK build and one universal APK build")
     if "eq 4" not in apk_step:
         said.append(
             f"{name}: the APK build must assert that all four ABI/universal "
@@ -532,6 +612,15 @@ def check_debug_build_reliability() -> list[str]:
 
 def main() -> int:
     problems: list[str] = []
+    # Keep the temporary platform pause enforced across CI, development, and
+    # versioned releases so a later edit cannot silently reintroduce Windows.
+    for workflow_name in ("flutter-ci.yml", "flutter-debug.yml", "flutter-release.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / workflow_name).read_text(encoding="utf-8"))
+        if "windows" in (workflow.get("jobs") or {}):
+            problems.append(
+                f"{workflow_name}: Windows builds are paused; remove the Windows job"
+            )
+
     for name, publish_job in PUBLISHING.items():
         problems += check(name, publish_job)
 
@@ -554,7 +643,7 @@ def main() -> int:
         return 1
 
     names = ", ".join(sorted(PUBLISHING))
-    print(f"{names}: both platforms, one counted build number, a checked bundle, one release.")
+    print(f"{names}: Android artifacts, one counted build number, a checked bundle, one release.")
     return 0
 
 

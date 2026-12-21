@@ -802,6 +802,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nova adresa e-pošte"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nova lozinka"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Pročitaj više"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Bilješka"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Naslov (neobavezno)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Počni pisati…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nova objava"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne sada"),
@@ -2396,6 +2403,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Potvrdi"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Ova se lozinka pojavila u curenju podataka, pa je među prvima koje napadači isprobavaju. Odaberite drugu."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Novčanik"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Novčići za trošenje"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Ukupna zarada od darova"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Od prihvatljivih darova, prije provjera isplate"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Dostupno nakon zadržaka isplate i rezervacija"),
     };
 
 final messageLookup = MessageLookup();

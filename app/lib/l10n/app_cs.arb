@@ -379,6 +379,10 @@
   "nameScreen": "<name> Obrazovka",
   "newEmailAddress": "Nová e-mailová adresa",
   "newPassword": "Nové heslo",
+  "ui_note_read_more": "Číst dál",
+  "ui_post_note": "Poznámka",
+  "ui_post_note_title": "Název (volitelné)",
+  "ui_post_note_body": "Začněte psát…",
   "newPost": "Nový příspěvek",
   "normalised": "#\\$normalised",
   "notNow": "Ne teď",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6místný kód",
   "ui_2fa_enter": "Zadejte kód z ověřovací aplikace",
   "ui_2fa_verify": "Ověřit",
-  "ui_password_breached": "Toto heslo se objevilo v úniku dat, takže patří k prvním, které útočníci zkoušejí. Zvolte jiné."
+  "ui_password_breached": "Toto heslo se objevilo v úniku dat, takže patří k prvním, které útočníci zkoušejí. Zvolte jiné.",
+  "ui_wallet_title": "Peněženka",
+  "ui_wallet_spendable": "Mince k útratě",
+  "ui_wallet_received": "Celkové výdělky z dárků",
+  "ui_wallet_qualifying": "Ze způsobilých dárků před kontrolou výplaty",
+  "ui_wallet_available_earnings": "Dostupné po blokacích výplat a rezervacích"
 }

@@ -379,6 +379,10 @@
   "nameScreen": "Isikrini se-<name>",
   "newEmailAddress": "Ikheli le-imeyili elisha",
   "newPassword": "Iphasiwedi entsha",
+  "ui_note_read_more": "Funda kabanzi",
+  "ui_post_note": "Inothi",
+  "ui_post_note_title": "Isihloko (uma uthanda)",
+  "ui_post_note_body": "Qala ukubhala…",
   "newPost": "Okuthunyelwe okusha",
   "normalised": "#\\$normalised",
   "notNow": "Hhayi manje",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Ikhodi enezinombolo ezi-6",
   "ui_2fa_enter": "Faka ikhodi evela ku-app yakho yesiqinisekisi",
   "ui_2fa_verify": "Qinisekisa",
-  "ui_password_breached": "Le phasiwedi ivele ekuvuzeni kwedatha, ngakho ingenye yezokuqala ezizanywa abahlaseli. Khetha enye."
+  "ui_password_breached": "Le phasiwedi ivele ekuvuzeni kwedatha, ngakho ingenye yezokuqala ezizanywa abahlaseli. Khetha enye.",
+  "ui_wallet_title": "Isikhwama semali",
+  "ui_wallet_spendable": "Izinhlamvu zemali ezingasetshenziswa",
+  "ui_wallet_received": "Isamba semali etholwe ngezipho",
+  "ui_wallet_qualifying": "Eziphweni ezifanelekayo, ngaphambi kokuhlolwa kwenkokhelo",
+  "ui_wallet_available_earnings": "Itholakala ngemva kokubambelela kwezinkokhelo nokugcinwa"
 }

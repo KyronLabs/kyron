@@ -1,90 +1,78 @@
 [
   {
-    "version": "0.1.48",
+    "version": "0.1.76",
     "items": [
       {
-        "title": "Bug fixes and performance improvements.",
-        "detail": ""
+        "title": "Voice posts and messages.",
+        "detail": "Pause and continue a recording, then tap Stop to listen before you share it."
+      },
+      {
+        "title": "Simpler controls.",
+        "detail": "Wallet and gifts are turned off in this build."
       }
     ]
   },
   {
-    "version": "0.1.47",
+    "version": "0.1.75",
     "items": [
       {
-        "title": "Bug fixes and performance improvements.",
-        "detail": ""
+        "title": "Pause and resume voice recordings.",
+        "detail": "Take a break while recording a post or message, then pick up where you left off."
+      },
+      {
+        "title": "Listen before sharing.",
+        "detail": "Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat."
+      },
+      {
+        "title": "Consistent chat controls.",
+        "detail": "View once and Mute notifications now use the same switch as Settings."
       }
     ]
   },
   {
-    "version": "0.1.46",
+    "version": "0.1.74",
     "items": [
       {
-        "title": "The web app is withdrawn until further notice.",
-        "detail": "Kyron is the Android and Windows apps; the website's \"Log In\" and sign-up buttons now lead to the download page, and old links to the web app land there too."
+        "title": "Read Notes more easily.",
+        "detail": "Short Notes fit their text."
       },
       {
-        "title": "Passwords found in data breaches are turned away.",
-        "detail": "Signing up or setting a password checks it against the Have I Been Pwned list of leaked passwords (only the first five characters of its fingerprint leave your phone), and asks for a different one if it is there."
+        "title": "See where authors are from.",
+        "detail": "Post details show the country and flag beside the timestamp when the author shares a country."
       },
       {
-        "title": "The website sends headers that stop it being framed or content-sniffed, and the API no longer accepts calls from any web page.",
-        "detail": ""
+        "title": "View once.",
+        "detail": "Opened photos and videos shrink into a small blurred message bubble."
       },
       {
-        "title": "Staff accounts can turn on two-step sign-in with an authenticator app, and the API can require it for moderation tools (STAFF_REQUIRE_SECOND_FACTOR).",
-        "detail": ""
+        "title": "Smoother animation.",
+        "detail": "The swirls on Get verified now loop seamlessly."
       }
     ]
   },
   {
-    "version": "0.1.45",
+    "version": "0.1.73",
     "items": [
       {
-        "title": "The last English screens are translated.",
-        "detail": "Sign-up's password rules, the profile tabs, verification, the voice recorder, the \"not ready yet\" screens, About, error reports, contact support, text size, appearance, muted and blocked accounts and the password screen now read in all 68 languages."
+        "title": "Format your Notes.",
+        "detail": "Select text to change its font, size or colour."
       },
       {
-        "title": "Deleting your account asks you to confirm it's you.",
-        "detail": "If you last signed in a while ago, Kyron asks for your password (or Google) first, so an unlocked phone is not enough to erase an account."
-      },
-      {
-        "title": "Blocking holds everywhere.",
-        "detail": "Someone you blocked, or who blocked you, can no longer like, repost, save, quote, vote on or reply to your posts and comments, and hiding one post no longer empties your feed."
-      },
-      {
-        "title": "Deleted posts' pictures go too.",
-        "detail": "Photos and clips of a deleted post are removed 30 days later, after any report or appeal about it has had time."
-      },
-      {
-        "title": "Signing out no longer loses your messages.",
-        "detail": "Signing out, or a refresh that failed for want of signal, deleted this phone's message key along with the session, so messages sent to you before showed as \"Waiting for this message\"."
-      },
-      {
-        "title": "Your sign-in is kept in the phone's keystore, not in a plain file, and Kyron is left out of backups and phone-to-phone transfers.",
-        "detail": ""
-      },
-      {
-        "title": "Links in the in-app browser ask before opening another app, and can never open Kyron itself or an app's internals.",
-        "detail": ""
-      },
-      {
-        "title": "A security review's findings on the server: link previews can no longer be steered at private addresses, uploads are checked by their contents, profile fields have limits, message keys are capped per account, rate limits and CORS are stricter, the old sign-in endpoints are removed, and the server runs as an unprivileged user.",
-        "detail": ""
+        "title": "Choose from five solid papers.",
+        "detail": "New Notes start on Classic Grey."
       }
     ]
   },
   {
-    "version": "0.1.44",
+    "version": "0.1.72",
     "items": [
       {
-        "title": "Kyron now speaks your language everywhere.",
-        "detail": "The buttons, menus, empty screens and error messages that were still in English are now translated in all 68 languages, and the language screen no longer claims parts of the app stay in English."
+        "title": "Write a Note.",
+        "detail": "Open Post, tap More and choose Note to share longer stories with a paper style or gradient."
       },
       {
-        "title": "Back takes you Home, not out.",
-        "detail": "From Explore, Communities or Messages, back goes to Home; on Home, it asks for a second press before Kyron closes, so a stray back never leaves the app."
+        "title": "Find drafts beside Post.",
+        "detail": "The document icon opens your saved drafts."
       }
     ]
   }

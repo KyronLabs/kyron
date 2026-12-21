@@ -33,6 +33,14 @@ export const nl: Copy = {
   mod_removed_reply: 'Je antwoord is verwijderd.',
   mod_removed_message: 'Je bericht in een communitychat is verwijderd.',
   mod_removed_other: 'Iets wat je hebt geplaatst is verwijderd.',
+  mod_demoted_post:
+    'Minder mensen zien je bericht, zolang het mogelijk de regels overtreedt.',
+  mod_held_post_up: 'Je bericht staat nu online.',
+  mod_held_reply_up: 'Je reactie staat nu online.',
+  mod_strikes_review:
+    'Er staan herhaalde beslissingen op je account, en een persoon zal ze bekijken.',
+  mod_gate_start:
+    'Tot de dingen bedaren, wordt gecontroleerd wat je post voordat iemand anders het ziet.',
   mod_warned: 'Je account heeft een waarschuwing.',
   mod_suspended_until: 'Je account is geschorst tot {date}.',
   mod_banned: 'Je account is verbannen.',

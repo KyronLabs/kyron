@@ -808,6 +808,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> էկրան"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("Նոր էլ. հասցե"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Նոր գաղտնաբառ"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Կարդալ ավելին"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Գրառում"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Վերնագիր (ըստ ցանկության)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("Սկսեք գրել…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Նոր գրառում"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ոչ հիմա"),
@@ -2397,6 +2403,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Ստուգել"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Այս գաղտնաբառը հայտնվել է տվյալների արտահոսքում, ուստի այն առաջիններից է, որ փորձում են հարձակվողները։ Ընտրեք այլ գաղտնաբառ։"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Դրամապանակ"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Ծախսելու համար հասանելի մետաղադրամներ"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Նվերներից ստացված ընդհանուր եկամուտ"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Պայմաններին համապատասխանող նվերներից՝ մինչև վճարման ստուգումը"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Հասանելի է վճարման պահման և ամրագրումներից հետո"),
     };
 
 final messageLookup = MessageLookup();

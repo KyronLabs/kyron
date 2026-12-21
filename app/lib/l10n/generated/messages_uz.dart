@@ -821,6 +821,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Yangi email manzil"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Yangi parol"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Batafsil oʻqish"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Qayd"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Sarlavha (ixtiyoriy)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Yozishni boshlang…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Yangi post"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Hozir emas"),
@@ -2431,6 +2438,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Tekshirish"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Bu parol ma’lumotlar sizib chiqishida ko‘ringan, shuning uchun hujumchilar birinchi sinab ko‘radiganlardan biri. Boshqasini tanlang."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Hamyon"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Sarflash mumkin boʻlgan tangalar"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Sovgʻalardan jami daromad"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Toʻlov tekshiruvidan oldin talablarga mos sovgʻalardan olingan daromad"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "To'lov to'xtatilishi va zaxiralardan keyin mavjud"),
     };
 
 final messageLookup = MessageLookup();

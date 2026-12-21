@@ -979,6 +979,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "Uus e-posti aadress",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("Uus parool"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Loe edasi"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Märge"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Pealkiri (valikuline)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Alusta kirjutamist…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Uus postitus"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Mitte praegu"),
@@ -2653,6 +2659,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Kontrolli"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "See parool on ilmunud andmeleketes, seega on see üks esimesi, mida ründajad proovivad. Vali mõni muu."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Rahakott"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Kasutatavad mündid"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Kingitustest teenitud summa"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Tingimustele vastavatest kingitustest enne väljamakse kontrolli"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Saadaval pärast väljamakse kinnipidamisi ja reserveeringuid"),
     };
 
 final messageLookup = MessageLookup();

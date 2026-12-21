@@ -97,7 +97,7 @@ class _SheetState extends ConsumerState<_Sheet> {
             platform: _platform(),
           );
       if (!mounted) return;
-      unawaited(HapticFeedback.lightImpact());
+      unawaited(HapticFeedback.successNotification());
       setState(() => _sent = true);
       await Future<void>.delayed(const Duration(milliseconds: 900));
       if (mounted) Navigator.pop(context);

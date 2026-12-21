@@ -1,5 +1,7 @@
 // lib/screens/post_analytics_screen.dart
+import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
+import 'package:kyron_app/widgets/kyron_progress_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -150,10 +152,12 @@ class _Report extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: SpacingTokens.space24),
-        _Heading(AppLocalizations.of(context).ui('analytics_gifts', 'GIFTS')),
-        const SizedBox(height: SpacingTokens.space12),
-        _Gifts(report: report),
+        if (financialFeaturesEnabled) ...[
+          const SizedBox(height: SpacingTokens.space24),
+          _Heading(AppLocalizations.of(context).ui('analytics_gifts', 'GIFTS')),
+          const SizedBox(height: SpacingTokens.space12),
+          _Gifts(report: report),
+        ],
         const SizedBox(height: SpacingTokens.space20),
         _Row(
           label: AppLocalizations.of(context)
@@ -419,11 +423,11 @@ class _Timeline extends StatelessWidget {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(RadiusTokens.radius4),
-                    child: LinearProgressIndicator(
+                    child: KyronProgressBar(
                       value: day.views / peak,
                       minHeight: 10,
                       backgroundColor: scheme.surfaceContainerHigh,
-                      valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+                      color: scheme.primary,
                     ),
                   ),
                 ),

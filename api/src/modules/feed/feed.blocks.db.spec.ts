@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * Hiding and blocking against a real Postgres, because both turned on what
@@ -35,13 +36,16 @@ run('hidden posts and blocks, against a real database', () => {
     delivery = new RecordingDelivery();
     moderation = new ModerationService(
       prisma as PrismaService,
-      {} as unknown as EnforcementService,
+      {
+        uploadGated: () => Promise.resolve(false),
+      } as unknown as EnforcementService,
     );
     feed = new FeedService(
       prisma as PrismaService,
       moderation,
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     for (const id of [ada, ben, cy]) {
       await prisma.user.create({
@@ -53,6 +57,54 @@ run('hidden posts and blocks, against a real database', () => {
   afterAll(async () => {
     await prisma?.user.deleteMany({ where: { id: { in: [ada, ben, cy] } } });
     await prisma?.$disconnect();
+  });
+
+  it('keeps folders private and preserves the save across moves and deletion', async () => {
+    const post = await feed.createPost(ada, { content: 'keep this one' });
+    const a = await feed.writeFolder(cy, 'Reading');
+    const b = await feed.writeFolder(cy, 'Books');
+    await expect(feed.filePost(ben, post.id, a.id)).rejects.toThrow(
+      'Folder not found.',
+    );
+    await expect(feed.folderPosts(ben, a.id)).rejects.toThrow();
+    await expect(feed.writeFolder(ben, 'Other', a.id)).rejects.toThrow();
+    expect((await feed.deleteFolder(ben, a.id)).count).toBe(0);
+    await feed.filePost(cy, post.id, a.id);
+    await feed.filePost(cy, post.id, b.id);
+    expect((await feed.folderPosts(cy, a.id)).items).toHaveLength(0);
+    expect((await feed.folderPosts(cy, b.id)).items[0].id).toBe(post.id);
+    await feed.deleteFolder(cy, b.id);
+    expect((await feed.currentFolder(cy, post.id)).folderId).toBeNull();
+    expect((await feed.listSaved(cy)).items).toHaveLength(1);
+    await feed.filePost(cy, post.id, a.id);
+    await feed.unfilePost(cy, post.id);
+    expect((await feed.listSaved(cy)).items).toHaveLength(1);
+    await feed.setSaved(cy, post.id, false);
+    expect((await feed.listSaved(cy)).items).toHaveLength(0);
+  });
+
+  it('pages past a moved or unfiled save', async () => {
+    const source = await feed.writeFolder(cy, 'Source');
+    const other = await feed.writeFolder(cy, 'Other');
+    const foreign = await feed.writeFolder(ben, 'Private');
+    for (const content of ['first', 'second', 'third']) {
+      const post = await feed.createPost(ada, { content });
+      await feed.filePost(cy, post.id, source.id);
+    }
+    const list = (id?: string) => feed.folderPosts(cy, source.id, 1, id);
+    const all = await feed.folderPosts(cy, source.id);
+    const first = await list();
+    const cursor = first.nextCursor!;
+    await expect(feed.folderPosts(ben, foreign.id, 1, cursor)).rejects.toThrow(
+      'That page no longer exists.',
+    );
+    await feed.filePost(cy, first.items[0].id, other.id);
+    const second = await list(cursor);
+    expect(second.items[0].id).toBe(all.items[1].id);
+    await feed.unfilePost(cy, second.items[0].id);
+    const third = await list(second.nextCursor!);
+    expect(third.items[0].id).toBe(all.items[2].id);
+    expect(third.nextCursor).toBeNull();
   });
 
   it('hiding one post leaves an ordinary post in the feed', async () => {

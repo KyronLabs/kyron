@@ -801,6 +801,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Alamat e-mel baharu"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Kata laluan baharu"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Baca lagi"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Nota"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Tajuk (pilihan)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Mula menulis…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Siaran baharu"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Bukan sekarang"),
@@ -2379,6 +2385,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Sahkan"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Kata laluan ini pernah muncul dalam kebocoran data, jadi ia antara yang pertama dicuba penyerang. Pilih yang lain."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Dompet"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Syiling yang boleh dibelanjakan"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Jumlah pendapatan daripada hadiah"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Daripada hadiah yang layak, sebelum semakan pembayaran"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Tersedia selepas penahanan pembayaran dan tempahan"),
     };
 
 final messageLookup = MessageLookup();

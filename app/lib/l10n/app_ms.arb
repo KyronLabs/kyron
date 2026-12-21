@@ -379,6 +379,10 @@
   "nameScreen": "Skrin <name>",
   "newEmailAddress": "Alamat e-mel baharu",
   "newPassword": "Kata laluan baharu",
+  "ui_note_read_more": "Baca lagi",
+  "ui_post_note": "Nota",
+  "ui_post_note_title": "Tajuk (pilihan)",
+  "ui_post_note_body": "Mula menulis…",
   "newPost": "Siaran baharu",
   "normalised": "#\\$normalised",
   "notNow": "Bukan sekarang",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Kod 6 digit",
   "ui_2fa_enter": "Masukkan kod daripada apl pengesah anda",
   "ui_2fa_verify": "Sahkan",
-  "ui_password_breached": "Kata laluan ini pernah muncul dalam kebocoran data, jadi ia antara yang pertama dicuba penyerang. Pilih yang lain."
+  "ui_password_breached": "Kata laluan ini pernah muncul dalam kebocoran data, jadi ia antara yang pertama dicuba penyerang. Pilih yang lain.",
+  "ui_wallet_title": "Dompet",
+  "ui_wallet_spendable": "Syiling yang boleh dibelanjakan",
+  "ui_wallet_received": "Jumlah pendapatan daripada hadiah",
+  "ui_wallet_qualifying": "Daripada hadiah yang layak, sebelum semakan pembayaran",
+  "ui_wallet_available_earnings": "Tersedia selepas penahanan pembayaran dan tempahan"
 }

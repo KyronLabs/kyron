@@ -1,26 +1,49 @@
 import {
+  listPurchasedCoinNotices,
+  netPurchasedCoinRecovery,
+  PURCHASE_RECOVERY_CORRECTION,
+  PURCHASE_RECOVERY_SOURCE,
+} from '../financial-ledger/purchased-coin-recovery';
+import {
   BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AccountStatus, CoinKind, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { DeliveryService } from '../push/delivery.service';
-import { planCreatorEarning } from '../financial-ledger/creator-earnings.service';
+import {
+  creatorEarningBalance,
+  planCreatorEarning,
+} from '../financial-ledger/creator-earnings.service';
 import { GIFT_CATALOGUE, type GiftType, giftType } from './gift-catalogue';
+
+// Historical test entries remain outside every user-facing wallet projection.
+const activeCoinKinds: CoinKind[] = [
+  CoinKind.REWARD_GRANT,
+  CoinKind.REWARD_SPEND,
+  CoinKind.REWARD_EARN,
+  CoinKind.PURCHASE_GRANT,
+  CoinKind.PURCHASE_SPEND,
+  CoinKind.PURCHASE_EARN,
+];
 
 /** What a wallet screen shows. */
 export interface Wallet {
-  /** All spendable legacy complimentary and promotional coins, less gifts sent. */
+  /** All spendable legacy, reward-promotional and purchased coins, less gifts sent. */
   coins: number;
+  /** Purchased coins remaining after gifts; separate for transparent wallet reporting. */
+  purchased: number;
   /** Remaining balance from the retired weekly complimentary grant. */
   legacyComplimentary: number;
   /** All non-spendable creator proceeds, including legacy complimentary proceeds. */
   earned: number;
   /** All proceeds eligible for withdrawal: purchased-coin and reward-funded gifts. */
   withdrawableEarned: number;
+  earningAvailability: Awaited<ReturnType<typeof creatorEarningBalance>>;
   /** Source breakdown; purchase-funded proceeds are withdrawable. */
   purchaseFundedEarned: number;
   /** Source breakdown; approved reward-funded proceeds are also withdrawable. */
@@ -93,11 +116,150 @@ export class GiftsService {
     private readonly delivery: DeliveryService,
   ) {}
 
+  /**
+   * The reader's transaction history: coin entries with their Play order
+   * where one exists, and the wallet's refund adjustments folded in as rows
+   * of their own (the ledger deliberately appends no negative coin entry for
+   * a recovery, so without these the history would never show one).
+   *
+   * A purchase row carries `refundable` -- the reader-facing refund policy:
+   * coins go to one account, so any use of the account's coins after the
+   * purchase ends its refund eligibility, as does a refund already taken or
+   * a verified recovery. Spends elsewhere in the wallet never restore it.
+   */
+  async transactions(userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const entries = await tx.coinEntry.findMany({
+        where: { userId, kind: { in: activeCoinKinds } },
+        select: {
+          id: true,
+          kind: true,
+          amount: true,
+          createdAt: true,
+          key: true,
+          giftId: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 50,
+      });
+      const purchaseKeys = entries
+        .filter((e) => e.kind === CoinKind.PURCHASE_GRANT && e.key)
+        .map((e) => e.key);
+      const purchases = purchaseKeys.length
+        ? await tx.googlePlayPurchase.findMany({
+            where: { userId, coinEntryKey: { in: purchaseKeys } },
+            select: {
+              id: true,
+              coinEntryKey: true,
+              orderId: true,
+              productId: true,
+              status: true,
+              quantity: true,
+              purchaseCurrencyCode: true,
+              grossAmountNanos: true,
+              purchaseTime: true,
+            },
+          })
+        : [];
+      const byEntryKey = new Map(purchases.map((p) => [p.coinEntryKey, p]));
+      const notices = await listPurchasedCoinNotices(tx, userId);
+      const recoveredPurchaseIds = new Set(
+        notices.map((n) => n.purchaseId).filter((id): id is string => !!id),
+      );
+      const lastSpend = await tx.coinEntry.aggregate({
+        where: {
+          userId,
+          kind: {
+            in: [
+              CoinKind.REWARD_SPEND,
+              CoinKind.PURCHASE_SPEND,
+              CoinKind.SPEND,
+            ],
+          },
+        },
+        _max: { createdAt: true },
+      });
+      const rows = [
+        ...entries.map((entry) => {
+          const purchase =
+            entry.kind === CoinKind.PURCHASE_GRANT
+              ? entry.key
+                ? byEntryKey.get(entry.key)
+                : undefined
+              : undefined;
+          const refunded =
+            purchase?.status === 'REFUNDED' || purchase?.status === 'VOIDED';
+          const spentSince =
+            lastSpend?._max?.createdAt != null &&
+            lastSpend._max.createdAt > entry.createdAt;
+          return {
+            id: entry.id,
+            kind: entry.kind,
+            amount: entry.amount,
+            createdAt: entry.createdAt,
+            giftId: entry.giftId,
+            purchaseId: purchase?.id ?? null,
+            orderId: purchase?.orderId ?? null,
+            productId: purchase?.productId ?? null,
+            purchaseStatus: purchase?.status ?? null,
+            quantity: purchase?.quantity ?? null,
+            currency: purchase?.purchaseCurrencyCode ?? null,
+            totalNanos: purchase?.grossAmountNanos?.toString() ?? null,
+            purchaseTime: purchase?.purchaseTime ?? null,
+            refundable:
+              entry.kind === CoinKind.PURCHASE_GRANT
+                ? purchase != null &&
+                  !refunded &&
+                  !recoveredPurchaseIds.has(purchase.id) &&
+                  !spentSince
+                : null,
+          };
+        }),
+        ...notices.map((notice) => ({
+          id: notice.id,
+          kind: notice.kind,
+          amount: notice.kind === 'CORRECTION' ? notice.coins : -notice.coins,
+          createdAt: notice.occurredAt,
+          giftId: null,
+          purchaseId: notice.purchaseId,
+          orderId: notice.orderReference,
+          productId: null,
+          purchaseStatus: null,
+          quantity: null,
+          currency: null,
+          totalNanos: null,
+          purchaseTime: null,
+          refundable: null,
+          verifiedRefundCoins: notice.verifiedRefundCoins,
+        })),
+      ];
+      rows.sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() ||
+          (a.id < b.id ? 1 : -1),
+      );
+      return rows.slice(0, 50);
+    });
+  }
+
   catalogue(): readonly GiftType[] {
-    return GIFT_CATALOGUE;
+    return this.giftingEnabled() ? GIFT_CATALOGUE : [];
+  }
+
+  private giftingEnabled(): boolean {
+    return process.env.CASH_EARNING_GIFTS_ENABLED === 'true';
   }
 
   /** The reader's current wallet; reading it never issues new coins. */
+  async walletWithNotices(userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, userId);
+      const wallet = await this.balances(tx, userId);
+      const recoveryNotices = await listPurchasedCoinNotices(tx, userId);
+      return { ...wallet, recoveryNotices };
+    });
+  }
+
   async wallet(userId: string, _at?: Date): Promise<Wallet> {
     // Retain the former optional timestamp argument for callers compiled
     // against the earlier wallet API; it no longer drives a refill.
@@ -224,6 +386,11 @@ export class GiftsService {
         };
       }
 
+      if (!this.giftingEnabled()) {
+        throw new ServiceUnavailableException(
+          'Coin gifting is currently paused.',
+        );
+      }
       const { coins } = await this.balances(tx, senderId);
       if (coins < kind.coins) {
         throw new BadRequestException(
@@ -274,11 +441,21 @@ export class GiftsService {
       // historical weekly complimentary proceeds keep their old treatment.
       const creatorEarnings = spendEntries.map((entry) => {
         const rewardFunded = entry.kind === CoinKind.REWARD_SPEND;
+        const purchaseFunded = entry.kind === CoinKind.PURCHASE_SPEND;
+        const source = rewardFunded
+          ? 'reward'
+          : purchaseFunded
+            ? 'purchase'
+            : 'legacy';
         return {
           userId: recipientId,
-          kind: rewardFunded ? CoinKind.REWARD_EARN : CoinKind.PROMOTIONAL_EARN,
+          kind: rewardFunded
+            ? CoinKind.REWARD_EARN
+            : purchaseFunded
+              ? CoinKind.PURCHASE_EARN
+              : CoinKind.PROMOTIONAL_EARN,
           amount: -entry.amount,
-          key: `gift:${gift.id}:${rewardFunded ? 'reward' : 'legacy'}-earn`,
+          key: `gift:${gift.id}:${source}-earn`,
           giftId: gift.id,
         };
       });
@@ -507,13 +684,18 @@ export class GiftsService {
   private async balances(tx: Tx, userId: string): Promise<Wallet> {
     const balances = await this.ledgerBalances(tx, userId);
     return {
-      coins: balances.legacyComplimentary + balances.promotional,
+      coins:
+        balances.legacyComplimentary +
+        balances.promotional +
+        balances.purchased,
       legacyComplimentary: balances.legacyComplimentary,
+      purchased: balances.purchased,
       earned:
         balances.earned +
         balances.purchaseFundedEarned +
         balances.rewardFundedEarned +
         balances.promotionalEarned,
+      earningAvailability: await creatorEarningBalance(tx, userId),
       withdrawableEarned:
         balances.purchaseFundedEarned + balances.rewardFundedEarned,
       purchaseFundedEarned: balances.purchaseFundedEarned,
@@ -533,6 +715,7 @@ export class GiftsService {
   ): Promise<{
     legacyComplimentary: number;
     promotional: number;
+    purchased: number;
     earned: number;
     purchaseFundedEarned: number;
     promotionalEarned: number;
@@ -540,26 +723,29 @@ export class GiftsService {
   }> {
     const sums = await tx.coinEntry.groupBy({
       by: ['kind'],
-      where: { userId },
+      where: { userId, kind: { in: activeCoinKinds } },
       _sum: { amount: true },
     });
     const sum = (kind: CoinKind) =>
       sums.find((row) => row.kind === kind)?._sum.amount ?? 0;
     return {
-      // GRANT/SPEND are retained only to honour balances issued before the
-      // weekly complimentary programme was retired.
-      legacyComplimentary: sum(CoinKind.GRANT) + sum(CoinKind.SPEND),
+      // Compatibility fields for older clients always exclude retired test units.
+      legacyComplimentary: 0,
       promotional: sum(CoinKind.REWARD_GRANT) + sum(CoinKind.REWARD_SPEND),
+      purchased:
+        sum(CoinKind.PURCHASE_GRANT) +
+        sum(CoinKind.PURCHASE_SPEND) -
+        (await netPurchasedCoinRecovery(tx, userId)),
       // EARN is legacy test history with unknown provenance and remains
       // outside the withdrawable amount.
-      earned: sum(CoinKind.EARN),
+      earned: 0,
       purchaseFundedEarned: sum(CoinKind.PURCHASE_EARN),
       rewardFundedEarned: sum(CoinKind.REWARD_EARN),
-      promotionalEarned: sum(CoinKind.PROMOTIONAL_EARN),
+      promotionalEarned: 0,
     };
   }
 
-  /** Spend grandfathered complimentary credits first, then reward credits. */
+  /** Spend approved reward credits before purchased coins. */
   private async spendFromWallet(
     tx: Tx,
     userId: string,
@@ -567,24 +753,15 @@ export class GiftsService {
     giftId: string,
   ): Promise<Prisma.CoinEntryCreateManyInput[]> {
     const balances = await this.ledgerBalances(tx, userId);
-    const legacyComplimentary = Math.max(0, balances.legacyComplimentary);
     const promotional = Math.max(0, balances.promotional);
-    if (legacyComplimentary + promotional < amount) {
+    const purchased = Math.max(0, balances.purchased);
+    if (promotional + purchased < amount) {
       throw new BadRequestException('Your wallet no longer covers this gift.');
     }
 
-    const legacySpend = Math.min(legacyComplimentary, amount);
-    const promotionalSpend = amount - legacySpend;
+    const promotionalSpend = Math.min(promotional, amount);
+    const purchasedSpend = amount - promotionalSpend;
     const entries: Prisma.CoinEntryCreateManyInput[] = [];
-    if (legacySpend > 0) {
-      entries.push({
-        userId,
-        kind: CoinKind.SPEND,
-        amount: -legacySpend,
-        key: `gift:${giftId}:legacy-spend`,
-        giftId,
-      });
-    }
     if (promotionalSpend > 0) {
       entries.push({
         userId,
@@ -594,7 +771,106 @@ export class GiftsService {
         giftId,
       });
     }
+    if (purchasedSpend > 0) {
+      await this.recordPurchasedSpendAllocation(
+        tx,
+        userId,
+        giftId,
+        purchasedSpend,
+      );
+      entries.push({
+        userId,
+        kind: CoinKind.PURCHASE_SPEND,
+        amount: -purchasedSpend,
+        key: `gift:${giftId}:purchase-spend`,
+        giftId,
+      });
+    }
     return entries;
+  }
+
+  private async recordPurchasedSpendAllocation(
+    tx: Tx,
+    userId: string,
+    giftId: string,
+    purchasedSpend: number,
+  ) {
+    // The caller holds the buyer wallet lock. Historical spends could have
+    // come from any prior credit, so reserve the unknown amount against
+    // each lot rather than assigning an invented historical FIFO order.
+    const lots = await tx.$queryRaw<
+      { purchaseId: string; available: bigint }[]
+    >`
+      WITH allocations AS (
+        SELECT item."purchaseId", SUM(item.coins) AS coins
+        FROM "FinancialSourceRecord" evidence
+        CROSS JOIN LATERAL jsonb_to_recordset(evidence.payload->'allocations')
+          AS item("purchaseId" uuid, coins integer)
+        WHERE evidence."sourceType" = 'GIFT_PURCHASE_SPEND_ALLOCATION'
+          AND evidence."beneficiaryId" = ${userId}::uuid
+        GROUP BY item."purchaseId"
+      ), recoveries AS (
+        SELECT evidence."relatedIds"->>'purchaseId' AS purchase_id,
+               SUM(CASE WHEN evidence."sourceType" = ${PURCHASE_RECOVERY_SOURCE}
+                        THEN evidence.amount ELSE -evidence.amount END) AS coins
+        FROM "FinancialSourceRecord" evidence
+        WHERE evidence."sourceType" IN (
+          ${PURCHASE_RECOVERY_SOURCE}, ${PURCHASE_RECOVERY_CORRECTION}
+        )
+          AND evidence."beneficiaryId" = ${userId}::uuid
+        GROUP BY evidence."relatedIds"->>'purchaseId'
+      ), unknown_spend AS (
+        SELECT GREATEST(
+          COALESCE(SUM(-entry.amount::bigint), 0) -
+          (SELECT COALESCE(SUM(coins), 0) FROM allocations), 0
+        ) AS coins
+        FROM "CoinEntry" entry
+        WHERE entry."userId" = ${userId}::uuid AND entry.kind = 'PURCHASE_SPEND'
+          AND entry.amount < 0
+      )
+      SELECT purchase.id AS "purchaseId", balance.available
+      FROM "GooglePlayPurchase" purchase
+      JOIN "CoinEntry" credit ON credit.key = purchase."coinEntryKey"
+      LEFT JOIN allocations ON allocations."purchaseId" = purchase.id
+      LEFT JOIN recoveries ON recoveries.purchase_id = purchase.id::text
+      CROSS JOIN unknown_spend
+      CROSS JOIN LATERAL (
+        SELECT (
+          credit.amount - COALESCE(allocations.coins, 0) -
+          unknown_spend.coins - COALESCE(recoveries.coins, 0)
+        )::bigint AS available
+      ) balance
+      WHERE purchase."userId" = ${userId}::uuid
+        AND credit."userId" = purchase."userId"
+        AND credit.kind = 'PURCHASE_GRANT'
+        AND credit.amount = purchase."coinAmount"
+        AND purchase.status IN ('VERIFIED', 'CONSUMED')
+        AND balance.available > 0
+      ORDER BY credit."createdAt", purchase.id
+    `;
+    let remaining = purchasedSpend;
+    const allocations = [];
+    for (const lot of lots) {
+      if (remaining === 0) break;
+      const coins = Math.min(remaining, Number(lot.available));
+      allocations.push({ purchaseId: lot.purchaseId, coins });
+      remaining -= coins;
+    }
+
+    await tx.financialSourceRecord.create({
+      data: {
+        sourceType: 'GIFT_PURCHASE_SPEND_ALLOCATION',
+        sourceId: giftId,
+        eventType: 'PURCHASED_COINS_SPENT',
+        actorId: userId,
+        beneficiaryId: userId,
+        relatedIds: { giftId },
+        amount: purchasedSpend,
+        unitCode: 'COIN',
+        payload: { allocations, unattributedCoins: remaining },
+        occurredAt: new Date(),
+      },
+    });
   }
 
   /** Holds the account's row until the transaction ends. */

@@ -786,6 +786,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Ny e-postadresse"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nytt passord"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Les mer"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Notat"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Tittel (valgfritt)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Begynn å skrive…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nytt innlegg"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ikke nå"),
@@ -2353,6 +2359,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Bekreft"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Dette passordet har dukket opp i en datalekkasje, så det er blant de første angripere prøver. Velg et annet."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Lommebok"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Mynter du kan bruke"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Samlet inntekt fra gaver"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Fra kvalifiserte gaver før kontroll av utbetaling"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Tilgjengelig etter tilbakehold av utbetalinger og reservasjoner"),
     };
 
 final messageLookup = MessageLookup();

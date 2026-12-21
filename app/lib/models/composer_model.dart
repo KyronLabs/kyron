@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'music_clip.dart';
+import 'post_note.dart';
 import 'composer_poll.dart';
 import 'feed_post.dart';
 import 'post_media.dart';
@@ -13,6 +15,8 @@ class ComposerDraft {
   final ReplyPolicy replyPolicy;
 
   /// The poll attached to it, if any.
+  final MusicClip? music;
+  final PostNote? note;
   final ComposerPoll? poll;
 
   /// The topics it is filed under, by slug.
@@ -28,6 +32,8 @@ class ComposerDraft {
     this.id,
     required this.content,
     this.replyPolicy = ReplyPolicy.everyone,
+    this.music,
+    this.note,
     this.poll,
     this.topics = const [],
     this.quoting,
@@ -41,6 +47,8 @@ class ComposerDraft {
   /// alone threw away a poll somebody had filled in.
   bool get hasContent =>
       content.trim().isNotEmpty ||
+      music != null ||
+      note != null ||
       poll != null ||
       quoting != null ||
       topics.isNotEmpty;
@@ -68,6 +76,8 @@ class ComposerDraft {
 
   Map<String, Object?> get _payload => {
         'replyPolicy': replyPolicy.wire,
+        if (music != null) 'music': music!.toJson(),
+        if (note != null) 'note': note!.toJson(),
         if (poll != null)
           'poll': {
             // The options as typed, not [ComposerPoll.filled]: a draft is
@@ -104,6 +114,8 @@ class ComposerDraft {
       id: map['id'] as String?,
       content: map['content'] as String? ?? '',
       replyPolicy: ReplyPolicy.fromJson(payload['replyPolicy']),
+      music: MusicClip.read(payload['music']),
+      note: PostNote.read(payload['note']),
       poll: poll is Map<String, dynamic>
           ? ComposerPoll(
               options: [
@@ -128,6 +140,8 @@ class ComposerDraft {
         id: id ?? this.id,
         content: content ?? this.content,
         replyPolicy: replyPolicy,
+        music: music,
+        note: note,
         poll: poll,
         topics: topics,
         quoting: quoting,

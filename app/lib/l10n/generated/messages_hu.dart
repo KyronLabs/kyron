@@ -807,6 +807,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> képernyő"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("Új e-mail-cím"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Új jelszó"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Tovább olvasom"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Jegyzet"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Cím (nem kötelező)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Kezdj el írni…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Új bejegyzés"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Most nem"),
@@ -2414,6 +2421,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Ellenőrzés"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Ez a jelszó megjelent egy adatszivárgásban, ezért a támadók elsőként próbálják. Válassz másikat."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Pénztárca"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Elkölthető érmék"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Ajándékokból származó összes bevétel"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "A feltételeknek megfelelő ajándékokból, a kifizetés ellenőrzése előtt"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Elérhető a kifizetési visszatartások és foglalások után"),
     };
 
 final messageLookup = MessageLookup();

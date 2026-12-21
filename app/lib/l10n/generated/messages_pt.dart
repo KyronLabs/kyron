@@ -810,6 +810,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Novo endereço de e-mail"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nova senha"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Ler mais"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Nota"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Título (opcional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Comece a escrever…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nova publicação"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Agora não"),
@@ -2415,6 +2421,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verificar"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Esta senha apareceu em um vazamento de dados, então é uma das primeiras que os invasores tentam. Escolha outra."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Carteira"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Moedas disponíveis para gastar"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Ganhos totais com presentes"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "De presentes elegíveis, antes da verificação do pagamento"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Disponível após retenções de pagamento e reservas"),
     };
 
 final messageLookup = MessageLookup();

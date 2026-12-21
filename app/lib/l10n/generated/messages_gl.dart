@@ -808,6 +808,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Novo enderezo de correo"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Novo contrasinal"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Ler máis"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Nota"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Título (opcional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Comeza a escribir…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nova publicación"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Agora non"),
@@ -2425,6 +2431,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verificar"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Este contrasinal apareceu nunha filtración de datos, así que é dos primeiros que proban os atacantes. Escolle outro."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Carteira"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Moedas dispoñibles para gastar"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Ganancias totais por agasallos"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "De agasallos que cumpren os requisitos, antes de verificar o pagamento"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Dispoñible despois das retencións de pago e reservas"),
     };
 
 final messageLookup = MessageLookup();

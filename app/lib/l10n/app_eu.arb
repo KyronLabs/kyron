@@ -379,6 +379,10 @@
   "nameScreen": "<name> pantaila",
   "newEmailAddress": "Helbide elektroniko berria",
   "newPassword": "Pasahitz berria",
+  "ui_note_read_more": "Irakurri gehiago",
+  "ui_post_note": "Oharra",
+  "ui_post_note_title": "Izenburua (aukerakoa)",
+  "ui_post_note_body": "Hasi idazten…",
   "newPost": "Argitalpen berria",
   "normalised": "#\\$normalised",
   "notNow": "Orain ez",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6 digituko kodea",
   "ui_2fa_enter": "Idatzi zure autentifikazio-aplikazioko kodea",
   "ui_2fa_verify": "Egiaztatu",
-  "ui_password_breached": "Pasahitz hau datu-filtrazio batean agertu da, beraz erasotzaileek lehenik probatzen dituztenetako bat da. Aukeratu beste bat."
+  "ui_password_breached": "Pasahitz hau datu-filtrazio batean agertu da, beraz erasotzaileek lehenik probatzen dituztenetako bat da. Aukeratu beste bat.",
+  "ui_wallet_title": "Diru-zorroa",
+  "ui_wallet_spendable": "Gastatzeko txanponak",
+  "ui_wallet_received": "Oparien bidezko irabaziak guztira",
+  "ui_wallet_qualifying": "Baldintzak betetzen dituzten oparietatik, ordainketa egiaztatu aurretik",
+  "ui_wallet_available_earnings": "Ordainketen atxikipenen eta erreserben ondoren erabilgarri"
 }

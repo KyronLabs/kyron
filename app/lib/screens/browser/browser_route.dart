@@ -60,6 +60,28 @@ abstract final class BrowserRoute {
     Navigator.of(context, rootNavigator: true).push(route(url, title: title));
   }
 
+  /// Shows [url] the way [open] does, and completes when the page is left,
+  /// for a flow the app continues afterwards -- a hosted form whose verdict
+  /// arrives elsewhere and whose result the caller shows by refreshing.
+  /// When the browser is already up the page opens as a new tab and this
+  /// completes at once: the caller cannot observe that tab's close, so it
+  /// refreshes on its own schedule instead.
+  static Future<void> openAwaitingClose(
+    BuildContext context,
+    Uri url, {
+    String? title,
+  }) async {
+    final live = _live;
+    if (live != null) {
+      live.open(url, title: title);
+      return;
+    }
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<void>(route(url, title: title));
+  }
+
   static Route<void> route(Uri url, {String? title}) {
     return _BrowserRoute(url: url, title: title);
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -5,6 +6,7 @@ import '../models/gift.dart';
 import '../models/feed_post.dart';
 import '../repositories/feed_repository.dart';
 import '../services/impression_reporter.dart';
+import '../services/send_outbox.dart';
 import '../utils/api_error_message.dart';
 import 'api_client_provider.dart';
 
@@ -39,6 +41,7 @@ class PostListSource {
 
   /// Posts you have saved.
   static const saved = PostListSource._('saved');
+  factory PostListSource.folder(String id) => PostListSource._('folder', id);
 
   /// Posts from the accounts you follow. The top bar's Following tab.
   static const following = PostListSource._('following');
@@ -155,8 +158,29 @@ class FeedState {
 class PostListNotifier extends StateNotifier<FeedState> {
   final Ref _ref;
   final PostListSource _source;
+  bool get _isCollection => _source.kind == 'saved' || _source.kind == 'folder';
 
   PostListNotifier(this._ref, this._source) : super(const FeedState()) {
+    final changes = _ref.read(saveChangesProvider);
+    void sync() {
+      final id = changes.id;
+      final post = _find(id);
+      if (_isCollection) {
+        if (!changes.saved ||
+            (_source.kind == 'folder' && changes.folder != _source.userId)) {
+          if (post != null)
+            state = state.copyWith(
+                posts: state.posts.where((p) => p.id != id).toList());
+        } else if (post == null) {
+          refresh();
+        }
+      } else if (post != null) {
+        _replace(post.copyWith(saved: changes.saved));
+      }
+    }
+
+    changes.addListener(sync);
+    _ref.onDispose(() => changes.removeListener(sync));
     refresh();
   }
 
@@ -166,6 +190,8 @@ class PostListNotifier extends StateNotifier<FeedState> {
     switch (_source.kind) {
       case 'liked':
         return _repo.liked(cursor: cursor);
+      case 'folder':
+        return _repo.folder(_source.userId!, cursor: cursor);
       case 'saved':
         return _repo.saved(cursor: cursor);
       case 'following':
@@ -201,8 +227,15 @@ class PostListNotifier extends StateNotifier<FeedState> {
     state = state.copyWith(isLoadingFirstPage: true, clearError: true);
     try {
       final page = await _page();
+      // The sends still in flight outlive a refresh: they were drawn into
+      // this list before the page was asked for, and a refresh that replaced
+      // the list underneath them would make the post vanish the moment the
+      // author pulled to refresh. Only the home list ever holds them.
+      final pending = _source == PostListSource.recent
+          ? _ref.read(pendingPostsProvider).map((entry) => entry.display)
+          : const <FeedPost>[];
       state = FeedState(
-        posts: dedupePosts(page.items),
+        posts: dedupePosts([...pending, ...page.items]),
         nextCursor: page.nextCursor,
       );
     } catch (e) {
@@ -349,7 +382,7 @@ class PostListNotifier extends StateNotifier<FeedState> {
     if (post == null) return null;
 
     final next = !post.saved;
-    if (!next && _source.kind == 'saved') {
+    if (!next && _isCollection) {
       state = state.copyWith(
         posts: state.posts.where((p) => p.id != postId).toList(),
       );
@@ -359,10 +392,11 @@ class PostListNotifier extends StateNotifier<FeedState> {
 
     try {
       await _repo.setSaved(postId, next);
+      if (_ref.mounted) _ref.read(saveChangesProvider).publish(postId, next);
       return null;
     } catch (e) {
       // Put it back where it was, in its original position on the saved list.
-      if (!next && _source.kind == 'saved') {
+      if (!next && _isCollection) {
         await refresh();
       } else {
         _replace(post);
@@ -384,6 +418,20 @@ class PostListNotifier extends StateNotifier<FeedState> {
   /// totals: showing the server's numbers rather than incrementing our own
   /// keeps two people voting at once from each seeing their own count.
   void replace(FeedPost post) => _replace(post);
+
+  /// Swaps the row named [oldId] for [post], wherever it sits.
+  ///
+  /// The optimistic row's id is the send's own; the delivered post answers
+  /// with the server's. Replacing in place keeps the row where the author can
+  /// see it rather than moving it under them.
+  void replaceId(String oldId, FeedPost post) {
+    state = state.copyWith(
+      posts: [
+        for (final p in state.posts)
+          if (p.id == oldId) post else p,
+      ],
+    );
+  }
 
   void _replace(FeedPost post) {
     state = state.copyWith(
@@ -410,3 +458,126 @@ final postListProvider =
     StateNotifierProvider.family<PostListNotifier, FeedState, PostListSource>(
   (ref, source) => PostListNotifier(ref, source),
 );
+
+/// One send this device has in flight, as it looks on screen and as it went
+/// out.
+class PendingPostEntry {
+  /// The optimistic row: the post drawn from the device's own state, its id
+  /// the send's own client id, its media the local files.
+  final FeedPost display;
+
+  /// What the outbox holds for it. Kept whole so a failed send can be
+  /// retried without the composer, which may be closed or writing something
+  /// else by then.
+  final OutboxSend send;
+
+  const PendingPostEntry({required this.display, required this.send});
+}
+
+/// The sends still on their way, oldest first.
+///
+/// Purely a registry: it holds what the composer drew and what the outbox is
+/// carrying, and answers questions about it. Every list change -- the swap to
+/// the delivered post, the dimming on a failure -- is done by the code that
+/// knows both sides, so this never needs to reach into the lists or the
+/// queue. A send the server refused stays here, dimmed, with its retry.
+class PendingPostsNotifier extends StateNotifier<List<PendingPostEntry>> {
+  PendingPostsNotifier() : super(const []);
+
+  /// Adds the optimistic row of a send just handed to the queue.
+  void add(FeedPost display, OutboxSend send) {
+    state = [
+      ...state,
+      PendingPostEntry(display: display, send: send),
+    ];
+  }
+
+  /// Takes the send that has been waiting longest, for the delivery that
+  /// just came back. The queue is serial, so answers arrive in the order the
+  /// sends went out -- which makes first-in, first-out the match, and no
+  /// round trip needs to carry the client id back to find it.
+  PendingPostEntry? takeOldest() {
+    if (state.isEmpty) return null;
+    final entry = state.first;
+    state = state.sublist(1);
+    return entry;
+  }
+
+  /// The entry for [id], or null when there is none -- for a delivered send
+  /// whose optimistic row no longer exists, say after a restart.
+  PendingPostEntry? find(String id) {
+    for (final entry in state) {
+      if (entry.display.id == id) return entry;
+    }
+    return null;
+  }
+
+  /// Marks a send failed, with the reason, and answers the row as it now
+  /// looks -- dimmed, and carrying its Retry.
+  FeedPost? markFailed(String id, String error) {
+    return _restate(
+      id,
+      (post) => post.copyWith(
+        sendState: PostSendState.failed,
+        sendError: error,
+      ),
+    );
+  }
+
+  /// Puts a failed send back in flight, and answers the row as it now looks.
+  FeedPost? markSending(String id) {
+    return _restate(
+      id,
+      (post) => post.copyWith(
+        sendState: PostSendState.sending,
+        clearSendError: true,
+      ),
+    );
+  }
+
+  /// Forgets a send: its Retry was not taken, and its Discard was.
+  void discard(String id) {
+    state = [
+      for (final entry in state)
+        if (entry.display.id != id) entry,
+    ];
+  }
+
+  FeedPost? _restate(String id, FeedPost Function(FeedPost) change) {
+    PendingPostEntry? updated;
+    state = [
+      for (final entry in state)
+        if (entry.display.id == id)
+          updated = PendingPostEntry(
+            display: change(entry.display),
+            send: entry.send,
+          )
+        else
+          entry,
+    ];
+    return updated?.display;
+  }
+}
+
+final pendingPostsProvider =
+    StateNotifierProvider<PendingPostsNotifier, List<PendingPostEntry>>(
+  (ref) => PendingPostsNotifier(),
+);
+
+final saveChangesProvider = Provider((ref) {
+  final changes = SaveChanges();
+  ref.onDispose(changes.dispose);
+  return changes;
+});
+
+class SaveChanges extends ChangeNotifier {
+  String id = '';
+  bool saved = false;
+  String? folder;
+  void publish(String postId, bool active, [String? folderId]) {
+    id = postId;
+    saved = active;
+    folder = folderId;
+    notifyListeners();
+  }
+}

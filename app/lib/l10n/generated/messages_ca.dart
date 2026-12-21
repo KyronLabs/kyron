@@ -1024,6 +1024,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "Nova adreça electrònica",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nova contrasenya"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Llegeix més"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Nota"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Títol (opcional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Comença a escriure…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nova publicació"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ara no"),
@@ -2742,6 +2748,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verifica"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Aquesta contrasenya ha aparegut en una filtració de dades, així que és de les primeres que proven els atacants. Tria’n una altra."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Cartera"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Monedes disponibles per gastar"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Guanys totals per regals"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "De regals que compleixen els requisits, abans de verificar el pagament"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Disponible després de les retencions de pagament i les reserves"),
     };
 
 final messageLookup = MessageLookup();

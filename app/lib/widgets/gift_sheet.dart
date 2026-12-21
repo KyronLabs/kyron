@@ -1,4 +1,5 @@
 // lib/widgets/gift_sheet.dart
+import '../config/financial_features.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -12,11 +13,15 @@ import '../l10n/app_localizations.dart';
 import '../models/feed_post.dart';
 import '../models/gift.dart';
 import '../providers/gifts_provider.dart';
+import '../providers/auth_provider.dart';
 import '../repositories/gifts_repository.dart';
 import '../utils/api_error_message.dart';
 import '../utils/format_count.dart';
+import 'action_button.dart';
+import 'post_action_colors.dart';
 import 'app_sheet.dart';
 import 'gift_motion.dart';
+import 'play_coin_purchase_panel.dart';
 
 /// Choosing a gift for a post and sending it.
 ///
@@ -79,6 +84,7 @@ abstract final class GiftSheet {
     GiftTarget target, {
     required void Function(SentGift sent) onSent,
   }) async {
+    if (!financialFeaturesEnabled) return;
     final outcome = await _show(heart, target);
     if (outcome == null) return;
     // Scrolled away or closed while the sheet was up: nothing to fly to.
@@ -262,6 +268,13 @@ class _SheetState extends ConsumerState<_Sheet> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
+            if (data.catalogue.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.all(SpacingTokens.space16),
+                child: Text(l10n.ui(
+                    'ui_gift_paused', 'Coin gifting is currently paused.')),
+              );
+            }
             final wallet = data.wallet;
             final picked = _picked;
             final affordable = picked != null && picked.coins <= wallet.coins;
@@ -283,7 +296,28 @@ class _SheetState extends ConsumerState<_Sheet> {
                         ),
                       ),
                     ),
-                    _Balance(wallet: wallet),
+                    _Balance(
+                      wallet: wallet,
+                      onPressed: _sending
+                          ? null
+                          : () {
+                              final user = ref.read(currentAuthUserProvider);
+                              if (user == null) return;
+                              unawaited(openCoinPurchaseSheet(
+                                context,
+                                userId: user.id,
+                                coins: (amount) => coinLabel(l10n, amount),
+                                onWalletChanged: () {
+                                  if (!mounted ||
+                                      ref.read(currentAuthUserProvider)?.id !=
+                                          user.id) return;
+                                  setState(() => _data = ref
+                                      .read(giftsRepositoryProvider)
+                                      .sheet());
+                                },
+                              ));
+                            },
+                    ),
                   ],
                 ),
                 const SizedBox(height: SpacingTokens.space16),
@@ -442,47 +476,78 @@ class CoinIcon extends StatelessWidget {
 class _Balance extends StatelessWidget {
   final GiftWallet wallet;
 
-  const _Balance({required this.wallet});
+  final VoidCallback? onPressed;
+
+  const _Balance({required this.wallet, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
+    final balance = l10n
+        .ui('ui_gift_balance', r'You have $coins')
+        .replaceAll(r'$coins', coinLabel(l10n, wallet.coins));
+    final buy = l10n.ui('ui_wallet_play_buy', 'Buy coins');
     return Semantics(
-      label: l10n
-          .ui('ui_gift_balance', r'You have $coins')
-          .replaceAll(r'$coins', coinLabel(l10n, wallet.coins)),
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(
-          SpacingTokens.space4,
-          SpacingTokens.space4,
-          SpacingTokens.space12,
-          SpacingTokens.space4,
-        ),
-        decoration: BoxDecoration(
-          color: scheme.onSurface.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(RadiusTokens.radiusFull),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CoinIcon(size: 22),
-            const SizedBox(width: SpacingTokens.space4),
-            Text(
-              formatCount(wallet.coins),
-              style: TextStyle(
-                fontSize: TypographyTokens.fontSize3,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+        button: true,
+        enabled: onPressed != null,
+        label: '$balance. $buy',
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: Tooltip(
+            message: buy,
+            child: InkWell(
+                onTap: onPressed,
+                borderRadius: BorderRadius.circular(RadiusTokens.radiusFull),
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          SpacingTokens.space4,
+                          SpacingTokens.space4,
+                          SpacingTokens.space4,
+                          SpacingTokens.space4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.onSurface.withValues(alpha: 0.06),
+                          borderRadius:
+                              BorderRadius.circular(RadiusTokens.radiusFull),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CoinIcon(size: 22),
+                            const SizedBox(width: SpacingTokens.space4),
+                            Text(
+                              formatCount(wallet.coins),
+                              style: TextStyle(
+                                fontSize: TypographyTokens.fontSize3,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: SpacingTokens.space8),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                  color: PostActionColors.like,
+                                  shape: BoxShape.circle),
+                              child: Padding(
+                                padding: EdgeInsets.all(SpacingTokens.space4),
+                                child: Icon(Iconsax.add_copy,
+                                    size: 16, color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )))));
   }
 }
 

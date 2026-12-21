@@ -90,7 +90,11 @@ class ProfileScreen extends ConsumerWidget {
               child: GlassIconButton(
                 icon: Iconsax.export_1_copy,
                 tooltip: AppLocalizations.of(context).literalshareThisProfile,
-                onPressed: () => shareProfile(state.value!),
+                // Your own profile opens the share card; somebody else's
+                // hands the link straight to another app, as it always did.
+                onPressed: () => (state.value!.isOwnProfile)
+                    ? Navigator.pushNamed(context, Routes.profileShare)
+                    : shareProfile(state.value!),
               ),
             ),
         ],
@@ -845,7 +849,9 @@ class _ActionsState extends ConsumerState<_Actions> {
           tooltip: AppLocalizations.of(context).literalshareThisProfile,
           filled: true,
           size: size,
-          onPressed: () => shareProfile(profile),
+          onPressed: () => profile.isOwnProfile
+              ? Navigator.pushNamed(context, Routes.profileShare)
+              : shareProfile(profile),
         ),
         const SizedBox(width: SpacingTokens.space8),
         // Where a conversation starts. There was nowhere else to start one

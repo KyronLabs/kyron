@@ -379,6 +379,10 @@
   "nameScreen": "Allon <name>",
   "newEmailAddress": "Sabon adireshin imel",
   "newPassword": "Sabuwar kalmar sirri",
+  "ui_note_read_more": "Karanta ƙari",
+  "ui_post_note": "Rubutu",
+  "ui_post_note_title": "Take (na zaɓi)",
+  "ui_post_note_body": "Fara rubutu…",
   "newPost": "Sabon rubutu",
   "normalised": "#\\$normalised",
   "notNow": "Ba yanzu ba",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Lamba mai lambobi 6",
   "ui_2fa_enter": "Shigar da lambar daga manhajar tantancewarka",
   "ui_2fa_verify": "Tabbatar",
-  "ui_password_breached": "Wannan kalmar sirri ta bayyana a cikin satar bayanai, don haka tana cikin na farko da maharan ke gwadawa. Zaɓi wata daban."
+  "ui_password_breached": "Wannan kalmar sirri ta bayyana a cikin satar bayanai, don haka tana cikin na farko da maharan ke gwadawa. Zaɓi wata daban.",
+  "ui_wallet_title": "Jakar kuɗi",
+  "ui_wallet_spendable": "Tsabar da za a iya kashewa",
+  "ui_wallet_received": "Jimillar abin da aka samu daga kyaututtuka",
+  "ui_wallet_qualifying": "Daga kyaututtukan da suka cancanta, kafin binciken biyan kuɗi",
+  "ui_wallet_available_earnings": "Yana nan bayan rikon biyan kuɗi da ajiyayyu"
 }

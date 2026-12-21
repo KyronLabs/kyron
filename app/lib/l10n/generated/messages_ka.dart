@@ -806,6 +806,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("ახალი ელფოსტის მისამართი"),
       "newPassword": MessageLookupByLibrary.simpleMessage("ახალი პაროლი"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("დაწვრილებით"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("ჩანაწერი"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("სათაური (არასავალდებულო)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("დაიწყეთ წერა…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ახალი პოსტი"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ახლა არა"),
@@ -2395,6 +2401,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("შემოწმება"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ეს პაროლი მონაცემთა გაჟონვაში გამოჩნდა, ამიტომ თავდამსხმელები მას პირველ რიგში ცდიან. აირჩიეთ სხვა."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("საფულე"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("დასახარჯი მონეტები"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "საჩუქრებიდან მიღებული მთლიანი შემოსავალი"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "პირობების შესაბამისი საჩუქრებიდან, გადახდის შემოწმებამდე"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ხელმისაწვდომია გადახდის შეჩერებებისა და რეზერვების შემდეგ"),
     };
 
 final messageLookup = MessageLookup();

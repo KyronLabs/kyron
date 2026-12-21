@@ -816,6 +816,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("အီးမေးလ် လိပ်စာ အသစ်"),
       "newPassword": MessageLookupByLibrary.simpleMessage("စကားဝှက် အသစ်"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("ဆက်ဖတ်ရန်"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("မှတ်စု"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("ခေါင်းစဉ် (မဖြစ်မနေ မဟုတ်ပါ)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("စတင်ရေးသားပါ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ပို့စ်အသစ်"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ယခု မဟုတ်"),
@@ -2432,6 +2438,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("စိစစ်ရန်"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ဤစကားဝှက်သည် ဒေတာပေါက်ကြားမှုတွင် ပေါ်လာဖူးသဖြင့် တိုက်ခိုက်သူများ ပထမဆုံး စမ်းကြည့်သည့်အရာများထဲမှ တစ်ခုဖြစ်သည်။ အခြားတစ်ခု ရွေးပါ။"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("ပိုက်ဆံအိတ်"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("သုံးစွဲနိုင်သော ဒင်္ဂါးများ"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "လက်ဆောင်များမှ စုစုပေါင်းဝင်ငွေ"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "ငွေထုတ်ပေးမှု မစစ်ဆေးမီ အကျုံးဝင်သော လက်ဆောင်များမှ ဝင်ငွေ"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ငွေထုတ်ပေးခြင်း ဆိုင်းငံ့ထားမှုနှင့် စောင့်ဆိုင်းမှုများ ပြီးနောက် ရရှိနိုင်သည်"),
     };
 
 final messageLookup = MessageLookup();

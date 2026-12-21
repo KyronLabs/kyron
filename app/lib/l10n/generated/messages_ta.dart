@@ -815,6 +815,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("புதிய மின்னஞ்சல் முகவரி"),
       "newPassword": MessageLookupByLibrary.simpleMessage("புதிய கடவுச்சொல்"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("மேலும் படிக்க"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("குறிப்பு"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage(
+          "தலைப்பு (விருப்பத்திற்குரியது)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("எழுதத் தொடங்குங்கள்…"),
       "newPost": MessageLookupByLibrary.simpleMessage("புதிய இடுகை"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("இப்போது இல்லை"),
@@ -2447,6 +2454,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("சரிபார்"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "இந்தக் கடவுச்சொல் ஒரு தரவுக் கசிவில் தோன்றியுள்ளது, எனவே தாக்குபவர்கள் முதலில் முயல்பவற்றில் இதுவும் ஒன்று. வேறொன்றைத் தேர்வுசெய்யவும்."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("பணப்பை"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("செலவிடக்கூடிய நாணயங்கள்"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "பரிசுகளிலிருந்து மொத்த வருமானம்"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "பணம் வழங்கும் சரிபார்ப்புக்கு முன் தகுதியான பரிசுகளிலிருந்து கிடைத்தவை"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "கட்டண தடை மற்றும் ஒதுக்கீடுகளுக்குப் பிறகு கிடைக்கும்"),
     };
 
 final messageLookup = MessageLookup();

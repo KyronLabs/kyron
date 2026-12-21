@@ -254,6 +254,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("New email address"),
       "newPassword": MessageLookupByLibrary.simpleMessage("New password"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Read more"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Note"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Title (optional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Start writing…"),
       "newPost": MessageLookupByLibrary.simpleMessage("New post"),
       "nothingToCopy": MessageLookupByLibrary.simpleMessage("Nothing to copy"),
       "notifications": MessageLookupByLibrary.simpleMessage("Notifications"),
@@ -2857,6 +2863,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verify"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "This password has appeared in a data breach, so it is one of the first that attackers try. Choose a different one."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Wallet"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Spendable coins"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Total gift earnings"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "From qualifying gifts, before payout checks"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Available after payout holds and reservations"),
     };
 
 final messageLookup = MessageLookup();

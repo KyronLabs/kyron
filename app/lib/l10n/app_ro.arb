@@ -379,6 +379,10 @@
   "nameScreen": "Ecranul <name>",
   "newEmailAddress": "Adresă de e-mail nouă",
   "newPassword": "Parolă nouă",
+  "ui_note_read_more": "Citește mai mult",
+  "ui_post_note": "Notă",
+  "ui_post_note_title": "Titlu (opțional)",
+  "ui_post_note_body": "Începe să scrii…",
   "newPost": "Postare nouă",
   "normalised": "#\\$normalised",
   "notNow": "Nu acum",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Cod din 6 cifre",
   "ui_2fa_enter": "Introdu codul din aplicația de autentificare",
   "ui_2fa_verify": "Verifică",
-  "ui_password_breached": "Această parolă a apărut într-o scurgere de date, deci e printre primele pe care le încearcă atacatorii. Alege alta."
+  "ui_password_breached": "Această parolă a apărut într-o scurgere de date, deci e printre primele pe care le încearcă atacatorii. Alege alta.",
+  "ui_wallet_title": "Portofel",
+  "ui_wallet_spendable": "Monede disponibile pentru cheltuit",
+  "ui_wallet_received": "Câștiguri totale din cadouri",
+  "ui_wallet_qualifying": "Din cadouri eligibile, înainte de verificarea plății",
+  "ui_wallet_available_earnings": "Disponibil după reținerile de plată și rezervări"
 }

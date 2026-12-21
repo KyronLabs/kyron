@@ -35,7 +35,12 @@ String notificationAction(
               .replaceAll(r'$gift', gift.name),
         },
       // Never shown after a name: these rows have none.
-      NotificationType.account || NotificationType.report => '',
+      NotificationType.account ||
+      NotificationType.report ||
+      NotificationType.purchase ||
+      NotificationType.refund ||
+      NotificationType.withdrawal =>
+        '',
     };
 
 /// A rule, in the reader's language. [ReportReason]'s own labels are
@@ -113,6 +118,45 @@ String reportedThing(AppLocalizations l10n, ReportTarget? target) =>
   NotificationModel row, {
   String? locale,
 }) {
+  final wallet = row.wallet;
+  if (row.type == NotificationType.purchase) {
+    final coins = wallet?.coins ?? 0;
+    const message = r'$coins Kyron Coins were added to your wallet';
+    final added = l10n.ui('ui_notif_coins_added', message);
+    return (
+      headline: added.replaceAll(r'$coins', '$coins'),
+      detail: wallet?.orderId,
+    );
+  }
+  if (row.type == NotificationType.refund) {
+    final coins = wallet?.coins ?? 0;
+    const message = r'$coins coins were removed — Google Play refund';
+    final removed = l10n.ui('ui_notif_coins_removed', message);
+    return (
+      headline: removed.replaceAll(r'$coins', '$coins'),
+      detail: wallet?.orderId,
+    );
+  }
+  final withdrawal = row.withdrawal;
+  if (row.type == NotificationType.withdrawal) {
+    final coins = withdrawal?.coins ?? 0;
+    if (withdrawal?.failed ?? false) {
+      const failed = r'Your withdrawal of $coins coins did not go through';
+      return (
+        headline: l10n
+            .ui('ui_notif_withdrawal_failed', failed)
+            .replaceAll(r'$coins', '$coins'),
+        detail: null,
+      );
+    }
+    const paid = r'Your withdrawal of $coins coins was paid';
+    return (
+      headline: l10n
+          .ui('ui_notif_withdrawal_paid', paid)
+          .replaceAll(r'$coins', '$coins'),
+      detail: null,
+    );
+  }
   final account = row.account;
   if (row.type == NotificationType.report) {
     final report = row.report;

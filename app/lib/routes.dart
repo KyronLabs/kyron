@@ -1,4 +1,5 @@
 // lib/routes.dart
+import 'config/financial_features.dart';
 import 'package:flutter/material.dart';
 
 import 'models/onboarding_model.dart';
@@ -25,12 +26,15 @@ import 'screens/feed_signals_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/muted_screens.dart';
 import 'screens/edit_profile_screen.dart';
+import 'screens/profile_share_screen.dart';
 import 'screens/help_screen.dart';
 import 'screens/post_analytics_screen.dart';
 import 'screens/post_collection_screen.dart';
 import 'screens/post_detail_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/wallet_screen.dart';
+import 'screens/wallet_transactions_screen.dart';
 import 'screens/settings_subscreens.dart';
 import 'screens/splash_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -96,6 +100,7 @@ class Routes {
   static const mutedAccounts = '/settings/muted-accounts';
   static const profile = '/profile';
   static const editProfile = '/profile/edit';
+  static const profileShare = '/profile/share';
   static const videoFeed = '/videos';
   static const followers = '/profile/followers';
   static const following = '/profile/following';
@@ -115,6 +120,11 @@ class Routes {
   static const settingsNotifications = '/settings/notifications';
   static const settingsContactSupport = '/settings/contact-support';
   static const settingsFeedback = '/settings/feedback';
+  static const wallet = '/settings/wallet';
+
+  /// The wallet's transaction history. Takes an optional
+  /// [WalletTransactionFocus] naming the row to open first.
+  static const walletTransactions = '/settings/wallet/transactions';
   static const accountStatus = '/settings/account-status';
   static const yourReports = '/settings/your-reports';
   static const verification = '/verification';
@@ -127,6 +137,10 @@ class Routes {
   static const moderationAccount = '/moderation/account';
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    if (!financialFeaturesEnabled &&
+        (settings.name == wallet || settings.name == walletTransactions)) {
+      return _page(const SettingsScreen());
+    }
     switch (settings.name) {
       case splash:
         return _page(const SplashScreen());
@@ -185,6 +199,9 @@ class Routes {
 
       case editProfile:
         return _page(const EditProfileScreen());
+
+      case profileShare:
+        return _page(const ProfileShareScreen());
 
       case search:
         // A query to start from: the words chosen in a post's text menu.
@@ -281,6 +298,15 @@ class Routes {
 
       case settingsContactSupport:
         return _page(const SettingsContactSupportScreen());
+
+      case wallet:
+        return _page(const WalletScreen());
+
+      case walletTransactions:
+        final focus = settings.arguments;
+        return _page(WalletTransactionsScreen(
+          focus: focus is WalletTransactionFocus ? focus : null,
+        ));
 
       case accountStatus:
         return _page(const AccountStatusScreen());
@@ -468,7 +494,7 @@ class _UnknownRoute extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            name == null
+            name == null || name!.contains('?') || name!.contains('#')
                 ? 'That screen does not exist.'
                 : 'No screen is registered for "$name".',
             textAlign: TextAlign.center,

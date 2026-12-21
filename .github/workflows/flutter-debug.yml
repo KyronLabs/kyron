@@ -8,9 +8,9 @@ on:
       - '.github/workflows/flutter-debug.yml'
   workflow_dispatch:
 
-# Read-only by default. Only the publish job, which creates the GitHub
-# release, can write: the build jobs hold the signing key and run
-# third-party actions, and need nothing more than a checkout.
+# Read-only by default. The Android job publishes its validated files
+# directly to GitHub Releases, avoiding temporary Actions artifact storage.
+# Only that job needs contents: write; checkout does not persist the token.
 permissions:
   contents: read
 
@@ -23,8 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 # The build number is worked out once, in the first job, and every job after
-# it reads that one answer -- so the APKs, the bundle and the Windows zip out of
-# one push carry the same number rather than one each. It is the commit count,
+# it reads that one answer -- so the APKs out of one push carry the same number. It is the commit count,
 # shared with the Release workflow: scripts/build-number.sh says why.
 
 jobs:
@@ -89,10 +88,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   android:
-    name: Build the Android development APKs and Play bundle
+    name: Build, validate and publish the development APKs
     needs: version
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    # Avoid an unreviewed Android host-image upgrade via ubuntu-latest.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: write
     env:
       KYRON_BUILD_NUMBER: ${{ needs.version.outputs.build }}
     defaults:
@@ -101,6 +104,47 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check development signing inputs
+        env:
+          DEV_KEYSTORE: ${{ secrets.ANDROID_DEV_KEYSTORE_BASE64 }}
+          DEV_STORE_PASSWORD: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
+          DEV_KEY_PASSWORD: ${{ secrets.ANDROID_DEV_KEY_PASSWORD }}
+          DEV_KEY_ALIAS: ${{ secrets.ANDROID_DEV_KEY_ALIAS }}
+          DEV_CERT_SHA256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          invalid=0
+          reject() {
+            printf '::error::%s %s\n' "$1" "$2"
+            invalid=1
+          }
+          check_property() {
+            local name="$1" value="$2"
+            if [[ -z "$value" ]]; then
+              reject "$name" "is missing or empty."
+              return
+            fi
+            if (( ${#value} < 6 || ${#value} > 128 )); then
+              reject "$name" "must contain 6-128 ASCII characters."
+            fi
+            if [[ "$value" =~ [[:space:]] ]]; then
+              reject "$name" "contains whitespace. Check for copied spaces or line breaks."
+            elif [[ "$value" =~ [^[:graph:]] ]]; then
+              reject "$name" "must contain printable ASCII characters."
+            elif [[ "$name" == ANDROID_DEV_KEY_ALIAS && "$value" =~ [^A-Za-z0-9_-] ]]; then
+              reject "$name" "contains unsupported characters. Allowed: letters, digits, underscore and hyphen."
+            fi
+          }
+          [[ -n "$DEV_KEYSTORE" ]] || reject ANDROID_DEV_KEYSTORE_BASE64 "is missing or empty."
+          check_property ANDROID_DEV_KEYSTORE_PASSWORD "$DEV_STORE_PASSWORD"
+          check_property ANDROID_DEV_KEY_PASSWORD "$DEV_KEY_PASSWORD"
+          check_property ANDROID_DEV_KEY_ALIAS "$DEV_KEY_ALIAS"
+          [[ "$DEV_CERT_SHA256" =~ ^[0-9A-Fa-f]{64}$ ]] || reject ANDROID_DEV_CERT_SHA256 "must contain 64 hexadecimal characters."
+          (( invalid == 0 )) || exit 1
 
       # Pinned rather than left to whatever the runner image ships. The Android
       # Gradle Plugin and Kotlin target 17 (app/android/app/build.gradle.kts).
@@ -109,6 +153,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle.properties
+            app/android/gradle/wrapper/gradle-wrapper.properties
+            app/pubspec.lock
+
+      - name: Configure Android CI resource budget
+        working-directory: .
+        run: scripts/android-ci.sh configure
 
       # Before anything Gradle runs, and in its own step. Left to the build,
       # the NDK was downloaded twelve minutes into `flutter build` -- two of
@@ -135,76 +189,16 @@ jobs:
           flutter-version: '3.47.9'
           channel: stable
           cache: true
+          pub-cache: false
 
       - name: Install dependencies
-        run: flutter pub get
+        env:
+          DESIGN_SYSTEM_READ_TOKEN: ${{ secrets.DESIGN_SYSTEM_READ_TOKEN }}
+        run: bash ../scripts/flutter-pub-get-ci.sh
 
-      # Release mode, like the Windows half below, and for the same reason
-      # stated differently: a development build has to be one the people it is
-      # for can actually run.
-      #
-      # `--debug` produced an APK that would not install. Two things were
-      # wrong with it and release mode fixes both. It carried
-      # `android:debuggable="true"`, which ColorOS, MIUI, Funtouch and several
-      # other OEM skins refuse outright from an unknown source -- the message
-      # they show is "App not installed as package appears to be invalid",
-      # which sounds like a corrupt file and is not. And it was enormous:
-      # 114 MB for arm64 and 190 MB universal, because a Flutter debug APK
-      # carries the Dart kernel for the JIT (87 MB of `kernel_blob.bin`), the
-      # debug engine (39 MB of `libflutter.so`) and 15 MB of Vulkan validation
-      # layers that exist only in debug. Over a phone connection that is a
-      # download long enough to truncate, and a truncated APK fails with that
-      # same message.
-      #
-      # The signing key is written below, and it has to be, because the
-      # absence of one is what made "package appears to be invalid" come
-      # back after this workflow was already building in release mode.
-      #
-      # With no `key.properties`, `buildTypes.release` falls back to
-      # `signingConfigs.debug` -- and on a fresh runner there is no
-      # `~/.android/debug.keystore`, so Gradle mints a brand new one. Every
-      # development build was therefore signed with a *different* key:
-      #
-      #   build 74  CN=Android Debug  notBefore Sep 13 12:48:15 2026
-      #   build 75  CN=Android Debug  notBefore Sep 13 18:12:08 2026
-      #
-      # Each certificate created during its own build, minutes before it
-      # signed the APK. Android refuses to install a package whose signature
-      # does not match the one already installed -- that is
-      # INSTALL_FAILED_UPDATE_INCOMPATIBLE -- and the package installers on
-      # ColorOS, MIUI and Funtouch report it as "App not installed as package
-      # appears to be invalid". Same words as the debuggable failure, entirely
-      # different cause, and it strikes on the *second* install rather than
-      # the first, which is why it reads as intermittent.
-      #
-      # And a third cause, found the same way: `--split-per-abi` gave each APK
-      # in a build a different versionCode, so the second file anybody tried
-      # was refused as a downgrade -- again in those six words. The builds
-      # below are one architecture at a time for that reason.
-      # Optional here, unlike the release. A development APK without push is
-      # still worth having, and this is what a contributor's own checkout
-      # looks like -- the Gradle plugin is skipped and the build says so.
-      # One key for every development build, so build N+1 installs over
-      # build N instead of being refused.
-      #
-      # `ANDROID_DEV_KEYSTORE_BASE64` if it is set, so development builds can
-      # have a key of their own, taken as a set rather than field by field --
-      # half of one keystore and half of another is a build failure with a
-      # confusing message.
-      #
-      # Never the release key. That is the Play upload key, and it used to be
-      # the fallback here: so adding it as a secret, to publish to Play, would
-      # quietly re-sign every development build with it, and every phone
-      # carrying the last one would refuse the next as a different app until
-      # it was uninstalled. The upload key signs what goes to Play and nothing
-      # else -- here, the bundle built after the APKs, which is not installed
-      # by hand.
-      #
-      # Without a development key -- which is the state this repository is
-      # actually in -- the key committed at app/android/dev-signing/. There is
-      # always a key.
-      # A build signed with one nobody has seen before is a build nobody can
-      # install, and "set a secret first" is not an answer a fork can use.
+      # Official development builds must have their own non-public signing
+      # key. Never fall back to the historical committed key, Android's
+      # generated debug key, or the Google Play upload key.
       - name: Write the signing key
         working-directory: .
         env:
@@ -212,47 +206,52 @@ jobs:
           DEV_STORE_PASSWORD: ${{ secrets.ANDROID_DEV_KEYSTORE_PASSWORD }}
           DEV_KEY_PASSWORD: ${{ secrets.ANDROID_DEV_KEY_PASSWORD }}
           DEV_KEY_ALIAS: ${{ secrets.ANDROID_DEV_KEY_ALIAS }}
+          DEV_CERT_SHA256: ${{ vars.ANDROID_DEV_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          if [ -n "$DEV_KEYSTORE" ]; then
-            which=development
-            keystore=$DEV_KEYSTORE
-            store_password=$DEV_STORE_PASSWORD
-            key_password=$DEV_KEY_PASSWORD
-            key_alias=$DEV_KEY_ALIAS
-          else
-            # The key in the repository. Not a fallback to nothing: there is
-            # always a key, because a build signed with a key nobody has seen
-            # before is a build nobody can install.
-            #
-            # app/android/dev-signing/README.md is the argument for committing
-            # it, including why it is safe and why that does not generalise.
-            which="committed development"
-            keystore=
-            store_password=kyron-development
-            key_password=kyron-development
-            key_alias=kyron-dev
+          umask 077
+          if [ -z "$DEV_KEYSTORE" ] || [ -z "$DEV_STORE_PASSWORD" ] || [ -z "$DEV_KEY_PASSWORD" ] || [ -z "$DEV_KEY_ALIAS" ]; then
+            echo "::error::Configure a new private development keystore and all four development signing secrets."
+            exit 1
           fi
-
-          if [ -n "$keystore" ]; then
-            printf '%s' "$keystore" | base64 --decode > app/android/dev-keystore.jks
-            store_file=../dev-keystore.jks
-            echo "KYRON_PINNED=no" >> "$GITHUB_ENV"
-          else
-            store_file=../dev-signing/kyron-dev.jks
-            # Only the committed key has a fingerprint this repository knows,
-            # so only then can the check below compare against it.
-            echo "KYRON_PINNED=yes" >> "$GITHUB_ENV"
+          pin=$(printf '%s' "$DEV_CERT_SHA256" | tr '[:upper:]' '[:lower:]')
+          if [[ ! "$pin" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Configure ANDROID_DEV_CERT_SHA256 with the new certificate fingerprint."
+            exit 1
           fi
+          legacy=$(tr -d '[:space:]' < app/android/dev-signing/fingerprint.txt)
+          if [ "$pin" = "$legacy" ]; then
+            echo "::error::The retired development signing certificate cannot sign official builds."
+            exit 1
+          fi
+          printf '%s' "$DEV_KEYSTORE" | base64 --decode > app/android/dev-keystore.jks
+          actual=$(keytool -exportcert -keystore app/android/dev-keystore.jks \
+            -alias "$DEV_KEY_ALIAS" -storepass:env DEV_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          if [ "$actual" != "$pin" ]; then
+            echo "::error::Development keystore certificate does not match the configured fingerprint."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/SigningProperties.java" <<'JAVA'
+          import java.nio.file.*;
+          import java.util.Properties;
 
-          cat > app/android/key.properties <<EOF
-          storePassword=$store_password
-          keyPassword=$key_password
-          keyAlias=$key_alias
-          storeFile=$store_file
-          EOF
+          class SigningProperties {
+            public static void main(String[] args) throws Exception {
+              var properties = new Properties();
+              properties.setProperty("storePassword", System.getenv("DEV_STORE_PASSWORD"));
+              properties.setProperty("keyPassword", System.getenv("DEV_KEY_PASSWORD"));
+              properties.setProperty("keyAlias", System.getenv("DEV_KEY_ALIAS"));
+              properties.setProperty("storeFile", "../dev-keystore.jks");
+              try (var out = Files.newOutputStream(Path.of(args[0]))) {
+                properties.store(out, null);
+              }
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/SigningProperties.java" app/android/key.properties
+          echo "KYRON_DEV_CERT_SHA256=$pin" >> "$GITHUB_ENV"
           echo "KYRON_SIGNED=yes" >> "$GITHUB_ENV"
-          echo "Signing with the $which key."
+          echo "Private development signing configured."
 
       - name: Write the Firebase configuration
         working-directory: .
@@ -266,20 +265,10 @@ jobs:
             echo "No GOOGLE_SERVICES_JSON secret, so this build has no push."
           fi
 
-      # One `flutter build` per architecture, rather than `--split-per-abi`.
-      #
-      # Splitting makes the Flutter Gradle Plugin rewrite each split's
-      # versionCode to `abi * 1000 + build`, so build 78 shipped four files
-      # numbered 1078, 2078, 4078 and -- the universal one -- 78. Android
-      # refuses a package whose versionCode is below the one already
-      # installed, so somebody who took the arm64 APK, hit a problem, and
-      # then tried the universal one was refused again and told the package
-      # appears to be invalid. Which it was not.
-      #
-      # The APKs are the same size built this way, and they all carry the one
-      # number app/android/app/build.gradle.kts asked for. That file refuses
-      # `--split-per-abi` outright now, and the check below reads the
-      # versionCode back out of every APK.
+      # Build all three ABI-specific APKs together. Flutter's explicit
+      # force-version-code-ignoring-abi property keeps the same versionCode
+      # on every APK, so switching downloads is not a downgrade. Build the
+      # universal APK separately; the SDK/toolchain can reuse prior work.
       - name: Build every APK
         working-directory: .
         env:
@@ -295,27 +284,7 @@ jobs:
           set -euo pipefail
           mkdir -p debug-artifacts
           stem="kyron-${VERSION}+${KYRON_BUILD_NUMBER}-dev"
-          out=app/build/app/outputs/flutter-apk/app-release.apk
-
-          # Every build writes to the same path, so each one is collected and
-          # removed before the next starts. No --target-platform is what
-          # makes the last one universal.
-          build() {
-            local name=$1
-            shift
-            stage=$name
-            echo "::group::Building $name APK"
-            ( cd app && flutter build apk --release --no-pub "$@" \
-                --build-number "$KYRON_BUILD_NUMBER" \
-                ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
-                ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"} )
-            # Missing means the build claimed success and produced nothing,
-            # which is a broken build rather than a smaller one.
-            test -f "$out" || { echo "Missing $out after the $name build."; exit 1; }
-            mv "$out" "debug-artifacts/${stem}-${name}.apk"
-            echo "::endgroup::"
-          }
-
+          out=app/build/app/outputs/flutter-apk
           stage=initialization
           started=$SECONDS
           interrupted=no
@@ -329,13 +298,37 @@ jobs:
           }
           trap 'report_interruption TERM' TERM
           trap 'report_interruption INT' INT
-          trap 'status=$?; if [ "$status" -ne 0 ] && [ "$interrupted" != yes ]; then echo "::error::Android build failed during ${stage:-unknown} (exit ${status}) after $((SECONDS-started)) seconds. Inspect the last Gradle output for the underlying cause."; fi' EXIT
+          trap 'status=$?; if [ "$status" -ne 0 ] && [ "$interrupted" != yes ]; then echo "::error::Android build failed during ${stage:-unknown} (exit ${status}) after $((SECONDS-started)) seconds."; fi' EXIT
 
-          build arm64-v8a   --target-platform android-arm64
-          build armeabi-v7a --target-platform android-arm
-          build x86_64      --target-platform android-x64
+          build() {
+            stage=$1
+            shift
+            local stage_started=$SECONDS
+            echo "::group::Building $stage APKs"
+            scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
+                --build-number "$KYRON_BUILD_NUMBER" \
+                ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
+                ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
+            echo "$stage completed in $((SECONDS-stage_started)) seconds."
+            echo "::endgroup::"
+          }
+
+          # Remove expected outputs before compiling; never publish stale files.
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            rm -f "$out/app-$abi-release.apk"
+          done
+          build split --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true
+          stage=collect-splits
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -f "$out/app-$abi-release.apk" || { echo "Missing $abi APK."; exit 1; }
+            mv "$out/app-$abi-release.apk" "debug-artifacts/${stem}-$abi.apk"
+          done
+
+          rm -f "$out/app-release.apk"
           build universal
-
+          stage=collect-universal
+          test -f "$out/app-release.apk" || { echo "Missing universal APK."; exit 1; }
+          mv "$out/app-release.apk" "debug-artifacts/${stem}-universal.apk"
           stage=artifact-validation
           test "$(find debug-artifacts -maxdepth 1 -name '*.apk' -type f | wc -l)" -eq 4
           ls -lh debug-artifacts
@@ -357,197 +350,32 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          # Pinned to the key committed at app/android/dev-signing, when that
-          # is the key in use: it is the only one whose fingerprint this
-          # repository knows. A secret keystore has nothing here to pin to,
-          # and everything else about the check still applies.
-          if [ "${KYRON_PINNED:-no}" = yes ]; then
-            pin=$(tr -d '[:space:]' < app/android/dev-signing/fingerprint.txt)
-            test -n "$pin" || {
-              echo "app/android/dev-signing/fingerprint.txt is empty."
-              exit 1
-            }
-            scripts/check-apks.sh --pin "$pin" debug-artifacts/*.apk
-          else
-            scripts/check-apks.sh debug-artifacts/*.apk
-          fi
+          scripts/check-apks.sh --build "$KYRON_BUILD_NUMBER" --pin "$KYRON_DEV_CERT_SHA256" debug-artifacts/*.apk
 
-      # And the bundle for Play, from the same commit and with the same number.
-      #
-      # Only versioned releases used to make one, so the newest code was never
-      # something Play could be given without cutting a version -- a bump, a
-      # changelog section, a tag and a public release, to put a build in front
-      # of internal testers. Now every development build carries one, and a
-      # release is for when there is a version to name.
-      #
-      # Signed with the upload key, which is what Play requires and what it
-      # replaces with the app signing key before anybody installs it. So this
-      # changes nothing on anybody's phone: the APKs above are still the
-      # development key's, and checked as such before this step rewrites
-      # key.properties.
-      #
-      # Required here, where the secrets are, so a deleted one is a failed
-      # build rather than a bundle that quietly stopped appearing. A fork has
-      # none of them and gets the APKs.
-      - name: Build the Play bundle
+      # Play upload credentials and AAB generation belong exclusively to
+      # the versioned Release workflow.
+      # Keep the files on this runner. Only release assets are published;
+      # there is no upload-artifact/download-artifact handoff.
+      - name: Verify the complete development release file set
         working-directory: .
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
-          VERSION: ${{ needs.version.outputs.version }}
-          CANONICAL: ${{ github.repository == 'KyronLabs/kyron' }}
-        run: |
-          set -euo pipefail
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            if [ "$CANONICAL" = true ]; then
-              echo "No upload key or no GOOGLE_SERVICES_JSON, so no Play bundle."
-              echo "Both are repository secrets; README.md, Builds and releases."
-              exit 1
-            fi
-            echo "::notice::No upload key in this repository, so no Play bundle."
-            exit 0
-          fi
-
-          # Push is not optional in something going to Play.
-          test -f app/android/app/google-services.json
-
-          scripts/write-upload-key.sh
-          ( cd app && flutter build appbundle --release --no-pub \
-              --build-number "$KYRON_BUILD_NUMBER" \
-              ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
-              ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"} )
-
-          src=app/build/app/outputs/bundle/release/app-release.aab
-          test -f "$src" || { echo "Missing $src"; exit 1; }
-          # No -dev: nothing about it is a development build's but the
-          # version name, which is the last release's.
-          bundle="debug-artifacts/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
-          mv "$src" "$bundle"
-          scripts/check-aab.sh --keystore app/android/upload-keystore.jks \
-            --build "$KYRON_BUILD_NUMBER" "$bundle"
-
-      - name: Hand the Android build to the publish job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android
-          path: debug-artifacts/*
-          if-no-files-found: error
-          retention-days: 14
-
-  windows:
-    name: Build the Windows development app
-    needs: version
-    runs-on: windows-latest
-    env:
-      KYRON_BUILD_NUMBER: ${{ needs.version.outputs.build }}
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          # Pinned, not "whatever stable shipped last night": Flutter 3.50
-          # raised Flutter's minimum Gradle to 9.3.1, and this project's
-          # wrapper is on 8.14 (app/android/gradle/wrapper), where every
-          # Android build dies applying the Flutter Gradle plugin at
-          # `flutter build`. Move this pin and the Android toolchain
-          # (gradle-wrapper.properties, AGP and Kotlin in settings.gradle.kts)
-          # up together, never apart.
-          flutter-version: '3.47.9'
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      # Release mode: `flutter build windows --debug` links against the
-      # Visual C++ *debug* runtime -- ucrtbased.dll, vcruntime140d.dll --
-      # which ships with Visual Studio and not with Windows. A debug zip
-      # therefore fails to start on the machine of anyone who does not develop
-      # on it, which is everyone this build is for.
-      #
-      # This comment used to end "Android has no equivalent problem, so its
-      # APKs stay debug." Android had exactly the equivalent problem, and the
-      # APKs would not install. Both halves are release builds now.
-      - name: Build the Windows app
-        env:
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # A plain array passed to a native command, which PowerShell expands
-          # one element per argument. Not splatted with @: that is for cmdlets,
-          # and only recent PowerShell extends it to native commands. Not
-          # $args either -- that name is already PowerShell's.
-          $flags = @('--release', '--no-pub', '--build-number', $env:KYRON_BUILD_NUMBER)
-          if ($env:SUPABASE_ANON_KEY) {
-            $flags += "--dart-define=SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY"
-          }
-          if ($env:GIPHY_API_KEY) {
-            $flags += "--dart-define=GIPHY_API_KEY=$env:GIPHY_API_KEY"
-          }
-          flutter build windows $flags
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # A Windows app is a folder, not a file: the executable needs
-      # flutter_windows.dll, every plugin's DLL and the whole data directory
-      # beside it. The zip carries the folder, with a name inside it, because
-      # unzipping a bare pile of DLLs into Downloads ends badly.
-      - name: Package the Windows app
-        working-directory: .
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          & ./scripts/package-windows.ps1 `
-            -Stem "kyron-$env:VERSION+$env:KYRON_BUILD_NUMBER-dev" `
-            -OutputDirectory debug-artifacts
-
-      - name: Hand the Windows build to the publish job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows
-          path: debug-artifacts/*
-          if-no-files-found: error
-          retention-days: 14
-
-  publish:
-    name: Publish the development build
-    needs: [version, android, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      KYRON_BUILD_NUMBER: ${{ needs.version.outputs.build }}
-    steps:
-      - name: Collect both platforms
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: incoming
-
-      - name: Gather them into one directory
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir -p debug-artifacts
-          find incoming -type f -exec mv {} debug-artifacts/ \;
-          ls -lh debug-artifacts
-
-          # Both platforms, or it is not this build.
           stem="kyron-${VERSION}+${KYRON_BUILD_NUMBER}-dev"
-          test -f "debug-artifacts/${stem}-windows-x64.zip"
-          test -f "debug-artifacts/${stem}-arm64-v8a.apk"
+          test -s "debug-artifacts/${stem}-arm64-v8a.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            test -s "debug-artifacts/${stem}-$abi.apk"
+          done
+          test "$(find debug-artifacts -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 4
+          test "$(find debug-artifacts -maxdepth 1 -type f | wc -l)" -eq 4
+
+      # Remove local signing material before the release action executes.
+      # The release action receives only the validated output files.
+      - name: Remove temporary signing material
+        working-directory: .
+        if: always()
+        run: rm -f app/android/key.properties app/android/dev-keystore.jks app/android/app/google-services.json
 
       # A prerelease, so that GitHub's "Latest" is the version that shipped
       # rather than the newest commit. These were published as "Latest" while
@@ -570,13 +398,8 @@ jobs:
 
             ---
 
-            A development build off `main`, not a release. Both halves are
+            A development Android build off `main`, not a versioned release. It is
             compiled in release mode; only the signature is a development one.
-
-            **Windows** — `*-windows-x64.zip`. Unzip anywhere and run
-            `Kyron.exe` inside the `Kyron` folder; keep the folder together.
-            Windows will warn that the publisher is unknown, because the build
-            is not code-signed.
 
             **Android** — take `arm64-v8a` unless you know otherwise; it fits
             essentially every phone sold since about 2015. `universal` works
@@ -584,25 +407,14 @@ jobs:
             Every APK here is the same build and carries the same version, so
             it does not matter which you try first.
 
-            **Google Play** — the `.aab` is this build for Play, signed with
-            the upload key: Play Console → Test and release → Internal
-            testing → Create new release. It cannot be installed by hand.
-            Its version name is the last release's; its version code is
-            100000 plus the build number in its name, and above every build
-            before it.
+            **Google Play** — only versioned releases contain the Play bundle
+            and can be sent to Play testing.
 
-            **Coming from build 78 or earlier, uninstall Kyron first.** Those
-            builds were signed with a different key — a new one each time, for
-            74 to 77 — and Android will not accept an update whose signature
-            is not the one already on the phone. It refuses with *"App not
-            installed as package appears to be invalid"*, which sounds like a
-            corrupt file and is not. This is the last time: every build from
-            79 onwards carries the same key, so they install over each other
-            normally.
-
-            Also uninstall first if you have Kyron from the Play Store. These
-            are signed with a development key rather than the store one, and
-            the two cannot sit side by side.
+            **Signing-key change:** uninstall any Kyron development build
+            signed with the retired development certificate before installing
+            this one. Do not uninstall the Play Store app merely to update it;
+            use the Play Store for that. Development builds use a different
+            signing certificate and must be downloaded from official releases.
 
             If those six words still appear on a clean phone, the download was
             interrupted — check the file is the full size shown here and try
@@ -610,4 +422,5 @@ jobs:
           prerelease: true
           make_latest: false
           generate_release_notes: false
-          files: debug-artifacts/*
+          fail_on_unmatched_files: true
+          files: debug-artifacts/*.apk

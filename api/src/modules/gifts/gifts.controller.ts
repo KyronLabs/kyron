@@ -5,27 +5,40 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 
+import { WalletGuard } from '../../common/guards/wallet.guard';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import type { AuthRequest } from '../../common/types/auth-request';
 import { SendGiftDto } from './dto/send-gift.dto';
 import { GiftsService } from './gifts.service';
 
 @Controller()
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, WalletGuard)
 export class GiftsController {
   constructor(private readonly svc: GiftsService) {}
 
   /** The gift sheet in one call: what can be sent, and what is in hand. */
   @Get('gifts')
-  async sheet(@Req() req: AuthRequest) {
+  async sheet(
+    @Req() req: AuthRequest,
+    @Query('recoveryNotices') recoveryNotices?: string,
+  ) {
     return {
       catalogue: this.svc.catalogue(),
-      wallet: await this.svc.wallet(req.user.id),
+      wallet:
+        recoveryNotices === 'true'
+          ? await this.svc.walletWithNotices(req.user.id)
+          : await this.svc.wallet(req.user.id),
     };
+  }
+
+  @Get('wallet/transactions')
+  transactions(@Req() req: AuthRequest) {
+    return this.svc.transactions(req.user.id);
   }
 
   @Get('feed/posts/:id/gifts')

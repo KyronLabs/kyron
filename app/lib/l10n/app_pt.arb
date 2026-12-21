@@ -379,6 +379,10 @@
   "nameScreen": "Tela <name>",
   "newEmailAddress": "Novo endereço de e-mail",
   "newPassword": "Nova senha",
+  "ui_note_read_more": "Ler mais",
+  "ui_post_note": "Nota",
+  "ui_post_note_title": "Título (opcional)",
+  "ui_post_note_body": "Comece a escrever…",
   "newPost": "Nova publicação",
   "normalised": "#\\$normalised",
   "notNow": "Agora não",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Código de 6 dígitos",
   "ui_2fa_enter": "Digite o código do seu app autenticador",
   "ui_2fa_verify": "Verificar",
-  "ui_password_breached": "Esta senha apareceu em um vazamento de dados, então é uma das primeiras que os invasores tentam. Escolha outra."
+  "ui_password_breached": "Esta senha apareceu em um vazamento de dados, então é uma das primeiras que os invasores tentam. Escolha outra.",
+  "ui_wallet_title": "Carteira",
+  "ui_wallet_spendable": "Moedas disponíveis para gastar",
+  "ui_wallet_received": "Ganhos totais com presentes",
+  "ui_wallet_qualifying": "De presentes elegíveis, antes da verificação do pagamento",
+  "ui_wallet_available_earnings": "Disponível após retenções de pagamento e reservas"
 }

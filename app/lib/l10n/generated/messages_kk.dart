@@ -806,6 +806,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress": MessageLookupByLibrary.simpleMessage(
           "Жаңа электрондық пошта мекенжайы"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Жаңа құпия сөз"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Толығырақ оқу"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Жазба"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Тақырып (міндетті емес)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Жазуды бастаңыз…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Жаңа жазба"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Қазір емес"),
@@ -2382,6 +2389,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Тексеру"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Бұл құпиясөз деректердің жылыстауында көрінген, сондықтан шабуылдаушылар алдымен байқап көретіндердің бірі. Басқасын таңдаңыз."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Әмиян"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Жұмсауға болатын монеталар"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Сыйлықтардан түскен жалпы табыс"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Төлем тексерілгенге дейін талапқа сай сыйлықтардан түскен табыс"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Төлем ұстаулары мен резервтардан кейін қолжетімді"),
     };
 
 final messageLookup = MessageLookup();

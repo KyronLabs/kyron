@@ -814,6 +814,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Ikheli le-imeyili elisha"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Iphasiwedi entsha"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Funda kabanzi"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Inothi"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Isihloko (uma uthanda)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Qala ukubhala…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Okuthunyelwe okusha"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Hhayi manje"),
@@ -2430,6 +2437,16 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Qinisekisa"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Le phasiwedi ivele ekuvuzeni kwedatha, ngakho ingenye yezokuqala ezizanywa abahlaseli. Khetha enye."),
+      "ui_wallet_title":
+          MessageLookupByLibrary.simpleMessage("Isikhwama semali"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Izinhlamvu zemali ezingasetshenziswa"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Isamba semali etholwe ngezipho"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Eziphweni ezifanelekayo, ngaphambi kokuhlolwa kwenkokhelo"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Itholakala ngemva kokubambelela kwezinkokhelo nokugcinwa"),
     };
 
 final messageLookup = MessageLookup();

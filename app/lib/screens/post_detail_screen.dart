@@ -1,6 +1,10 @@
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/widgets/vinyl_preview.dart';
+import '../config/financial_features.dart';
 import 'dart:async';
 
 import '../l10n/app_localizations.dart';
+import '../widgets/post_note_card.dart';
 
 // lib/screens/post_detail_screen.dart
 import 'package:flutter/material.dart';
@@ -9,10 +13,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:kyron_design_system/kyron_design_system.dart';
 
+import '../models/country.dart';
+import '../widgets/country_sheet.dart';
 import '../models/current_user.dart';
 import '../models/feed_post.dart';
 import '../models/post_comment.dart';
 import '../providers/current_user_provider.dart';
+import '../providers/comment_thread_provider.dart'
+    show PendingReplyEntry, pendingRepliesProvider;
 import '../providers/feed_provider.dart';
 import '../widgets/post_action_colors.dart';
 import '../providers/follow_provider.dart';
@@ -92,6 +100,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   bool _barToAuthor = false;
 
   /// The comment being replied to, or null to comment on the post itself.
+  MusicClip? _music;
   PostComment? _replyingTo;
 
   /// Held rather than read from [ref] on demand, because [dispose] needs it
@@ -251,7 +260,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
 
     // Once for the build, not once per row: this was rebuilding the whole
     // thread for every comment drawn.
-    final capped = _capped(state);
+    final capped = _capped(state, ref.watch(pendingRepliesProvider));
     final rows = buildThreadLayout(
       capped.comments,
       collapseAfter: 1 << 30,
@@ -488,17 +497,19 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
     final replyingTo = _replyingTo;
 
     return ReplyBar(
+      music: _music,
+      onMusic: (value) => setState(() => _music = value),
       controller: _controller,
       focus: _focus,
       hintText: replyingTo == null ? 'Add a comment' : 'Write a reply',
       replyingTo: replyingTo?.author.displayName,
       onCancelReply: () => setState(() => _replyingTo = null),
       onChanged: (_) => setState(() {}),
-      // A picture with no words is a reply; an empty box is not.
-      canSend: !(_controller.text.trim().isEmpty && state.media.isEmpty) &&
-          !state.isSending &&
-          !state.isUploading,
-      sending: state.isSending,
+      // A picture with no words is a reply; an empty box is not. An
+      // attachment still uploading is fine: the send hands it to the queue,
+      // which waits for it rather than the writer waiting for it.
+      canSend: _music != null ||
+          !(_controller.text.trim().isEmpty && state.media.isEmpty),
       onSend: _send,
       canAttach: state.canAttach,
       onAddMedia: _attachFromGallery,
@@ -534,7 +545,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   }
 
   /// The rows to draw, from the comments loaded plus whichever reply runs
-  /// have been opened.
+  /// have been opened, plus the comments still going out -- drawn from the
+  /// device's own state, threaded under whichever comment they answer, the
+  /// same way every comment that did land is.
   ///
   /// Nothing folds here: the list only ever holds what has been fetched, and
   /// the "show replies" button below a comment is what pulls the rest in.
@@ -544,17 +557,28 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
   ///
   /// Then cut to a preview: each conversation shows its first three replies
   /// and a way to the rest ([capBranches]).
-  CappedThread _capped(PostDetailState state) => capBranches(
-        assembleThread(
-          comments: state.comments,
-          replies: state.replies,
-          expanded: state.expanded,
-        ),
-        maxReplies: maxRepliesShown,
-      );
-
-  /// How many replies a conversation shows on the post's page.
-  static const maxRepliesShown = 3;
+  CappedThread _capped(PostDetailState state, List<PendingReplyEntry> pending) {
+    final comments = [...state.comments];
+    final replies = {
+      for (final entry in state.replies.entries) entry.key: [...entry.value],
+    };
+    for (final entry in pending) {
+      if (entry.send.postId != widget.postId) continue;
+      final parent = entry.display.parentId;
+      if (parent == null) {
+        comments.add(entry.display);
+      } else {
+        replies[parent] = [...(replies[parent] ?? const []), entry.display];
+      }
+    }
+    return capBranches(
+      assembleThread(
+        comments: comments,
+        replies: replies,
+        expanded: state.expanded,
+      ),
+    );
+  }
 
   void _openComment(PostComment comment) =>
       Navigator.pushNamed(context, Routes.comment, arguments: comment.id);
@@ -602,7 +626,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
     final text = _controller.text;
     final parent = _replyingTo;
 
-    final message = await _notifier.comment(text, parentId: parent?.id);
+    final message =
+        await _notifier.comment(text, parentId: parent?.id, music: _music);
     if (!mounted) return;
 
     if (message != null) {
@@ -612,7 +637,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen>
 
     HapticFeedback.lightImpact();
     _controller.clear();
-    setState(() => _replyingTo = null);
+    setState(() {
+      _music = null;
+      _replyingTo = null;
+    });
   }
 }
 
@@ -655,7 +683,7 @@ class _Post extends ConsumerWidget {
     final tallied = post.likes > 0 ||
         post.reposts > 0 ||
         post.comments > 0 ||
-        post.gifts > 0;
+        (financialFeaturesEnabled && post.gifts > 0);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -723,6 +751,30 @@ class _Post extends ConsumerWidget {
           ),
           const SizedBox(height: SpacingTokens.space12),
 
+          // The machine's two states on this post, for the author's eyes
+          // only: a reader is never shown either -- the hold is a private
+          // wait, and the flag that costs reach is the author's to know.
+          // See docs/MODERATION_AUTOMATION.md, Phases 2 to 4.
+          if (mine && post.held) ...[
+            _ModNote(
+              icon: Iconsax.clock_copy,
+              text: AppLocalizations.of(context).ui(
+                'ui_post_held',
+                'Your post is being checked by the team before anyone else sees it.',
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.space12),
+          ] else if (mine && post.demoted) ...[
+            _ModNote(
+              icon: Iconsax.graph_copy,
+              text: AppLocalizations.of(context).ui(
+                'ui_post_demoted',
+                'Fewer people will see this post while it may break the rules.',
+              ),
+            ),
+            const SizedBox(height: SpacingTokens.space12),
+          ],
+
           // The gifts hang off the content's bottom-right corner, as on a
           // card; see GiftPillHost.
           GiftPillHost(
@@ -757,6 +809,9 @@ class _Post extends ConsumerWidget {
                   const SizedBox(height: SpacingTokens.space12),
                   MediaGrid(media: visual),
                 ],
+                if (post.music != null)
+                  VinylPreview(clip: post.music!, autoplay: true),
+                if (post.note != null) PostNoteCard(post.note!),
                 if (post.poll != null)
                   PollCard(
                     postId: post.id,
@@ -776,16 +831,32 @@ class _Post extends ConsumerWidget {
             footer: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  post.editedAt == null
-                      ? _stamp(post.createdAt)
-                      : '${_stamp(post.createdAt)} \u00b7 '
-                          '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
-                  style: TextStyle(
-                    fontSize: TypographyTokens.fontSize2,
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
+                SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: SpacingTokens.space8,
+                        children: [
+                          Text(
+                            post.editedAt == null
+                                ? _stamp(post.createdAt)
+                                : '${_stamp(post.createdAt)} \u00b7 '
+                                    '${AppLocalizations.of(context).ui('ui_edited', 'Edited')}',
+                            style: TextStyle(
+                              fontSize: TypographyTokens.fontSize2,
+                              color: scheme.onSurface.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          if (Countries.isCode(post.author.country))
+                            CountryLabel(
+                              post.author.country!,
+                              key: ValueKey('post-country-${post.id}'),
+                              style: TextStyle(
+                                  fontSize: TypographyTokens.fontSize2,
+                                  color:
+                                      scheme.onSurface.withValues(alpha: 0.5)),
+                            ),
+                        ])),
 
                 // Counts spelled out, which is what the room on this screen is for:
                 // "1 like" rather than a bare 1 beside a heart, and never "1 likes".
@@ -804,7 +875,7 @@ class _Post extends ConsumerWidget {
                           text: countLabel(post.comments, 'reply',
                               plural: 'replies'),
                         ),
-                      if (post.gifts > 0)
+                      if (financialFeaturesEnabled && post.gifts > 0)
                         _Tally(text: countLabel(post.gifts, 'gift')),
                     ],
                   ),
@@ -870,6 +941,47 @@ class _Post extends ConsumerWidget {
     final minute = at.minute.toString().padLeft(2, '0');
     final meridiem = at.hour < 12 ? 'AM' : 'PM';
     return '$hour:$minute $meridiem \u00b7 ${at.day} ${months[at.month - 1]} ${at.year}';
+  }
+}
+
+/// The machine's note on the author's own post, under the header: held,
+/// waiting its turn for the scan, or demoted, reaching fewer people. Never
+/// drawn for a reader -- whatever the post carries, the two states are the
+/// author's private business. See docs/MODERATION_AUTOMATION.md.
+class _ModNote extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _ModNote({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SpacingTokens.space12,
+        vertical: SpacingTokens.space8,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(RadiusTokens.radius8),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: scheme.primary),
+          const SizedBox(width: SpacingTokens.space8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: TypographyTokens.fontSize2,
+                color: scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,3 +1,5 @@
+import 'save_folders.dart';
+import '../config/financial_features.dart';
 import '../l10n/app_localizations.dart';
 
 // lib/widgets/post_actions_row.dart
@@ -101,9 +103,10 @@ class PostActionsRow extends StatelessWidget {
           tooltip: post.liked ? 'Unlike' : 'Like',
           burst: true,
           onTap: onLike,
-          onLongPress: onGift,
-          longPressHint:
-              AppLocalizations.of(context).ui('ui_gift_title', 'Send a gift'),
+          onLongPress: financialFeaturesEnabled ? onGift : null,
+          longPressHint: financialFeaturesEnabled && onGift != null
+              ? AppLocalizations.of(context).ui('ui_gift_title', 'Send a gift')
+              : null,
         ),
         const Spacer(),
         PostAction(
@@ -114,6 +117,8 @@ class PostActionsRow extends StatelessWidget {
               ? AppLocalizations.of(context).literalremoveFromSaved
               : AppLocalizations.of(context).save,
           onTap: onSave,
+          onLongPress: (anchor) => showSaveFolders(anchor, post.id),
+          longPressHint: 'Save to folder',
         ),
         const SizedBox(width: SpacingTokens.space12),
         PostAction(
@@ -252,10 +257,15 @@ class _PostActionState extends State<PostAction> with TickerProviderStateMixin {
   }
 
   void _tapped() {
-    // selectionClick is the lightest thing the platform offers -- the tick of
-    // a picker passing a notch, not the thud of a confirmation. Anything
-    // heavier on a control people press while reading is intrusive.
-    unawaited(HapticFeedback.selectionClick());
+    // The like reports "counted" with a medium -- the weight the video feed
+    // already uses -- while the row's other taps keep the picker tick, the
+    // lightest thing the platform offers, on controls people press while
+    // reading.
+    if (widget.burst) {
+      unawaited(HapticFeedback.mediumImpact());
+    } else {
+      unawaited(HapticFeedback.selectionClick());
+    }
 
     // Read from what it is about to become, not from what it is: the state
     // arrives from the notifier a frame later, and waiting for it puts the

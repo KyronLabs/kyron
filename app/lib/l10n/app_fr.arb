@@ -379,6 +379,10 @@
   "nameScreen": "Écran <name>",
   "newEmailAddress": "Nouvelle adresse e-mail",
   "newPassword": "Nouveau mot de passe",
+  "ui_note_read_more": "Lire la suite",
+  "ui_post_note": "Note",
+  "ui_post_note_title": "Titre (facultatif)",
+  "ui_post_note_body": "Commencez à écrire…",
   "newPost": "Nouvelle publication",
   "normalised": "#\\$normalised",
   "notNow": "Pas maintenant",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Code à 6 chiffres",
   "ui_2fa_enter": "Saisissez le code de votre application d’authentification",
   "ui_2fa_verify": "Vérifier",
-  "ui_password_breached": "Ce mot de passe est apparu dans une fuite de données, c’est donc l’un des premiers que les attaquants essaient. Choisissez-en un autre."
+  "ui_password_breached": "Ce mot de passe est apparu dans une fuite de données, c’est donc l’un des premiers que les attaquants essaient. Choisissez-en un autre.",
+  "ui_wallet_title": "Portefeuille",
+  "ui_wallet_spendable": "Pièces disponibles à dépenser",
+  "ui_wallet_received": "Gains totaux issus des cadeaux",
+  "ui_wallet_qualifying": "Dont cadeaux admissibles, avant vérification du versement",
+  "ui_wallet_available_earnings": "Disponible après les retenues de versement et les réservations"
 }

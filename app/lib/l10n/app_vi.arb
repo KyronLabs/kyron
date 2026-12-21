@@ -379,6 +379,10 @@
   "nameScreen": "Màn hình <name>",
   "newEmailAddress": "Địa chỉ email mới",
   "newPassword": "Mật khẩu mới",
+  "ui_note_read_more": "Đọc thêm",
+  "ui_post_note": "Ghi chú",
+  "ui_post_note_title": "Tiêu đề (không bắt buộc)",
+  "ui_post_note_body": "Bắt đầu viết…",
   "newPost": "Bài đăng mới",
   "normalised": "#\\$normalised",
   "notNow": "Để sau",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Mã 6 chữ số",
   "ui_2fa_enter": "Nhập mã từ ứng dụng xác thực",
   "ui_2fa_verify": "Xác minh",
-  "ui_password_breached": "Mật khẩu này đã xuất hiện trong một vụ rò rỉ dữ liệu, nên là một trong những mật khẩu kẻ tấn công thử đầu tiên. Hãy chọn mật khẩu khác."
+  "ui_password_breached": "Mật khẩu này đã xuất hiện trong một vụ rò rỉ dữ liệu, nên là một trong những mật khẩu kẻ tấn công thử đầu tiên. Hãy chọn mật khẩu khác.",
+  "ui_wallet_title": "Ví",
+  "ui_wallet_spendable": "Xu có thể sử dụng",
+  "ui_wallet_received": "Tổng thu nhập từ quà tặng",
+  "ui_wallet_qualifying": "Từ quà tặng đủ điều kiện, trước khi xét duyệt chi trả",
+  "ui_wallet_available_earnings": "Khả dụng sau các khoảng tạm giữ thanh toán và dự phòng"
 }

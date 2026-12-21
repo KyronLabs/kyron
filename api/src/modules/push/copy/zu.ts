@@ -33,6 +33,14 @@ export const zu: Copy = {
   mod_removed_reply: 'Impendulo yakho isusiwe.',
   mod_removed_message: 'Umlayezo wakho engxoxweni yomphakathi ususiwe.',
   mod_removed_other: 'Okuthile okuthumele kususiwe.',
+  mod_demoted_post:
+    'Abantu abambalwa bange bona okuthunyelwe kwakho ngesikhathi singephula imithetho.',
+  mod_held_post_up: 'Iposti yakho isipapashwe.',
+  mod_held_reply_up: 'Impendulo yakho isipapashwe.',
+  mod_strikes_review:
+    'Kunezinqumo ephindiweyo ku-akhawunti yakho, futhi umuntu uyozibheka.',
+  mod_gate_start:
+    'Kuze kuthule izinto, okuthunyelwe kwakho kuhlolwa ngaphambi kokuba abanye bukbone.',
   mod_warned: 'I-akhawunti yakho inesixwayiso.',
   mod_suspended_until: 'I-akhawunti yakho imisiwe kuze kube ngu-{date}.',
   mod_banned: 'I-akhawunti yakho ivinjelwe.',

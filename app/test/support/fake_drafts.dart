@@ -1,4 +1,6 @@
 import 'package:kyron_app/models/composer_model.dart';
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/models/post_note.dart';
 import 'package:kyron_app/models/composer_poll.dart';
 import 'package:kyron_app/models/feed_post.dart';
 import 'package:kyron_app/models/post_media.dart';
@@ -26,6 +28,8 @@ class FakeDrafts implements DraftService {
   Future<void> saveDraft({
     required String content,
     ReplyPolicy replyPolicy = ReplyPolicy.everyone,
+    MusicClip? music,
+    PostNote? note,
     ComposerPoll? poll,
     List<String> topics = const [],
     QuotedPost? quoting,
@@ -36,6 +40,8 @@ class FakeDrafts implements DraftService {
       id: currentDraftId,
       content: content,
       replyPolicy: replyPolicy,
+      music: music,
+      note: note,
       poll: poll,
       topics: topics,
       quoting: quoting,

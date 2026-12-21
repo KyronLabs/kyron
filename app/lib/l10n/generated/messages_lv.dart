@@ -797,6 +797,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Jauna e-pasta adrese"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Jauna parole"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Lasīt vairāk"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Piezīme"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Virsraksts (neobligāts)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Sāciet rakstīt…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Jauna ziņa"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne tagad"),
@@ -2398,6 +2404,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Pārbaudīt"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Šī parole ir parādījusies datu noplūdē, tāpēc tā ir viena no pirmajām, ko izmēģina uzbrucēji. Izvēlieties citu."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Maks"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Tērēšanai pieejamās monētas"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Kopējie ienākumi no dāvanām"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "No atbilstošām dāvanām pirms izmaksas pārbaudes"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Pieejams pēc izmaksu aizturējumiem un rezervācijām"),
     };
 
 final messageLookup = MessageLookup();

@@ -379,6 +379,10 @@
   "nameScreen": "<name> Ekranı",
   "newEmailAddress": "Yeni e-poçt ünvanı",
   "newPassword": "Yeni şifrə",
+  "ui_note_read_more": "Daha çox oxu",
+  "ui_post_note": "Qeyd",
+  "ui_post_note_title": "Başlıq (istəyə bağlı)",
+  "ui_post_note_body": "Yazmağa başlayın…",
   "newPost": "Yeni paylaşım",
   "normalised": "#\\$normalised",
   "notNow": "İndi yox",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6 rəqəmli kod",
   "ui_2fa_enter": "Autentifikator tətbiqinizdəki kodu daxil edin",
   "ui_2fa_verify": "Yoxla",
-  "ui_password_breached": "Bu parol məlumat sızmasında görünüb, ona görə də hücumçuların ilk sınadıqlarından biridir. Başqasını seçin."
+  "ui_password_breached": "Bu parol məlumat sızmasında görünüb, ona görə də hücumçuların ilk sınadıqlarından biridir. Başqasını seçin.",
+  "ui_wallet_title": "Pul kisəsi",
+  "ui_wallet_spendable": "Xərclənə bilən sikkələr",
+  "ui_wallet_received": "Hədiyyələrdən ümumi qazanc",
+  "ui_wallet_qualifying": "Ödəniş yoxlamasından əvvəl uyğun hədiyyələrdən qazanc",
+  "ui_wallet_available_earnings": "Ödəniş saxlamaları və rezervlərdən sonra mövcuddur"
 }

@@ -379,6 +379,10 @@
   "nameScreen": "Zaslon <name>",
   "newEmailAddress": "Nova adresa e-pošte",
   "newPassword": "Nova lozinka",
+  "ui_note_read_more": "Pročitaj više",
+  "ui_post_note": "Bilješka",
+  "ui_post_note_title": "Naslov (neobavezno)",
+  "ui_post_note_body": "Počni pisati…",
   "newPost": "Nova objava",
   "normalised": "#\\$normalised",
   "notNow": "Ne sada",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Kôd od 6 znamenki",
   "ui_2fa_enter": "Unesite kôd iz aplikacije za autentifikaciju",
   "ui_2fa_verify": "Potvrdi",
-  "ui_password_breached": "Ova se lozinka pojavila u curenju podataka, pa je među prvima koje napadači isprobavaju. Odaberite drugu."
+  "ui_password_breached": "Ova se lozinka pojavila u curenju podataka, pa je među prvima koje napadači isprobavaju. Odaberite drugu.",
+  "ui_wallet_title": "Novčanik",
+  "ui_wallet_spendable": "Novčići za trošenje",
+  "ui_wallet_received": "Ukupna zarada od darova",
+  "ui_wallet_qualifying": "Od prihvatljivih darova, prije provjera isplate",
+  "ui_wallet_available_earnings": "Dostupno nakon zadržaka isplate i rezervacija"
 }

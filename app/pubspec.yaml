@@ -1,11 +1,13 @@
 name: kyron_app
 description: Kyron mobile client (Android-focused auth MVP).
 publish_to: "none"
-version: 0.1.48+1
+version: 0.1.76+1
 environment:
   sdk: ">=3.0.0 <4.0.0"
 
 dependencies:
+  in_app_purchase: ^3.3.1
+  in_app_purchase_android: 0.5.0
   flutter:
     sdk: flutter
 
@@ -54,6 +56,10 @@ dependencies:
   photo_view: ^0.15.0
   share_plus: ^10.1.2
 
+  # The profile share card draws the account's address as a QR code. Pure
+  # Dart painting, no camera and no platform channel.
+  qr_flutter: ^4.1.0
+
   # The About screen reports the running build and clears the on-device cache.
   # Both were previously invented: the version was the literal string "1.0.0"
   # and the cache size was a random number between 10 and 50 MB.
@@ -90,6 +96,7 @@ flutter:
   uses-material-design: true
   assets:
     - lib/assets/logo.svg
+    - lib/assets/leaf_mark.png
     - lib/assets/google.svg
     - lib/assets/google_g.svg
     - lib/assets/rooster.webp
@@ -111,10 +118,16 @@ flutter:
     # Inter's licence (SIL OFL 1.1), which has to travel with the font. Read
     # at start-up into the app's licences page.
     - assets/fonts/Inter-OFL.txt
+    - assets/fonts/Newsreader-OFL.txt
+    - assets/fonts/UnifrakturMaguntia-OFL.txt
     # The gifts' artwork and the coin, cut out by tools/cut_gift_art.py.
     # Each by name, so the folder's README.md -- where each came from -- is
     # not shipped in the app with them.
+    - assets/wallet/coin-pocket.webp
     - assets/gifts/coin.png
+    - assets/gifts/coin_pack_100.png
+    - assets/gifts/coin_pack_500.png
+    - assets/gifts/coin_pack_1000.png
     - assets/gifts/spark.png
     - assets/gifts/rose.png
     - assets/gifts/fire.png
@@ -142,3 +155,19 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+    - family: LiberationSerif
+      fonts:
+        - asset: assets/fonts/LiberationSerif-Regular.ttf
+        - asset: assets/fonts/LiberationSerif-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/LiberationSerif-Italic.ttf
+          style: italic
+        - asset: assets/fonts/LiberationSerif-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader.ttf
+    - family: UnifrakturMaguntia
+      fonts:
+        - asset: assets/fonts/UnifrakturMaguntia.ttf

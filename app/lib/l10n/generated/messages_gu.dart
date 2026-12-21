@@ -782,6 +782,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("નવું ઇમેઇલ સરનામું"),
       "newPassword": MessageLookupByLibrary.simpleMessage("નવો પાસવર્ડ"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("વધુ વાંચો"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("નોંધ"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("શીર્ષક (વૈકલ્પિક)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("લખવાનું શરૂ કરો…"),
       "newPost": MessageLookupByLibrary.simpleMessage("નવી પોસ્ટ"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("હમણાં નહીં"),
@@ -2331,6 +2337,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("ચકાસો"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "આ પાસવર્ડ ડેટા ભંગમાં દેખાયો છે, તેથી હુમલાખોરો સૌપ્રથમ અજમાવે છે તેમાંનો એક છે. બીજો પસંદ કરો."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("વૉલેટ"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("ખર્ચી શકાય એવા સિક્કા"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("ભેટોમાંથી કુલ કમાણી"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "ચુકવણીની તપાસ પહેલાં પાત્ર ભેટોમાંથી કમાણી"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ચુકવણી હોલ્ડ અને આરક્ષણો પછી ઉપલબ્ધ"),
     };
 
 final messageLookup = MessageLookup();

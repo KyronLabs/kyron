@@ -67,16 +67,18 @@ These are accepted as owner-provided confirmations for planning. The 2FA setting
 
 ### 2.4 Security findings still requiring closure
 
-The recent read-only review reported:
+The repository history review is recorded in [SECURITY_HISTORY_REVIEW.md](SECURITY_HISTORY_REVIEW.md). The live Supabase/Render review and its limitations are recorded in [SUPABASE_LIVE_SECURITY_AUDIT.md](SUPABASE_LIVE_SECURITY_AUDIT.md). Neither report contains secret values, raw user identifiers or private AI-session URLs.
 
-- Historical hardcoded administrator credentials in an old seed script and compiled output. It remains unverified whether the account was created or used in production.
-- Historical tracked environment file with a local database password and placeholder JWT secret. Reuse outside local development and credential rotation remain to be confirmed.
-- Public Git history containing AI-session references. Accessibility and revocation status remain unverified.
-- Supabase `supabase_admin` default privileges documented as broad for `anon` on newly created public-schema tables.
-- The prior startup implementation could continue after migration failure or timeout. A fail-closed correction is now proposed on a dedicated branch; CI and staging deployment evidence are still required before closure.
-- Development signing key intentionally present in source; owner confirms production/private key isolation.
+- **Historical administrator seed:** an earlier `api/prisma/seed.ts` and compiled output could create a fixed `ADMIN` account with a written-down password. A read-only check of the Supabase project currently connected to the Render Kyron API found no row for the historical seed email. The two current `ADMIN` rows both match Supabase Auth identities and have no local password. This establishes current state only; historical creation or activity still requires retained auth/admin audit evidence.
+- **Tracked environment credentials:** older tracked files contained credential-shaped values. The owner confirmed the Render PostgreSQL password was rotated on 23 November 2026, and the API subsequently connected successfully. The owner reconfirmed historical database credential invalidation on 25 November 2026 and confirmed retirement of the former mail provider. Its obsolete configuration is removed. The owner confirms that the former provider account was closed and had not been used for over a year; provider-side key invalidation was not independently tested. Historical blobs remain in scope for publication review. The obsolete app-level `JWT_SECRET` is no longer read by the current API; its stale Render variable slot should be removed after confirming no legacy service consumes it. The current `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_JWT_SECRET` still require issue/rotation-date evidence; Render logs confirm the current shared JWT secret matches the configured Supabase project, not when it was rotated. Track remaining work in [issue #169](https://github.com/KyronLabs/kyron/issues/169).
+- **AI coding-session references:** Claude Code session URLs appear in `Claude-Session` commit-message trailers. At least 200 commit records and five distinct session URLs were found in inspected GitHub search windows. The repository is private now. The owner confirmed on 25 November 2026 that these session URLs do not grant access; historical repository visibility and provider-side access have not been independently verified.
+- **Supabase privileges:** the live review found narrow existing grants for `anon`/`authenticated` in `public`, with 89 of 90 public tables RLS-enabled and the internal Prisma migration table ungranted to client roles. It also found a stray grant on `Feedback_number_seq`, nine financial trigger functions without fixed `search_path`, and broad owner-specific default privileges. Supabase documents that the `supabase_admin` default ACL cannot be changed by `postgres`; do not write a migration that attempts to alter it. Harden defaults for objects created by `postgres`, revoke the existing sequence/trigger-function client grants where compatible, and ensure application tables are created by the controlled migration owner. Public profile/catalogue and media-bucket exposure must remain explicit product decisions.
+- **Supabase Auth:** the built-in leaked-password protection remains disabled. The Flutter client has a HaveIBeenPwned range check at sign-up/password change (issue #201), but it fails open on network errors and can be bypassed by direct Supabase Auth API calls. Treat this as partial client mitigation, not server-side enforcement; the built-in toggle is recorded as Pro-only in closed issue #179.
+- **Deployment migration safety:** the latest observed Render API startup successfully found 56 Prisma migrations, reported no pending migrations, and started the API. This provides successful-migration evidence for the currently connected Render deployment; whether that deployment is the intended production or staging environment still needs confirmation. It does not prove failure/timeout traffic blocking or recovery. No separate Kyron staging API/Supabase project was found in the connected Render/Supabase inventory.
+- **Environment identity:** the only Supabase project in the connected account is named `kyron-dev`, and it is the project currently configured in the Render Kyron API. Confirm that this is the intended environment assignment; do not assume the name means it is non-production or that a separate production project exists.
+- **Development signing key:** intentionally present in source; owner confirms production/private key isolation.
 
-Do not mark the historical administrator, database credential or AI-session findings closed without evidence. The owner-confirmed 2FA and key separation should not be unnecessarily reopened unless new evidence contradicts them.
+Do not close the historical administrator, AI-session, current Supabase key, privilege or Auth-policy findings based on repository cleanup alone. The owner-confirmed 2FA and signing-key separation should not be unnecessarily reopened unless new evidence contradicts them.
 
 ## 3. Programme governance
 
@@ -157,9 +159,11 @@ Use these statuses consistently:
 ### 0.5 Deployment migration safety — P0
 
 - Review `api/scripts/start.sh` and the Render deploy model.
-- Remove unverified automatic baseline resolution from the normal deployment path. (Implemented on the startup-hardening branch; verify CI and staging.)
-- Ensure migration failure or timeout fails the release/deployment gate. (Implemented on the startup-hardening branch; verify CI and staging.)
-- Make API startup fail when Postgres remains unreachable after bounded retries. (Implemented on the startup-hardening branch; verify CI and staging.)
+- Keep automatic baseline resolution out of normal startup. The current `api/scripts/start.sh` runs `prisma migrate deploy` and contains no automatic baseline path. Baseline repair remains an explicit operator action after schema comparison and backup verification.
+- Keep migration failure and timeout fail-closed: the startup script uses a bounded timeout and exits non-zero without starting the API when migration deployment fails or times out.
+- Keep API startup fail-closed when Postgres remains unreachable after five bounded connection attempts in `PrismaService`.
+- CI coverage for startup-script success, migration failure, timeout and invalid timeout is implemented and has passed on `main`.
+- Still required: staging deployment with successful migration; deliberate migration-failure deployment proving no traffic is served; platform failure-status verification; schema-version/readiness check; backup/restore and documented recovery rehearsal.
 - Add a schema-version/readiness check that distinguishes DB reachability from migration currency.
 - Prove baseline correctness before any migration is marked applied.
 - Test backup and restore before risky migrations.
@@ -168,10 +172,8 @@ Use these statuses consistently:
 
 ### 0.6 Architecture/documentation reconciliation
 
-- Replace stale `ARCHITECTURE.md` claims, particularly media transcoding and module/controller counts.
-- Reconcile README, ROADMAP and folder guide test totals against current CI.
-- Update cross-repository inventory and dependency ownership.
-- Record platform status (Android, Windows, iOS, web) without inferring readiness from folders.
+- The 23 November 2026 documentation pass revised the root `ARCHITECTURE.md`, root `README.md`, `FOLDER_STRUCTURE.md` and `api/README.md` against the current repository structure and implementation.
+- Remaining: reconcile any stale ROADMAP/test-total claims against current CI, update cross-repository inventory and dependency ownership, and record Android/Windows/iOS/web status without inferring readiness from folders.
 
 **Exit evidence:** The three engineering documents in this directory plus updated links/status references in the main README.
 

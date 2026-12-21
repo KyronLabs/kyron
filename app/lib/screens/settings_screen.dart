@@ -1,3 +1,4 @@
+import '../config/financial_features.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,7 +173,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           fontSize: TypographyTokens.fontSize4,
                           fontWeight: FontWeight.w500,
                           color: Theme.of(context).colorScheme.onSurface,
-                          fontFamily: 'SF Pro Rounded',
                         ),
                       ),
                       if (subtitle != null)
@@ -190,7 +190,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .colorScheme
                                 .onSurface
                                 .withOpacity(0.6),
-                            fontFamily: 'SF Pro Rounded',
                           ),
                         ),
                     ],
@@ -342,17 +341,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: scheme.background,
       appBar: KyronAppBar(
         leading: IconButton(
           icon: const Icon(Iconsax.arrow_left_copy),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          AppLocalizations.of(context).settings,
+          strings.settings,
           style: TextStyle(
             fontSize: TypographyTokens.fontSize5,
             fontWeight: FontWeight.w600,
@@ -476,6 +475,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'Who you have muted or blocked',
               ),
             ),
+            if (financialFeaturesEnabled)
+              _settingsRow(
+                icon: Iconsax.wallet_copy,
+                label: AppLocalizations.of(context)
+                    .ui('ui_wallet_title', 'Wallet'),
+                trailing: const Icon(Iconsax.arrow_right_3_copy, size: 20),
+                onTap: () => Navigator.pushNamed(context, Routes.wallet),
+              ),
             _settingsRow(
               icon: Iconsax.shield_tick_copy,
               label: AppLocalizations.of(context)

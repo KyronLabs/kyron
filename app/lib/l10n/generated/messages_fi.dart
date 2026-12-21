@@ -799,6 +799,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Uusi sähköpostiosoite"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Uusi salasana"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Lue lisää"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Muistiinpano"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Otsikko (valinnainen)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Aloita kirjoittaminen…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Uusi julkaisu"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ei nyt"),
@@ -2390,6 +2396,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Vahvista"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Tämä salasana on näkynyt tietovuodossa, joten se on ensimmäisiä, joita hyökkääjät kokeilevat. Valitse toinen."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Lompakko"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Käytettävissä olevat kolikot"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Lahjoista saadut tulot yhteensä"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Ehdot täyttävistä lahjoista ennen maksun tarkistuksia"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Käytettävissä maksunpidätysten ja varausten jälkeen"),
     };
 
 final messageLookup = MessageLookup();

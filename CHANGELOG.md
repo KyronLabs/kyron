@@ -20,6 +20,140 @@ the section; GitHub does not show it:
     -->
 
 ## [Unreleased]
+- **Music posts.** Preview reviewed Wikimedia Commons recordings directly on Android and attach a 30-second clip to a post or reply.
+
+## [0.1.76] - 2026-12-15
+- **Voice posts and messages.** Pause and continue a recording, then tap Stop to listen before you share it.
+- **Simpler controls.** Wallet and gifts are turned off in this build. Tap the heart to like a post or comment.
+
+## [0.1.75] - 2026-12-15
+- **Pause and resume voice recordings.** Take a break while recording a post or message, then pick up where you left off.
+- **Listen before sharing.** Tap Stop to review your recording and scrub through it before you attach it to a post or send it in a chat.
+- **Consistent chat controls.** View once and Mute notifications now use the same switch as Settings.
+
+## [0.1.74] - 2026-12-15
+- **Read Notes more easily.** Short Notes fit their text. Longer previews show Read more. The default typeface is now serif, and highlights have rounded, slanted ends.
+- **See where authors are from.** Post details show the country and flag beside the timestamp when the author shares a country.
+- **View once.** Opened photos and videos shrink into a small blurred message bubble.
+- **Smoother animation.** The swirls on Get verified now loop seamlessly.
+
+## [0.1.73] - 2026-12-15
+- **Format your Notes.** Select text to change its font, size or colour. Add bold, italics, underline or highlights.
+- **Choose from five solid papers.** New Notes start on Classic Grey. You can switch colours while writing.
+
+## [0.1.72] - 2026-12-14
+- **Write a Note.** Open Post, tap More and choose Note to share longer stories with a paper style or gradient.
+- **Find drafts beside Post.** The document icon opens your saved drafts. GIFs, hashtags and tagging are in More.
+
+## [0.1.71] - 2026-12-13
+- Wallet receipts put the amount first. Tap the copy icon in the black and red footer to copy the transaction reference.
+- The Get verified button keeps shimmering while the sidebar is open.
+
+## [0.1.70] - 2026-12-12
+- Behind-the-scenes internal build: the creator payout system's ledger, withdrawal approvals and payout reconciliation had a full security-audit pass. Nothing moves differently on your screen yet.
+
+## [0.1.69] - 2026-12-11
+- The sidebar retries when your profile is offline, and Settings uses the blue-grey Dim palette.
+- Get verified opens a separate eligibility checklist and application.
+- Opened view-once photos and videos collapse into a small italic receipt.
+
+## [0.1.68] - 2026-12-10
+- An unopened view-once picture or clip in a chat is a blurred tile now, with tiny speckles drifting over it -- the sender's own photo blurred beneath, and once it is opened the colour drains and the speckles stop.
+- The splash mark breathes while the app finds its bearings, and the leaf at the top of the feed is the artwork itself, in its own colours.
+
+## [0.1.67] - 2026-12-10
+- Kyron now checks what goes up before it lands: uploads are matched against a shared list of material that cannot be here, posts and comments are scanned once stored, and anything the machine half-doubts either waits for a person or quietly loses reach -- its author always sees their own post either way.
+- Accounts that keep breaking the rules earn a look from the team, not an automatic punishment: decisions add up to strikes, and enough of them put what the account posts in front of a person first.
+- A burst of reports, or a reported post seen widely enough, jumps ahead in the review queue -- and the team's screens say why.
+- When a held post or reply is let go, its author is told it is up; until then they see it marked "being checked" wherever it appears, and a reader sees nothing at all.
+- A dropped network no longer restarts a clip: uploads resume a piece at a time from where they stopped.
+
+## [0.1.66] - 2026-12-09
+- Kyron speaks in haptics now: the toggle clicks as its knob moves, likes and reposts land with a tap, and a notification row ticks as it slides open or shut.
+- The moments that matter -- sending a post, requesting a withdrawal, sharing your profile, picking an interest -- each have a feel of their own.
+
+## [0.1.65] - 2026-12-09
+- Notification rows slide back under your finger: swipe a row right to send it home after a long press, or swipe left to bring Delete out without one, and the row follows your finger while you drag.
+- Long-pressing another notification slides the first one back as the second opens, and scrolling the list puts every slid-aside row back where it was.
+
+## [0.1.64] - 2026-12-09
+- Search now finds posts by every word you type, not just the exact phrase, and the matched words are picked out in the same yellow as a searched hashtag.
+- Search gains an All tab: people and posts on one page, under the filter pills the messages screen uses.
+- Notification tabs are pills now, like the messages screen's, with a filter menu beside them.
+- A notification's Delete stays hidden until you long-press the row, and it wears the like's red.
+- Tapping above the "Add an interest" sheet now closes it.
+
+## [0.1.63] - 2026-12-09
+- Your profile now has a share card: the QR code, joined date and member number on one image, shareable by link or download.
+- Notifications can be deleted: long press a row and it slides aside to reveal Delete, and it stays deleted on every device.
+- Bottomsheets now open with their titles at full size, and the Kyron toggle -- the Data Saver one -- replaces the system switch across settings, its on-state wearing the theme colour.
+- Create profile and Edit profile now match: the same field colours, the bio aligned to the top, and the cover picker offering Kyron's own covers or your gallery.
+
+## [0.1.62] - 2026-12-07
+- A withdrawal that finishes now tells you: paid and failed payouts arrive as notifications, and submitting a withdrawal request opens that withdrawal's own detail screen.
+- The request-withdrawal sheet now sits above the keyboard instead of hiding behind it.
+- Payout destinations are recorded from account details: Ghanaian mobile money wallets name their carrier -- MTN MoMo, Telecel Cash or AirtelTigo Cash -- instead of a bare reference.
+
+## [0.1.61] - 2026-12-07
+- The Payouts screen now explains that withdrawals run themselves and points to the Wallet's Transactions list, instead of repeating the withdrawal history underneath.
+- The withdrawal sheet names where the payout goes and no longer lists the same destination twice.
+- Gift earnings in the transactions list carry the 100-coin icon.
+
+## [0.1.60] - 2026-12-07
+- The Payouts screen loads the withdrawal history again instead of showing a Retry button.
+- Withdrawal requests now appear in the Wallet's Transactions list; each one opens its own detail screen with its status, destination, payout attempts and reference.
+- Withdrawals are requested, approved and paid automatically; only unusual ones are held for a person to review.
+
+## [0.1.59] - 2026-12-06
+- The Wallet's Withdraw button now opens a Payouts screen: creators with a payout destination recorded by our team can request a withdrawal there and follow each request's review and payment status.
+
+## [0.1.58] - 2026-12-06
+- Holding the heart on a post or a comment opens the gift sheet again; coin gifting is back on the test line.
+
+## [0.1.57] - 2026-12-06
+- Tapping a purchase or refund notification now opens that transaction's detail screen directly, instead of the Wallet.
+- The transaction detail screen shows the quantity and the total charged including tax for a Play order, with Google's own purchase time.
+- The Wallet, the Transactions list and the transaction detail screen all refresh with a pull; the Wallet's refresh button is gone.
+
+## [0.1.56] - 2026-12-06
+- The wallet's Transactions list shows Play orders with their status and refund adjustments as rows of their own. Each transaction opens a detail screen with the date, the Play order, the adjustment reference, and the refund standing.
+- A purchase that hasn't been touched can request a refund on Google Play straight from its detail screen; any coin use from the account after the purchase ends its refund eligibility.
+- Wallet notification rows are green for a purchase and red for a refund.
+
+## [0.1.55] - 2026-12-06
+### Added
+- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
+
+## [0.1.53] - 2026-12-06
+### Added
+- Notifications tell the reader when their coin purchase landed and when a verified refund took coins back out, each row opening the Wallet.
+
+## [0.1.52] - 2026-11-28
+### Changed
+
+- **The wallet shows what is actually available to withdraw.** Under qualifying gift earnings, a new balance counts only what remains once payout holds and reservations are taken into account.
+- **New coin gifting is paused.** The gift sheet says gifting is paused instead of offering coins, and new Google Play purchase offers can be switched off separately while paid orders are still honoured.
+- **Legacy complimentary and test coins are retired from the wallet.** Balances and transaction history now show only purchased coins and approved rewards; the Wallet row in Settings and the long-press gift shortcut on hearts are gone.
+
+## [0.1.51] - 2026-11-26
+### Changed
+
+- **See your balance and recent transactions in the redesigned Wallet.** Open Wallet settings to find the Coins FAQ and choose a display currency by country.
+- **Browse illustrated coin packs from the gift sheet.** Tap the red plus beside your balance to see Google Play prices.
+
+## [0.1.50] - 2026-11-25
+### Added
+
+- Open coin recharge from Wallet or the red plus beside your gift balance.
+  The shop shows the packs and prices available in your Google Play storefront.
+- Open Coin help from the shop or Wallet for purchase and refund guidance.
+
+## [0.1.49] - 2026-11-25
+### Added
+
+- Eligible Android users can buy coin packs from the Wallet with Google Play.
+  Kyron verifies the purchase before updating the balance, and unfinished
+  purchases can be checked again in the Wallet.
 
 ### Changed
 
@@ -1872,208 +2006,7 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
 
 - **The full-screen clip feed shows a clip while it loads.** It showed the
   word "Loading" in the middle of a black screen, which is indistinguishable
-  from a clip that never arrives. New `SkeletonClip` puts the rail and the
-  caption where they are about to be, in tones that are visible on black in
-  either theme.
-
-- **The create-profile screen has the shape of Edit profile.** The two edit
-  the same two pictures and the same two fields, and looked nothing alike:
-  this one drew a 200-pixel banner with a 128-pixel avatar straddling it -- a
-  profile header, on a form, taking most of the screen before a word could be
-  typed -- over inputs whose only label was a hint that vanished the moment
-  anybody typed into them.
-
-  It uses the same `ImagesField` now, which grew an `avatarFile`/`coverFile`
-  so it can show a photograph picked on the device before there is anything
-  uploaded to point at, and the same labelled fields.
-
-  The cover has two sources, so it asks in a sheet -- *Choose from gallery* or
-  *Use one of ours* -- rather than the tooltip menu it had, which opened
-  wherever the button happened to be with rows too small to hit on a phone.
-  `widgets/camera_tooltip_menu.dart` is gone with it.
-
-  So is **Generate AI**, which sat beside the camera button and called
-  `debugPrint`. A control that does nothing is worse than no control: it is a
-  promise. There was never anything behind it.
-
-- **Google sign-in opened a browser instead of the account picker**, and then
-  answered `Error 401: deleted_client`. One cause: the Firebase project
-  `kyron-1` has no OAuth clients at all -- its `google-services.json` carries
-  no `oauth_client` entries, so there is no web client for an ID token's
-  audience and no Android client tying the signing certificate to the package
-  name. `deleted_client` is Google saying the client id Supabase hands it no
-  longer exists. Supabase's own end is fine; its settings endpoint reports
-  Google enabled.
-
-  Nothing in this repository can create those clients, so `docs/AUTH_GOOGLE.md`
-  says exactly what to do in which console, including the SHA-1 of the
-  committed development signing key and why a Play-signed build needs a
-  different one.
-
-  What this repository can do is stop reaching for a browser first.
-  `lib/services/google_sign_in_service.dart` uses the platform's own picker --
-  Credential Manager on Android, the sheet listing the accounts already on the
-  phone -- and exchanges the Google ID token it returns for a Supabase session
-  directly. No redirect, so nothing depends on `so.kyron.app://` being
-  registered. A nonce binds the token to the attempt: Google is given the
-  SHA-256 and Supabase the original, so the value never crosses the network.
-
-  Where there is no picker, or where Google refuses for a configuration
-  reason, it falls back to the browser flow and writes the reason to the log
-  that About → System log shows. The browser at least ends on Google's own
-  error page, which says something; a sheet that closes with nothing does not.
-
-- **A new account could get stuck on the create-profile screen**, told only
-  that "Kyron could not verify your sign-in (error 401). That is a problem on
-  our end, not with your account." It was, and the message could not say which
-  problem, because three quite different faults reach the client as 401 and
-  the client threw the server's own explanation away.
-
-  The one that bricks an account: the API mirrors every Supabase account as a
-  local row so the rest of the schema has a `User` to relate to, and
-  `username` on that row is unique. Sign-up puts the handle somebody chose
-  into the token's metadata, so if another account already holds it the
-  `INSERT` fails, the recovery read finds nothing, and the guard answered 401.
-  There is no way forward from there: the handle is fixed in the token, so
-  every retry fails identically. A handle is optional and can be changed from
-  Edit profile; an account is not, so provisioning now drops the handle and
-  says so in the log rather than refusing the sign-in.
-
-  What is left after that is this server failing to write a row, which is not
-  something wrong with the caller's credentials. It answers 500 now, with a
-  sentence saying the sign-in is valid and the account setup is not -- rather
-  than a 401 that sends somebody back to a login screen that cannot help them.
-
-  And the client shows what the server said. "Missing or invalid token",
-  "Invalid or expired token" and "Could not resolve account" are three
-  different problems with three different fixes, and all three used to arrive
-  as the same sentence about error 401.
-
-- **`GET /health` now reports whether the API's JWT secret is the one the
-  project actually signs with.** A wrong `SUPABASE_JWT_SECRET` leaves the
-  issuer right, the algorithm accepted and the key set reachable, and refuses
-  every sign-in anyway -- one 401 per request, which on a phone reads as the
-  account being rejected. Nothing anywhere could see it.
-
-  A Supabase project's own API keys are themselves JWTs signed with that same
-  secret, and the API already holds one, so it can check its configuration
-  against a key it has rather than waiting for a token from a user. The
-  verdict is on `/health` and in the boot log, and names the setting and where
-  to copy it from. Neither the secret nor the key appears in either.
-
-- The development APKs could not be installed. Android answered "App not
-  installed as package appears to be invalid", which sounds like a corrupt
-  download and was not: the file was a valid, correctly signed, correctly
-  aligned APK. Two things were wrong with it, and both came from its being a
-  **debug** build.
-
-  It carried `android:debuggable="true"`. ColorOS, MIUI, Funtouch and several
-  other OEM skins refuse a debuggable APK from an unknown source outright, and
-  the message they show points at the file rather than at the flag.
-
-  And it was enormous -- 114 MB for arm64, 190 MB universal -- because a
-  Flutter debug APK carries the Dart kernel for the JIT (87 MB of
-  `kernel_blob.bin`), the debug engine (39 MB of `libflutter.so`) and 15 MB of
-  Vulkan validation layers that exist only in debug. Over a phone connection
-  that is a download long enough to be interrupted, and a truncated APK fails
-  with the same message.
-
-  Both halves of the development build are release builds now, which is what
-  the Windows half had been all along and for the same reason: a development
-  build has to be one the people it is for can actually run. The comment next
-  to the Windows build used to end "Android has no equivalent problem, so its
-  APKs stay debug"; Android had exactly the equivalent problem. There is no
-  `key.properties` on this path, so the APKs are signed with the development
-  key rather than the store one -- which means a build from here and a store
-  build cannot sit side by side, and that is deliberate.
-
-  The APKs are renamed from `-debug-` to `-dev-` to stop the filename saying
-  something untrue.
-
-  Then the same six words came back, from a different cause. With no
-  `key.properties`, `buildTypes.release` falls back to `signingConfigs.debug`,
-  and a CI runner has no `~/.android/debug.keystore` -- so Gradle mints one.
-  Four development builds, four certificates, each created minutes before it
-  signed its own APK:
-
-      build 74   CN=Android Debug   c718ffd874…   notBefore 12:48:15
-      build 75   CN=Android Debug   d7c5155197…   notBefore 18:12:08
-      build 76   CN=Android Debug   e44a62f0f6…   notBefore 19:14:26
-
-  Android refuses an update whose signature is not the one already installed
-  -- `INSTALL_FAILED_UPDATE_INCOMPATIBLE` -- and the OEM installers report
-  that as "package appears to be invalid" too. It strikes on the *second*
-  install rather than the first, which is why it read as intermittent. The
-  workflow now takes a secret keystore when one exists and otherwise the key
-  committed at `app/android/dev-signing/`, which is the state this repository
-  is actually in. There is always a key: a build signed with one nobody has
-  seen before is a build nobody can install, and "set a secret first" is not
-  an answer a fork can use. `app/android/dev-signing/README.md` is the
-  argument for committing it, including why it is safe and why that does not
-  generalise.
-
-  Checking what gets published is `scripts/check-apks.sh`, and both the
-  development and the release workflow call it before they upload anything --
-  a check that guards development builds and not releases is one that will be
-  missing the day it matters. It fails a build that is debuggable, one whose
-  signature no longer covers the file, one signed with a debug key or with
-  anything other than the key it is pinned to, one where the four APKs out of
-  a single build disagree with each other, and one past a size ceiling.
-
-  And a third cause, found by reading the four APKs of build 78 rather than
-  by guessing: they carried four different version numbers.
-
-      armeabi-v7a  1078
-      arm64-v8a    2078
-      x86_64       4078
-      universal      78
-
-  `--split-per-abi` makes the Flutter Gradle Plugin rewrite each split's
-  versionCode to `abi * 1000 + build`, and leaves the universal APK on the
-  plain build number -- the lowest of the four. Android refuses a package
-  whose versionCode is below the one already installed, so somebody who took
-  the arm64 APK, hit the signature problem above, and then tried the universal
-  one instead was refused a second time and told, again, that the package
-  appears to be invalid. The scheme is for uploading several APKs to the Play
-  Store, which this project does not do: it ships an `.aab` there and these
-  APKs are sideloaded.
-
-  Both workflows now build one `--target-platform` at a time, which produces
-  the same four APKs at the same sizes, all carrying one version number.
-  Keeping the sizes took a second fix, and two attempts. `--target-platform`
-  restricts Flutter's own `libapp.so` and `libflutter.so` and nothing else, so
-  every plugin's `.so` arrived for all three architectures: an arm64 APK
-  carrying `libtensorflowlite_c.so` for x86_64. `ndk.abiFilters` is the
-  obvious answer and is the wrong one to reach for, because the Flutter Gradle
-  Plugin writes that field itself and where it writes it moved between
-  versions. On `defaultConfig` it reported the right value at the end of
-  configuration and changed nothing. On the build type it worked on Flutter
-  3.35.5 and did nothing on 3.47.4 -- which is what CI resolves from the
-  stable channel, so build 79 shipped four APKs 7 to 12 MB heavier than they
-  should have been. Flutter is not pinned by this repository; the Android
-  Gradle Plugin is, at 8.11.1, so the filtering is stated as a packaging
-  exclusion in its terms instead, which no Flutter version touches and which
-  therefore behaves the same locally and in CI.
-
-  `check-apks.sh` reads the architectures back out of every APK and fails when
-  a file does not carry what its name says. Against build 79's artifacts it
-  refuses them by name.
-  Undoing the rewrite afterwards is not possible -- the Android Gradle Plugin
-  has finalised the property by then, and says so -- so
-  `app/android/app/build.gradle.kts` refuses `--split-per-abi` outright with
-  that explanation, `check-workflows.py` refuses it on the pull request, and
-  `check-apks.sh` reads the versionCode back out of every APK before anything
-  is published. The numbers are offset by 100000, so that the first uniform
-  build is still above the 4078 already on anybody's phone rather than being
-  a downgrade caused by the fix.
-
-  It reads the signing certificate out of the APK Signing Block, which
-  Android specifies, rather than out of `apksigner verify --print-certs`,
-  which is prose. Reading the prose is how the first version of this check was
-  written and it lasted one build: the runner image gained build-tools 37.0.0,
-  which renamed `Signer #1 certificate SHA-256 digest:` to `V2 Signer:
-  certificate SHA-256 digest:`, the pattern stopped matching, and a correctly
-  signed APK failed with "got" followed by nothing. `scripts/apk-certificate.py`
+  from a clip t…3048 tokens truncated…hing. `scripts/apk-certificate.py`
   is the reader, and `scripts/test_apk_certificate.py` holds it to APKs signed
   all three of the ways Android defines.
 
@@ -2662,7 +2595,32 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.48...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.74...HEAD
+[0.1.74]: https://github.com/KyronLabs/kyron/compare/v0.1.73...v0.1.74
+[0.1.73]: https://github.com/KyronLabs/kyron/compare/v0.1.72...v0.1.73
+[0.1.72]: https://github.com/KyronLabs/kyron/compare/v0.1.71...v0.1.72
+[0.1.71]: https://github.com/KyronLabs/kyron/compare/v0.1.70...v0.1.71
+[0.1.70]: https://github.com/KyronLabs/kyron/compare/v0.1.69...v0.1.70
+[0.1.69]: https://github.com/KyronLabs/kyron/compare/v0.1.68...v0.1.69
+[0.1.68]: https://github.com/KyronLabs/kyron/compare/v0.1.67...v0.1.68
+[0.1.67]: https://github.com/KyronLabs/kyron/compare/v0.1.66...v0.1.67
+[0.1.66]: https://github.com/KyronLabs/kyron/compare/v0.1.65...v0.1.66
+[0.1.65]: https://github.com/KyronLabs/kyron/compare/v0.1.64...v0.1.65
+[0.1.64]: https://github.com/KyronLabs/kyron/compare/v0.1.63...v0.1.64
+[0.1.63]: https://github.com/KyronLabs/kyron/compare/v0.1.62...v0.1.63
+[0.1.62]: https://github.com/KyronLabs/kyron/compare/v0.1.61...v0.1.62
+[0.1.61]: https://github.com/KyronLabs/kyron/compare/v0.1.60...v0.1.61
+[0.1.60]: https://github.com/KyronLabs/kyron/compare/v0.1.59...v0.1.60
+[0.1.59]: https://github.com/KyronLabs/kyron/compare/v0.1.58...v0.1.59
+[0.1.58]: https://github.com/KyronLabs/kyron/compare/v0.1.57...v0.1.58
+[0.1.57]: https://github.com/KyronLabs/kyron/compare/v0.1.56...v0.1.57
+[0.1.56]: https://github.com/KyronLabs/kyron/compare/v0.1.55...v0.1.56
+[0.1.55]: https://github.com/KyronLabs/kyron/compare/v0.1.54...v0.1.55
+[0.1.54]: https://github.com/KyronLabs/kyron/compare/v0.1.53...v0.1.54
+[0.1.53]: https://github.com/KyronLabs/kyron/compare/v0.1.52...v0.1.53
+[0.1.52]: https://github.com/KyronLabs/kyron/compare/v0.1.51...v0.1.52
+[0.1.51]: https://github.com/KyronLabs/kyron/compare/v0.1.50...v0.1.51
+[0.1.49]: https://github.com/KyronLabs/kyron/compare/v0.1.48...v0.1.49
 [0.1.48]: https://github.com/KyronLabs/kyron/compare/v0.1.47...v0.1.48
 [0.1.47]: https://github.com/KyronLabs/kyron/compare/v0.1.46...v0.1.47
 [0.1.46]: https://github.com/KyronLabs/kyron/compare/v0.1.45...v0.1.46

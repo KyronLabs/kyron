@@ -8,6 +8,7 @@ import { ModerationService } from '../moderation/moderation.service';
 import { RecordingDelivery } from '../push/delivery.test-double';
 import { FeedService } from './feed.service';
 import { RankingService } from './ranking.service';
+import { MediaScanQueue } from '../media/media-scan-queue.service';
 
 /**
  * Editing a post against a real Postgres: the window, the hashtags filed
@@ -36,10 +37,13 @@ run('editing a post, against a real database', () => {
       prisma as PrismaService,
       new ModerationService(
         prisma as PrismaService,
-        {} as unknown as EnforcementService,
+        {
+          uploadGated: () => Promise.resolve(false),
+        } as unknown as EnforcementService,
       ),
       new RankingService(),
       delivery,
+      new MediaScanQueue(prisma as PrismaService),
     );
     for (const id of [ada, ben, cy]) {
       await prisma.user.create({
@@ -51,6 +55,32 @@ run('editing a post, against a real database', () => {
   afterAll(async () => {
     await prisma?.user.deleteMany({ where: { id: { in: [ada, ben, cy] } } });
     await prisma?.$disconnect();
+  });
+
+  it('keeps a note through a caption edit and a retried send', async () => {
+    const note = {
+      title: 'A day',
+      body: 'First line\nSecond line',
+      paper: 'pine',
+      format: [0, 161, 166, 3],
+    };
+    const input = { content: '', note, clientRequestId: randomUUID() };
+    const post = await feed.createPost(ada, input);
+    expect(post.note).toEqual(note);
+    expect((await feed.createPost(ada, input)).id).toBe(post.id);
+    await feed.editPost(ada, post.id, { content: 'A caption' });
+    const edited = await feed.editPost(ada, post.id, { content: '' });
+    expect(edited.note).toEqual(note);
+    expect((await feed.getPost(post.id, ben)).note).toEqual(note);
+  });
+
+  it('rejects an empty note with no caption', async () => {
+    await expect(
+      feed.createPost(ada, {
+        content: '',
+        note: { title: 'Title', body: '   ', paper: 'classic' },
+      }),
+    ).rejects.toThrow('Invalid note length');
   });
 
   it('changes the words and marks it edited, inside the window', async () => {

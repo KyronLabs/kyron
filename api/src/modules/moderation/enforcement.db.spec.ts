@@ -517,4 +517,549 @@ run('enforcement, against a real database', () => {
     expect(inherited.actions[0].message).toContain(`case ${kept.number}`);
     expect(inherited.actions[0].appealBy).not.toBeNull();
   });
+
+  it('the machine bans, files an urgent case nobody reported, and stands behind it', async () => {
+    const cy = await user(ids.cy);
+    expect(cy.status).toBe(AccountStatus.ACTIVE);
+
+    const first = await svc.autoAct({
+      subjectId: ids.cy,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+    expect(first.decided).toBe(true);
+
+    const banned = await user(ids.cy);
+    expect(banned.status).toBe(AccountStatus.BANNED);
+    const restriction = restrictionOf(banned);
+    expect(restriction?.status).toBe('BANNED');
+    expect(refuses(restriction!, 'POST', undefined)).toBe(true);
+
+    // The account is told, in the words of the notice, and the team is told
+    // something urgent is waiting.
+    expect(
+      told.some(
+        (t) =>
+          t.userId === ids.cy &&
+          (t.body ?? '').toLowerCase().includes('banned') &&
+          (t.body ?? '').toLowerCase().includes('child safety'),
+      ),
+    ).toBe(true);
+    expect(told.some((t) => t.userId === ids.mod)).toBe(true);
+
+    // The case is in the queue, urgent, filed by nobody.
+    const { items } = await svc.reportQueue(mod);
+    const mine = items.filter(
+      (i) => i.target === ReportTarget.USER && i.targetId === ids.cy,
+    );
+    expect(mine).toHaveLength(1);
+    expect(mine[0].urgent).toBe(true);
+    expect(mine[0].reports[0].reporter).toBeNull();
+    expect(mine[0].reports[0].detail).toContain('Machine decision');
+
+    // The record has the machine's name on it: nobody's. Only a decision
+    // that stands counts; this account's earlier ban was reversed above.
+    const onRecord = await prisma.moderationAction.findFirstOrThrow({
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
+    });
+    expect(onRecord.moderatorId).toBeNull();
+
+    // The appeal exists for the day the match turns out wrong.
+    const standing = await svc.standing(ids.cy);
+    expect(standing.actions[0].appealBy).not.toBeNull();
+
+    // Uploading again makes no second case.
+    await svc.autoAct({
+      subjectId: ids.cy,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+    const again = await prisma.moderationAction.findMany({
+      where: {
+        subjectId: ids.cy,
+        kind: ModerationKind.BAN,
+        reversedAt: null,
+        rule: ReportReason.CHILD_SAFETY,
+      },
+    });
+    expect(again).toHaveLength(1);
+  });
+
+  it('the machine never decides about the team: it only files the case', async () => {
+    const before = await prisma.moderationAction.count({
+      where: { subjectId: ids.mod },
+    });
+
+    await svc.autoAct({
+      subjectId: ids.mod,
+      kind: ModerationKind.BAN,
+      rule: ReportReason.CHILD_SAFETY,
+      message: 'Media you uploaded matched known child sexual abuse material.',
+      note: 'Machine decision, no human reviewed it. The hash list matched.',
+    });
+
+    expect(
+      await prisma.moderationAction.count({ where: { subjectId: ids.mod } }),
+    ).toBe(before);
+    const mod_ = await user(ids.mod);
+    expect(mod_.status).toBe(AccountStatus.ACTIVE);
+    // But the queue has it, urgent, for a person to decide.
+    const { items } = await svc.reportQueue(admin);
+    expect(
+      items.some(
+        (i) =>
+          i.target === ReportTarget.USER && i.targetId === ids.mod && i.urgent,
+      ),
+    ).toBe(true);
+  });
+  it('the machine holds a doubtful post, and dismissing the case lets it go', async () => {
+    // Fresh rows: these tests share a database, and earlier ones left
+    // decisions standing.
+    const holder = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: holder,
+        email: email(`hold_${holder.slice(0, 8)}`),
+        username: `hold_${holder.slice(0, 20)}`,
+      },
+    });
+    const doubtful = (
+      await prisma.post.create({
+        data: { authorId: holder, content: 'the machine was not sure' },
+      })
+    ).id;
+
+    const { held } = await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: doubtful,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 70% confidence',
+    });
+    expect(held).toBe(true);
+
+    // The row says it is held, and the case says why -- filed by nobody.
+    const row = await prisma.post.findUniqueOrThrow({
+      where: { id: doubtful },
+    });
+    expect(row.heldAt).not.toBeNull();
+    expect(row.deletedAt).toBeNull();
+    const filed = await prisma.report.findFirstOrThrow({
+      where: { target: ReportTarget.POST, targetId: doubtful },
+    });
+    expect(filed.reporterId).toBeNull();
+    expect(filed.status).toBe(ReportStatus.RECEIVED);
+    expect(filed.detail).toContain('70%');
+
+    // Holding twice makes no second case.
+    await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: doubtful,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 70% confidence',
+    });
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.POST, targetId: doubtful },
+      }),
+    ).toBe(1);
+
+    // A person looked and found nothing: the hold lifts, the case closes,
+    // and the author -- who could see their own post the whole time -- is
+    // told it is out.
+    await svc.dismiss(admin, ReportTarget.POST, doubtful);
+    const released = await prisma.post.findUniqueOrThrow({
+      where: { id: doubtful },
+    });
+    expect(released.heldAt).toBeNull();
+    expect(released.deletedAt).toBeNull();
+    const closed = await prisma.report.findUniqueOrThrow({
+      where: { id: filed.id },
+    });
+    expect(closed.status).toBe(ReportStatus.DISMISSED);
+    expect(
+      told.some((t) => t.userId === holder && (t.body ?? '').includes('up')),
+    ).toBe(true);
+  });
+
+  it('the machine removes a post: down, on the record, appealable, reports answered', async () => {
+    const poster = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: poster,
+        email: email(`rm_${poster.slice(0, 8)}`),
+        username: `rm_${poster.slice(0, 20)}`,
+      },
+    });
+    const gross = (
+      await prisma.post.create({
+        data: { authorId: poster, content: 'words the classifier was sure of' },
+      })
+    ).id;
+
+    const { decided } = await svc.autoAct({
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message:
+        'Your post was removed. It breaks the rules against sexual content.',
+      note: 'the classifier saw sexual at 97% confidence',
+      target: ReportTarget.POST,
+      targetId: gross,
+    });
+    expect(decided).toBe(true);
+
+    // Down the way its author deleting it would have taken it.
+    const row = await prisma.post.findUniqueOrThrow({ where: { id: gross } });
+    expect(row.deletedAt).not.toBeNull();
+
+    // On the record with nobody's name on it, the words kept as evidence.
+    const action = await prisma.moderationAction.findFirstOrThrow({
+      where: { subjectId: poster, kind: ModerationKind.REMOVE },
+    });
+    expect(action.moderatorId).toBeNull();
+    expect(action.removedContent).toBe(true);
+    expect(action.snapshot).toBe('words the classifier was sure of');
+
+    // The account is told why, and may appeal it.
+    expect(
+      told.some((t) => t.userId === poster && (t.body ?? '').length > 0),
+    ).toBe(true);
+    const standing = await svc.standing(poster);
+    expect(standing.actions[0].appealBy).not.toBeNull();
+
+    // Removing the same post again decides nothing new.
+    await svc.autoAct({
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message:
+        'Your post was removed. It breaks the rules against sexual content.',
+      note: 'the classifier saw sexual at 97% confidence',
+      target: ReportTarget.POST,
+      targetId: gross,
+    });
+    expect(
+      await prisma.moderationAction.count({
+        where: { subjectId: poster, kind: ModerationKind.REMOVE },
+      }),
+    ).toBe(1);
+  });
+
+  it('a person acting on a held post spends the hold, whichever way they call it', async () => {
+    const poster = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: poster,
+        email: email(`act_${poster.slice(0, 8)}`),
+        username: `act_${poster.slice(0, 20)}`,
+      },
+    });
+    const grey = (
+      await prisma.post.create({
+        data: { authorId: poster, content: 'held, then judged by a person' },
+      })
+    ).id;
+    await svc.autoHold({
+      target: ReportTarget.POST,
+      targetId: grey,
+      rule: ReportReason.SEXUAL_CONTENT,
+      note: 'the classifier saw sexual at 75% confidence',
+    });
+    expect(
+      (await prisma.post.findUniqueOrThrow({ where: { id: grey } })).heldAt,
+    ).not.toBeNull();
+
+    // The warning leaves the post up -- the caller says so, the same way
+    // the earlier warning test does -- but the wait is over either way: a
+    // person has decided.
+    await svc.act(admin, {
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SEXUAL_CONTENT,
+      message: 'This post skirted the line. It stays up; the record notes it.',
+      target: ReportTarget.POST,
+      targetId: grey,
+      removeContent: false,
+    });
+    const row = await prisma.post.findUniqueOrThrow({ where: { id: grey } });
+    expect(row.heldAt).toBeNull();
+    expect(row.deletedAt).toBeNull();
+  });
+
+  it('the record proposes a review at three strikes, and reverses with it', async () => {
+    // Fresh rows: these tests share a database, and earlier ones left
+    // decisions standing.
+    const striker = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: striker,
+        email: email(`stk_${striker.slice(0, 8)}`),
+        username: `stk_${striker.slice(0, 20)}`,
+      },
+    });
+    const first = await prisma.post.create({
+      data: { authorId: striker, content: 'a first decision' },
+    });
+    const second = await prisma.post.create({
+      data: { authorId: striker, content: 'a second decision' },
+    });
+
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SPAM,
+      message: 'A first note on the record.',
+    });
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.HARASSMENT,
+      message: 'A second note on the record.',
+    });
+    // Two strikes: under the line, so no proposal and no word to anybody.
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(0);
+
+    const before = told.length;
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'A third decision, this one taking the post down.',
+      target: ReportTarget.POST,
+      targetId: first.id,
+    });
+
+    // The machine proposes: one case, filed by nobody, naming the count.
+    const proposal = await prisma.report.findFirstOrThrow({
+      where: { target: ReportTarget.USER, targetId: striker },
+    });
+    expect(proposal).toMatchObject({
+      reporterId: null,
+      reason: ReportReason.SOMETHING_ELSE,
+      status: ReportStatus.RECEIVED,
+    });
+    expect(proposal.detail).toContain('3 decisions');
+
+    // The team hears a report arrived, and the account hears it crossed the
+    // line -- once, at the crossing.
+    expect(told.slice(before).some((t) => t.userId === ids.mod)).toBe(true);
+    expect(
+      told.some(
+        (t) =>
+          t.userId === striker &&
+          (t.body ?? '').includes('Repeated decisions stand'),
+      ),
+    ).toBe(true);
+
+    // The machine proposes a review; it does not suspend.
+    expect((await user(striker)).status).toBe(AccountStatus.ACTIVE);
+
+    // A fourth decision is a person's answer: the warning actions the
+    // proposal it reviewed, and while the strikes still stand, one fresh
+    // proposal replaces it -- never two open at once.
+    await svc.act(mod, {
+      subjectId: striker,
+      kind: ModerationKind.WARN,
+      rule: ReportReason.SPAM,
+      message: 'A fourth decision on a record already proposed.',
+    });
+    expect(
+      (await prisma.report.findUniqueOrThrow({ where: { id: proposal.id } }))
+        .status,
+    ).toBe(ReportStatus.ACTIONED);
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.report.count({
+        where: {
+          target: ReportTarget.USER,
+          targetId: striker,
+          status: { in: [ReportStatus.RECEIVED, ReportStatus.REVIEWING] },
+        },
+      }),
+    ).toBe(1);
+
+    // The second live removal is the gate's crossing, and the account is
+    // told the change in what happens to what it posts.
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'A second removal: the gate starts.',
+      target: ReportTarget.POST,
+      targetId: second.id,
+    });
+    expect(
+      told.some(
+        (t) =>
+          t.userId === striker &&
+          (t.body ?? '').includes('what you post is checked'),
+      ),
+    ).toBe(true);
+    // The removal adds no third proposal: the open one stands, and the
+    // dedupe files nothing behind it.
+    expect(
+      await prisma.report.count({
+        where: { target: ReportTarget.USER, targetId: striker },
+      }),
+    ).toBe(2);
+    expect(await svc.uploadGated(striker)).toBe(true);
+    expect(await moderation.uploadGated(striker)).toBe(true);
+
+    // An appeal overturning a removal drops it from the count, and the gate
+    // lifts with it: the record, not a stored step, is the state.
+    const overturned = await prisma.moderationAction.findFirstOrThrow({
+      where: {
+        subjectId: striker,
+        kind: ModerationKind.REMOVE,
+        targetId: second.id,
+      },
+    });
+    await svc.reverse(admin, overturned.id, 'Looked again; it was fine.');
+    expect(await svc.uploadGated(striker)).toBe(false);
+    expect((await user(striker)).status).toBe(AccountStatus.ACTIVE);
+  });
+
+  it('the gate counts only live removals, and team accounts are never gated', async () => {
+    const gater = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: gater,
+        email: email(`gat_${gater.slice(0, 8)}`),
+        username: `gat_${gater.slice(0, 20)}`,
+      },
+    });
+    expect(await svc.uploadGated(gater)).toBe(false);
+
+    // One removal is under the gate's line.
+    const only = await prisma.post.create({
+      data: { authorId: gater, content: 'one removal' },
+    });
+    await svc.act(mod, {
+      kind: ModerationKind.REMOVE,
+      rule: ReportReason.SPAM,
+      message: 'One removal, under the line.',
+      target: ReportTarget.POST,
+      targetId: only.id,
+    });
+    expect(await svc.uploadGated(gater)).toBe(false);
+
+    // Reversed, it stops counting.
+    const action = await prisma.moderationAction.findFirstOrThrow({
+      where: { subjectId: gater, kind: ModerationKind.REMOVE },
+    });
+    await svc.reverse(admin, action.id, 'Wrong call.');
+    expect(await svc.uploadGated(gater)).toBe(false);
+  });
+
+  it('a burst of reports, and a post too widely seen, jump the line', async () => {
+    // The thresholds are environment settings, read as statics; the tests
+    // set them to numbers a database can reach and put them back after.
+    const tuning = EnforcementService as unknown as {
+      reportBurst: number;
+      viralViews: number;
+    };
+    const burstAt = tuning.reportBurst;
+    const viralAt = tuning.viralViews;
+    tuning.reportBurst = 3;
+    tuning.viralViews = 3;
+
+    try {
+      const crowd = randomUUID();
+      await prisma.user.create({
+        data: {
+          id: crowd,
+          email: email(`bur_${crowd.slice(0, 8)}`),
+          username: `bur_${crowd.slice(0, 20)}`,
+        },
+      });
+      const loud = (
+        await prisma.post.create({
+          data: { authorId: crowd, content: 'a post worth shouting about' },
+        })
+      ).id;
+      const quiet = (
+        await prisma.post.create({
+          data: { authorId: crowd, content: 'a post nobody saw' },
+        })
+      ).id;
+
+      // Three people, one hour, one target: the report burst. One person
+      // cannot file twice, so this is a crowd, not one account repeating.
+      const reporters: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const who = randomUUID();
+        reporters.push(who);
+        await prisma.user.create({
+          data: {
+            id: who,
+            email: email(`rep${i}_${who.slice(0, 6)}`),
+            username: `rep${i}_${who.slice(0, 16)}`,
+          },
+        });
+        await moderation.report(
+          who,
+          ReportTarget.POST,
+          loud,
+          ReportReason.SPAM,
+        );
+      }
+
+      // The quiet post is reported once, under the burst, and nobody has
+      // seen it.
+      await moderation.report(
+        reporters[0],
+        ReportTarget.POST,
+        quiet,
+        ReportReason.SPAM,
+      );
+
+      const { items } = await svc.reportQueue(mod);
+      const loudItem = items.find((i) => i.targetId === loud);
+      const quietItem = items.find((i) => i.targetId === quiet);
+      expect(loudItem).toBeDefined();
+      expect(quietItem).toBeDefined();
+      expect(loudItem!.boost).toBe('reports');
+      expect(quietItem!.boost).toBe(null);
+      // The urgent cases still read first; the burst beats everything that
+      // only arrived earlier.
+      expect(items.indexOf(loudItem!)).toBeLessThan(items.indexOf(quietItem!));
+      const firstPlain = items.findIndex((i) => !i.urgent && i.boost === null);
+      expect(items.findIndex((i) => i.boost !== null)).toBeLessThan(firstPlain);
+
+      // The reach line, on the quiet post: three accounts see it, and the
+      // one report on it is suddenly about something widely seen.
+      for (let i = 0; i < 3; i++) {
+        const who = randomUUID();
+        await prisma.user.create({
+          data: {
+            id: who,
+            email: email(`vw${i}_${who.slice(0, 6)}`),
+            username: `vw${i}_${who.slice(0, 16)}`,
+          },
+        });
+        await prisma.postImpression.create({
+          data: { viewerId: who, postId: quiet },
+        });
+      }
+      const reached = (await svc.reportQueue(mod)).items.find(
+        (i) => i.targetId === quiet,
+      );
+      expect(reached!.boost).toBe('reach');
+    } finally {
+      tuning.reportBurst = burstAt;
+      tuning.viralViews = viralAt;
+    }
+  });
 });

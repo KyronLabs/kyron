@@ -1,4 +1,13 @@
-import { Controller, Get, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import {
   ListNotificationsDto,
@@ -38,5 +47,12 @@ export class NotificationsController {
   @Put('seen')
   seen(@Req() req: AuthRequest) {
     return this.svc.markSeen(req.user.id);
+  }
+
+  /** The id is the composite one the list served: `like:<row id>` and
+   * friends, which is why it carries colons through the path. */
+  @Delete(':id')
+  dismiss(@Req() req: AuthRequest, @Param('id') id: string) {
+    return this.svc.dismiss(req.user.id, id);
   }
 }

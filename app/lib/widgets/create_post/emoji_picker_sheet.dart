@@ -58,7 +58,7 @@ class __EmojiPickerWidgetState extends State<_EmojiPickerWidget> {
               Expanded(
                 child: EmojiPicker(
                   onEmojiSelected: (category, emoji) {
-                    HapticFeedback.lightImpact();
+                    HapticFeedback.selectionClick();
                     widget.onEmojiSelected(emoji);
                   },
                   //

@@ -208,6 +208,10 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> 화면"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("새 이메일 주소"),
       "newPassword": MessageLookupByLibrary.simpleMessage("새 비밀번호"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("더 읽기"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("노트"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage("제목(선택 사항)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("글을 작성하세요…"),
       "newPost": MessageLookupByLibrary.simpleMessage("새 게시물"),
       "nothingToCopy": MessageLookupByLibrary.simpleMessage("복사할 내용이 없습니다"),
       "notifications": MessageLookupByLibrary.simpleMessage("알림"),
@@ -2221,6 +2225,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("확인"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "이 비밀번호는 데이터 유출에서 발견되어 공격자가 가장 먼저 시도하는 비밀번호 중 하나입니다. 다른 비밀번호를 선택하세요."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("지갑"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage("사용 가능한 코인"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage("선물로 얻은 총수익"),
+      "ui_wallet_qualifying":
+          MessageLookupByLibrary.simpleMessage("요건을 충족한 선물 수익(지급 심사 전)"),
+      "ui_wallet_available_earnings":
+          MessageLookupByLibrary.simpleMessage("지급 보류 및 예약 후 사용 가능한 금액"),
     };
 
 final messageLookup = MessageLookup();

@@ -4,7 +4,7 @@
 
 ### An open social app you can run yourself
 
-*Flutter client · NestJS API · Postgres. Android and Windows are the current app release targets.*
+*Flutter client · NestJS API · Postgres. Android is the active app release target; Windows builds are temporarily paused.*
 
 <br>
 
@@ -114,7 +114,7 @@ static download/marketing site from `web/build/web/`.
 
 ```
 ┌─────────────────────────────────────────────┐
-│   Flutter client · Android / Windows apps  │
+│   Flutter client · Android app             │
 │   Riverpod · Dio HTTP · REST + WebSocket   │
 └───────────────────────┬─────────────────────┘
                         │  HTTPS / JSON
@@ -132,7 +132,7 @@ static download/marketing site from `web/build/web/`.
 
 The API and a static download/marketing site both run on Render
 (`render.yaml`). The interactive Flutter web app is withdrawn; the current
-app release targets are Android and Windows. The API is what
+app release target is Android; Windows packaging is temporarily paused. The API is what
 `app/lib/services/api_client.dart` points at, and `/health` on it is the
 quickest way to see which Supabase project a deployment is verifying against.
 The API runs as a single instance, which is what
@@ -170,9 +170,23 @@ each is separate for a reason rather than for tidiness.
 
 ## ◈ Testing and CI
 
+[Pull Request CI](.github/workflows/pr-gate.yml) reports **Kyron PR gate** on
+every PR with a merge ref. It runs the API, Flutter, and localization suites
+when their paths change and reports success for docs-only changes. Require
+the **Kyron PR gate** job in branch protection once it has reported on GitHub.
+The individual workflows still run on their existing push triggers.
+
+Trusted Flutter CI, development builds, and versioned releases require
+`DESIGN_SYSTEM_READ_TOKEN` as a repository Actions secret. Use a fine-grained
+GitHub token restricted to read-only contents of `KyronLabs/design-system`.
+Fork PRs do not receive this secret. A maintainer can review a fork's changes,
+then bring them onto a Kyron branch for the required Flutter check. The workflows
+cache the Flutter SDK separately and do not put private packages in the shared
+pub cache.
+
 | Area | Checks | Workflow |
 |:--|:--|:--|
-| Flutter | Dart formatting, Flutter analysis and widget/unit tests; Windows release build and packaging validation | [Flutter CI](.github/workflows/flutter-ci.yml) on app changes and workflow changes |
+| Flutter | Dart formatting, Flutter analysis and widget/unit tests; Android release wiring checks. Windows build validation is paused. | [Flutter CI](.github/workflows/flutter-ci.yml) on app changes and workflow changes |
 | API | Production dependency audit, Prisma generation, typecheck, build, Jest unit specs and ESLint | [API CI](.github/workflows/api-ci.yml) on API changes |
 | API database | PostgreSQL 16 migrations and database-backed integration specs | Separate job in [API CI](.github/workflows/api-ci.yml) |
 
@@ -193,71 +207,69 @@ number of commits behind the one being built (`scripts/build-number.sh`). Both
 build workflows count the same way, so version codes rise across development
 builds and releases alike — which phones and Play both require.
 
-Kyron is one app on several platforms. Windows and Android are the two being
-shipped now, and every build produces both:
+Kyron currently publishes Android builds only. Windows packaging is temporarily
+paused to stay within the available GitHub Actions artifact-storage allowance.
+The Windows project files remain in `app/windows/`, but no Windows app is built
+or attached to development or versioned releases.
 
-| | Windows | Android |
-|---|---|---|
-| **Development build**, on every push to `main` | `*-windows-x64.zip` | APKs signed with the development key, per architecture and universal, plus a Play `.aab` |
-| **Release**, on a `vX.Y.Z` tag | `*-windows-x64.zip` | APKs signed with the upload key, per architecture and universal, plus a Play `.aab` |
+| | Android |
+|---|---|
+| **Development build**, on every push to `main` | APKs signed with a private development key, per architecture and universal |
+| **Release**, on a `vX.Y.Z` tag | APKs signed with the upload key, per architecture and universal, plus a Play `.aab` |
 
-To cut a release, run **Create Versioned Release** and choose `patch`, `minor`
-or `major`. It checks the signing secrets first, then bumps the version,
-commits, tags `vX.Y.Z` and starts **Release** on that tag. (It has to start it
-by name: a tag pushed with a workflow's own token starts no other workflow.)
-Both platforms build in parallel from one set of checks and are published
-together — the publish job waits for both, so a release is never half of one.
-`scripts/check-workflows.py` checks that shape on every pull request, because
-a release workflow that has quietly lost a platform still parses and still
-runs.
+Prepare a release through a pull request. Run `python3 scripts/bump-version.py patch`
+(or `minor` or `major`), `python3 scripts/changelog.py release X.Y.Z`, and
+`python3 scripts/changelog.py app-notes`. After merging that PR, run **Create
+Versioned Release** from `main` and enter the merged version. The workflow
+checks the signing secrets, tags the reviewed commit, and starts **Release**.
+The Android build follows the shared checks, then publishes its checked APKs
+and Play bundle. `scripts/check-workflows.py` verifies that wiring on every
+pull request and keeps the temporary Windows pause from being undone silently.
 
-The Windows app is a folder, not a file: the zip carries `Kyron.exe` with
-`flutter_windows.dll`, the plugin DLLs and the `data` directory beside it. It
-is not code-signed, so Windows warns that the publisher is unknown. Not every
-feature is there yet — [what runs where](app/lib/services/platform_support.dart).
+The Windows runner and packaging script remain in the repository for a later
+return to desktop builds. They are not part of current CI or releases. Platform
+feature coverage is tracked in [what runs where](app/lib/services/platform_support.dart).
 
 Release signing needs `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as repository secrets, and push
 needs `GOOGLE_SERVICES_JSON`. The keystore is the Play upload key and must never
 be committed. **Create Versioned Release** opens it with those passwords
 (`scripts/check-release-secrets.sh`) before it changes anything, and prints the
-key's fingerprints in its run summary. A development build's APKs never use
-it — they are signed with the development key, so adding the upload key does
-not change what is on anybody's phone. It signs only that build's `.aab`, which
-Play re-signs before anybody installs it.
+key's fingerprints in its run summary. Development builds never receive the
+Play upload key. Configure a new private development key as described in
+[development signing](app/android/dev-signing/README.md).
+
+Development builds publish their four verified APKs directly to GitHub
+Releases from the Android runner. They do not use temporary
+Actions artifact storage. The Android job has contents-write permission for
+release publication, and checkout does not persist that credential. Temporary
+signing files are removed before publishing. Versioned releases retain their
+separate artifact and Play-upload jobs.
 
 ### Google Play
 
-The `.aab` is what goes to Play; the APKs are for installing by hand. Every
-build has one: a development build's, to put the newest `main` in front of
-internal testers, and a release's, for a version with a name and notes. Both
-are checked before they are published (`scripts/check-aab.sh`): signed with
-the upload key, and carrying the version code their build number gives.
+The `.aab` is what goes to Play; the APKs are for installing by hand. Only
+versioned releases create an AAB. It is checked before publication
+(`scripts/check-aab.sh`): signed with the upload key and carrying the version
+code derived from the release's build number.
 
-Once it is set up (below), every **versioned release** sends its bundle to
-**Closed testing - Alpha**, where Kyron's testers are, with its changelog
-section as the notes in the listing's default language. Google reviews a
-closed testing release before testers get it -- Play Console → **Publishing
-overview** shows where it is. To send to another track, set the repository
-variable `PLAY_TRACK` (Settings → Secrets and variables → Actions →
-Variables) to Play's name for it: `internal` for internal testing, `beta` for
-open testing. Never production; the script refuses it, and that stays a
-decision made in Play Console. Development builds are not sent:
-their bundle carries the last release's version name, and testers would get
-every merge to `main`. To put one in front of testers anyway, or before this
-is set up: in Play Console → **Test and release → Testing → Internal testing
-→ Create new release**, upload `kyron-X.Y.Z+N.aab` from its GitHub release. With Play App Signing (the default),
-Google re-signs it with the app signing key and keeps the key that signed this
-upload as the upload key — the fingerprints in Create Versioned Release's run
-summary should match **App integrity → Upload key certificate**. Use a release
-for anything beyond internal testing: a development build's version name is
-the last release's, so in Play two different builds can both read `0.1.1`.
+Versioned releases from `main` submit the signed bundle to Google Play
+**production** and publish the GitHub release. Releases from `kyron-play-test`
+go to **internal testing** only. The tag must be on the matching branch's
+first-parent history and its API host must agree. Ordinary development
+builds never go to Play. The production rollout targets all users after
+Google approval, subject to managed publishing. Check Publishing overview
+if Google requires manual submission or publication.
+Use a versioned release for Play testing, or use the verified development
+APKs for sideload testing. With Play App Signing (the default), Google re-signs
+the AAB with the app signing key. Verify the release upload certificate against
+Play Console's App integrity settings.
 
 #### Sending bundles to Play from CI
 
 Only an app's first bundle has to be uploaded by hand. After that,
 `scripts/play-upload.py` sends each release's through Play's Developer API,
-as a service account, from the "Send the bundle to Play testing" job in the
+as a service account, from the "Submit to Google Play" job in the
 Release workflow. Setting it up, once:
 
 1. **Google Cloud Console**, in the project linked to Play Console
@@ -268,8 +280,8 @@ Release workflow. Setting it up, once:
    **JSON**. A key file downloads.
 3. **Play Console** → Users and permissions → **Invite new users** → the
    service account's email (`…@….iam.gserviceaccount.com`) → App
-   permissions → Kyron → **Release apps to testing tracks**. Not admin, and
-   not production: a key that leaks can then reach testers and no one else.
+   permissions → Kyron → **Release apps to testing tracks** and
+   **Release to production** for this app. Keep access scoped to Kyron.
 4. **GitHub** → Settings → Secrets and variables → Actions → new repository
    secret **`PLAY_SERVICE_ACCOUNT_JSON`**, the whole key file pasted in.
    Then delete the downloaded file. Never commit it, paste it anywhere else,
@@ -278,8 +290,7 @@ Release workflow. Setting it up, once:
 The next versioned release sends its bundle. A newly invited service account
 can take up to a day before Play lets it in; until then the job fails with
 "The caller does not have permission", and the GitHub release is published
-regardless. Without the secret the job says so and does nothing, which is
-what a fork sees.
+regardless. Missing credentials fail the Play job explicitly.
 
 Three things follow from Google re-signing it:
 

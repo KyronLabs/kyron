@@ -17,12 +17,14 @@ describe('creator payout submission safety boundary', () => {
     submissions: process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED,
     withdrawals: process.env.CREATOR_WITHDRAWALS_ENABLED,
     minimum: process.env.CREATOR_WITHDRAWAL_MIN_COINS,
+    countries: process.env.PAYOUT_SUPPORTED_COUNTRIES,
   };
 
   beforeEach(() => {
     process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'false';
     process.env.CREATOR_WITHDRAWALS_ENABLED = 'true';
     process.env.CREATOR_WITHDRAWAL_MIN_COINS = '1';
+    process.env.PAYOUT_SUPPORTED_COUNTRIES = 'US';
   });
 
   afterAll(() => {
@@ -37,6 +39,7 @@ describe('creator payout submission safety boundary', () => {
     restore('CREATOR_PAYOUT_SUBMISSIONS_ENABLED', originalEnv.submissions);
     restore('CREATOR_WITHDRAWALS_ENABLED', originalEnv.withdrawals);
     restore('CREATOR_WITHDRAWAL_MIN_COINS', originalEnv.minimum);
+    restore('PAYOUT_SUPPORTED_COUNTRIES', originalEnv.countries);
   });
 
   const createHarness = (overrides: Record<string, unknown> = {}) => {
@@ -59,6 +62,8 @@ describe('creator payout submission safety boundary', () => {
         providerCode: 'PROVIDER',
         providerRecipientRef: 'recipient-token',
         status: PayoutDestinationStatus.ACTIVE,
+        currency: 'USD',
+        countryCode: 'US',
       },
       fxQuote: {
         creatorId: 'creator-1',
@@ -91,6 +96,7 @@ describe('creator payout submission safety boundary', () => {
           .fn()
           .mockResolvedValue({ status: PayoutAttemptStatus.CREATED }),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       fxQuote: {
         update: jest.fn(),
@@ -109,11 +115,14 @@ describe('creator payout submission safety boundary', () => {
       ),
       payoutAttempt: {
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(null),
       },
     };
     const payoutProvider = {
       isConfigured: jest.fn().mockReturnValue(true),
       submit: jest.fn(),
+      providerCode: withdrawal.destination.providerCode,
     };
     const service = new CreatorWithdrawalsService(
       prisma as never,
@@ -258,6 +267,77 @@ describe('creator payout submission safety boundary', () => {
     );
   });
 
+  it('blocks submission to a Bachs destination the provider has not cleared', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, payoutProvider } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: 'pending_review',
+        providerUsable: false,
+        currency: 'USD',
+        countryCode: 'US',
+      },
+    });
+
+    await expect(
+      service.submitApproved('33333333-3333-4333-8333-333333333333'),
+    ).rejects.toThrow(/not been cleared/);
+
+    expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
+  });
+
+  it('blocks a Bachs destination that carries no provider verdict at all', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, payoutProvider } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: null,
+        providerUsable: null,
+        currency: 'USD',
+        countryCode: 'US',
+      },
+    });
+
+    await expect(
+      service.submitApproved('33333333-3333-4333-8333-333333333333'),
+    ).rejects.toThrow(/not been cleared/);
+
+    expect(payoutProvider.submit).not.toHaveBeenCalled();
+  });
+
+  it('submits once a Bachs destination carries a positive provider verdict', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, payoutProvider, withdrawal } = createHarness({
+      destination: {
+        creatorId: 'creator-1',
+        providerCode: 'bachs',
+        providerRecipientRef: 'pd_7Kq2mNv4XbR9dLc0',
+        status: PayoutDestinationStatus.ACTIVE,
+        providerStatus: 'approved',
+        providerUsable: true,
+        currency: 'USD',
+        countryCode: 'US',
+      },
+    });
+    payoutProvider.submit.mockResolvedValue({
+      accepted: false,
+      errorCode: 'BANK_ACCOUNT_CLOSED',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'FAILED',
+    });
+
+    expect(payoutProvider.submit).toHaveBeenCalledTimes(1);
+  });
+
   it('does not overwrite an attempt already finalized by a competing provider event', async () => {
     process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
     const { service, tx, payoutProvider, withdrawal } = createHarness();
@@ -311,6 +391,173 @@ describe('creator payout submission safety boundary', () => {
         status: PayoutAttemptStatus.UNKNOWN,
         providerErrorCode: 'PROVIDER_OUTCOME_UNKNOWN',
       },
+    });
+  });
+  it('keeps an attempt the poller settled during the submission call settled', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, prisma, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_settled_1',
+    });
+    tx.payoutAttempt.updateMany.mockResolvedValue({ count: 0 });
+    tx.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.SUCCEEDED,
+      providerTransferRef: 'tr_settled_1',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'SUBMITTED',
+    });
+
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+      }),
+    );
+    expect(tx.financialAuditEvent.create).not.toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          eventType: 'CREATOR_PAYOUT_SUBMITTED',
+        }),
+      }),
+    );
+    expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('records the submission only on a still-created attempt', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_new_1',
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).resolves.toEqual({
+      status: 'SUBMITTED',
+    });
+
+    expect(tx.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+        data: partial({
+          status: PayoutAttemptStatus.SUBMITTED,
+          providerTransferRef: 'tr_new_1',
+        }),
+      }),
+    );
+    expect(tx.financialAuditEvent.create).toHaveBeenCalledWith(
+      partial({
+        data: partial({
+          eventType: 'CREATOR_PAYOUT_SUBMITTED',
+        }),
+      }),
+    );
+  });
+
+  it('marks persistence that fails on a still-created attempt as UNKNOWN', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, prisma, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_lost_1',
+    });
+    tx.payoutAttempt.updateMany.mockRejectedValue(new Error('db write failed'));
+    prisma.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.CREATED,
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'db write failed',
+    );
+
+    expect(prisma.payoutAttempt.updateMany).toHaveBeenCalledWith(
+      partial({
+        where: { id: 'attempt-1', status: PayoutAttemptStatus.CREATED },
+        data: partial({
+          status: PayoutAttemptStatus.UNKNOWN,
+          providerErrorCode: 'PROVIDER_OUTCOME_PERSISTENCE_UNKNOWN',
+        }),
+      }),
+    );
+  });
+
+  it('does not downgrade a finalized attempt when persistence fails', async () => {
+    process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+    const { service, prisma, tx, payoutProvider, withdrawal } = createHarness();
+    payoutProvider.submit.mockResolvedValue({
+      accepted: true,
+      providerTransferRef: 'tr_raced_1',
+    });
+    tx.payoutAttempt.updateMany.mockRejectedValue(new Error('db write failed'));
+    prisma.payoutAttempt.findUnique.mockResolvedValue({
+      status: PayoutAttemptStatus.FAILED,
+    });
+
+    await expect(service.submitApproved(withdrawal.id)).rejects.toThrow(
+      'db write failed',
+    );
+
+    expect(prisma.payoutAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('submission-time provider, currency and country gates', () => {
+    it('refuses a withdrawal whose destination names another provider', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      const { service, tx, payoutProvider } = createHarness({
+        destination: {
+          creatorId: 'creator-1',
+          providerCode: 'legacy-provider',
+          providerRecipientRef: 'recipient-token',
+          status: PayoutDestinationStatus.ACTIVE,
+          currency: 'USD',
+          countryCode: 'US',
+        },
+      });
+      payoutProvider.providerCode = 'PROVIDER';
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(
+        /names a payout provider other than the configured one/,
+      );
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
+    });
+
+    it('refuses a withdrawal whose destination currency drifted from it', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      const { service, tx, payoutProvider } = createHarness({
+        destination: {
+          creatorId: 'creator-1',
+          providerCode: 'PROVIDER',
+          providerRecipientRef: 'recipient-token',
+          status: PayoutDestinationStatus.ACTIVE,
+          currency: 'NGN',
+          countryCode: 'US',
+        },
+      });
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(/currency does not match the withdrawal/);
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
+    });
+
+    it('refuses a withdrawal whose destination country is no longer supported', async () => {
+      process.env.CREATOR_PAYOUT_SUBMISSIONS_ENABLED = 'true';
+      process.env.PAYOUT_SUPPORTED_COUNTRIES = 'GB';
+      const { service, tx, payoutProvider } = createHarness();
+
+      await expect(
+        service.submitApproved('33333333-3333-4333-8333-333333333333'),
+      ).rejects.toThrow(/no longer supported in the destination country/);
+
+      expect(tx.payoutAttempt.create).not.toHaveBeenCalled();
+      expect(payoutProvider.submit).not.toHaveBeenCalled();
     });
   });
 });

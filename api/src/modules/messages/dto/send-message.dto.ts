@@ -111,4 +111,14 @@ export class SendMessageDto {
   @ValidateNested()
   @Type(() => OnceMediaDto)
   once?: OnceMediaDto;
+
+  /**
+   * The client's id for one send, as CreatePostDto.clientRequestId is for a
+   * post. A send retried out of the queue carries the same id on every
+   * attempt, so a repeat of the same pair answers the first message rather
+   * than writing a second one.
+   */
+  @IsOptional()
+  @IsUUID('4', { message: 'clientRequestId must be a UUID.' })
+  clientRequestId?: string;
 }

@@ -146,6 +146,7 @@ model User {
   mentionsMade           Mention[]               @relation("mentioner")
   likes                  PostLike[]
   commentLikes           CommentLike[]
+  saveFolders            SaveFolder[]
   saves                  PostSave[]
   commentSaves           CommentSave[]
   comments               Comment[]
@@ -154,6 +155,7 @@ model User {
   messageOpens           MessageOpen[]
   reposts                Repost[]
   hiddenPosts            HiddenPost[]
+  dismissedNotifications NotificationDismissal[]
   mutes                  Mute[]                  @relation("MuteOwner")
   mutedBy                Mute[]                  @relation("MuteTarget")
   blocking               Block[]                 @relation("Blocker")
@@ -223,6 +225,11 @@ model UserProfile {
 // Render restarts the service when it goes idle, so in practice it was always
 // empty and the client rendered placeholders instead.
 model Post {
+  music String? @db.VarChar(16)
+  noteFormat Int[] @default([])
+  noteTitle String?
+  noteBody  String? @db.Text
+  notePaper String?
   id       String @id @default(uuid()) @db.Uuid
   authorId String @db.Uuid
   content  String @db.Text
@@ -230,11 +237,29 @@ model Post {
   // Soft delete: a removed post still has to hold its place in a cursor, and
   // deleting the row outright would silently shift every page after it.
   deletedAt DateTime? @db.Timestamptz()
+  /// Held back by the machine rather than removed: the scan stage was not
+  /// confident enough to take it down and a person has not decided yet. Out
+  /// of the feed until then, the author's own view excepted. See
+  /// EnforcementService.autoHold and docs/MODERATION_AUTOMATION.md, Phase 2.
+  heldAt    DateTime? @db.Timestamptz()
+  /// Flagged but below the hold line: the post stays up and reaches fewer
+  /// people. No case is filed and no reviewer is owed -- demotion is the
+  /// cheap answer to the grey volume. See EnforcementService.autoDemote and
+  /// docs/MODERATION_AUTOMATION.md, Phase 3.
+  demotedAt DateTime? @db.Timestamptz()
   createdAt DateTime  @default(now()) @db.Timestamptz()
   /// When its words were last changed, inside the window after posting that
   /// allows it (FeedService.editWindowMs). Shown as "Edited".
   editedAt  DateTime? @db.Timestamptz()
   updatedAt DateTime  @updatedAt @db.Timestamptz()
+
+  /// The client's id for one send, generated on the device.
+  ///
+  /// A send that is retried -- a timeout the client cannot distinguish from a
+  /// request the server answered -- must not become a second post. A repeat of
+  /// the same [authorId, clientRequestId] pair returns the first post instead
+  /// of writing another one.
+  clientRequestId String?
 
   // Who may reply. The composer offers this and the server enforces it; a
   // setting the client shows and the server ignores is not a setting.
@@ -301,6 +326,9 @@ model Post {
 
   @@index([authorId])
   @@index([communityId])
+  // One send, one post: a retried create with the same client id meets this
+  // instead of a second row.
+  @@unique([authorId, clientRequestId], map: "Post_authorId_clientRequestId_key")
   // The newest post in each community, and how many came after a member last
   // looked: what every row of the Communities list is made of.
   @@index([communityId, createdAt(sort: Desc)])
@@ -494,15 +522,28 @@ model PostLike {
   @@index([userId, createdAt(sort: Desc)])
 }
 
+model SaveFolder {
+  id     String     @id @default(uuid()) @db.Uuid
+  userId String     @db.Uuid
+  name   String     @db.VarChar(48)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  saves  PostSave[]
+
+  @@unique([userId, name])
+}
+
 model PostSave {
+  folderId  String?  @db.Uuid
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
   postId    String   @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz()
 
+  folder SaveFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+  @@index([folderId, createdAt(sort: Desc)])
   @@unique([userId, postId])
   @@index([postId])
   @@index([userId, createdAt(sort: Desc)])
@@ -532,6 +573,7 @@ model CommentSave {
 // to the same thread, because a tree deeper than that does not fit on a phone
 // and every client ends up flattening it anyway.
 model Comment {
+  music String? @db.VarChar(16)
   id       String  @id @default(uuid()) @db.Uuid
   postId   String  @db.Uuid
   authorId String  @db.Uuid
@@ -542,8 +584,13 @@ model Comment {
   // holds its place in a cursor, and its replies still need a parent to hang
   // off.
   deletedAt DateTime? @db.Timestamptz()
+  /// Held back by the machine rather than removed, as a post can be.
+  heldAt    DateTime? @db.Timestamptz()
   createdAt DateTime  @default(now()) @db.Timestamptz()
   updatedAt DateTime  @updatedAt @db.Timestamptz()
+
+  /// The client's id for one send, as Post.clientRequestId is for a post.
+  clientRequestId String?
 
   post     Post          @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   author   User          @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -564,6 +611,8 @@ model Comment {
   // A post's top-level comments, oldest first -- the order a thread reads in.
   @@index([postId, parentId, createdAt])
   @@index([parentId, createdAt])
+  // One send, one comment, as Post_authorId_clientRequestId_key is for a post.
+  @@unique([authorId, clientRequestId], map: "Comment_authorId_clientRequestId_key")
 }
 
 // ==========================================
@@ -861,6 +910,25 @@ model HiddenPost {
   @@index([userId])
 }
 
+/// A row on the notifications screen the reader does not want to see again.
+///
+/// Notifications are derived from the likes, comments, reposts and follows
+/// themselves, so a row cannot be deleted without deleting the like behind
+/// it. What is kept is the wish not to see it: the row's composite id
+/// exactly as the list served it, and the list leaves it out from then on,
+/// on every device.
+model NotificationDismissal {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  notificationId String
+  dismissedAt    DateTime @default(now()) @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([userId, notificationId])
+  @@index([userId, dismissedAt])
+}
+
 /// "Show more of this" and "show less of this", recorded against the post that
 /// prompted it. Kept even though the feed is chronological today: a signal
 /// thrown away is a signal that cannot inform ranking later.
@@ -881,7 +949,9 @@ model InterestSignal {
 
 model Report {
   id         String       @id @default(uuid()) @db.Uuid
-  reporterId String       @db.Uuid
+  /// Null when nobody human reported it: the machine did, and the queue
+  /// shows it as filed by the system. See EnforcementService.autoAct.
+  reporterId String?      @db.Uuid
   target     ReportTarget
   targetId   String       @db.Uuid
   reason     ReportReason
@@ -904,7 +974,7 @@ model Report {
   resolvedById String?   @db.Uuid
   actionId     String?   @db.Uuid
 
-  reporter   User              @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  reporter   User?             @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   resolvedBy User?             @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   action     ModerationAction? @relation(fields: [actionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
@@ -1132,6 +1202,10 @@ enum CoinKind {
   /// Creator proceeds funded by approved post-reward coins. Withdrawable on
   /// the same terms as PURCHASE_EARN; source is retained for reconciliation.
   REWARD_EARN
+  /// Coins purchased through a verified one-time Google Play product. Positive.
+  PURCHASE_GRANT
+  /// Purchased coins spent on a gift. Negative; creator proceeds become PURCHASE_EARN.
+  PURCHASE_SPEND
 }
 
 enum GooglePlayPurchaseStatus {
@@ -1694,6 +1768,12 @@ model Message {
   /// deliver anything. Null for everything somebody wrote.
   event Json?
 
+  /// The client's id for one send, as Post.clientRequestId is for a post. A
+  /// retrying send carries the same id on every attempt, so a repeat of the
+  /// same [senderId, clientRequestId] pair returns the first message instead
+  /// of writing a second one.
+  clientRequestId String?
+
   createdAt DateTime  @default(now()) @db.Timestamptz()
   // Soft delete, for the same reason posts have one: a removed message still
   // holds its place in a cursor.
@@ -1715,6 +1795,8 @@ model Message {
   @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([replyToId])
   @@index([viewOnce, mediaGoneAt])
+  // One send, one message, as Post_authorId_clientRequestId_key is for a post.
+  @@unique([senderId, clientRequestId], map: "Message_senderId_clientRequestId_key")
 }
 
 /// Who has opened a view-once message. One row each: the second open is
@@ -1986,6 +2068,81 @@ model MediaJob {
   updatedAt DateTime @updatedAt @db.Timestamptz()
 
   @@index([status, createdAt])
+}
+
+/// One clip whose upload is arriving a chunk at a time, and how far it got.
+///
+/// A dropped connection at 90% of a 60-second clip used to mean starting the
+/// whole upload again on the worst connection the sender has. Now the client
+/// names the upload with an id it made up, and asking again with the same id
+/// is answered with the byte offset to continue from -- which is what this
+/// row keeps. The bytes themselves sit in the private bucket, one object per
+/// chunk, until the last chunk lands and the clip is assembled.
+/// One post or comment the scan stage still owes a look.
+///
+/// The same shape as [MediaJob] -- a table, claimed with `FOR UPDATE SKIP
+/// LOCKED`, retried a bounded number of times -- because the reasons that made
+/// the re-encode queue a table make this one a table too: the work waits on
+/// somebody else's service, and a deploy lands in the middle of it regularly.
+/// One row per subject, whatever how many times its words were edited: the
+/// newest look is the one that counts.
+model MediaScanJob {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// What is being looked at: a post or a comment, as a report names it.
+  target   ReportTarget
+  targetId String @db.Uuid
+
+  /// Who wrote it. For the record on the job, not for access.
+  userId String @db.Uuid
+
+  status MediaJobStatus @default(PENDING)
+
+  /// How many times this has been picked up. A scan that keeps failing -- a
+  /// vendor that will not answer -- is given up on rather than retried
+  /// forever, and the post stays up: a classifier that is down must not take
+  /// the feed down with it.
+  attempts Int @default(0)
+
+  /// Why the last attempt failed, kept so a failure can be read.
+  lastError String?
+
+  /// Set when a worker takes the job. A process killed mid-scan leaves this
+  /// stale, which is how the job is found again and retried.
+  claimedAt DateTime? @db.Timestamptz()
+
+  createdAt DateTime @default(now()) @db.Timestamptz()
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  @@unique([target, targetId])
+  @@index([status, createdAt])
+}
+
+model MediaUpload {
+  /// The id the client made up for this upload. Same id, same upload: a
+  /// second request carrying it continues the first rather than starting
+  /// over. Only ever a name, never a path.
+  id String @id
+
+  /// Who is putting the clip up. Only this account may continue it.
+  userId String @db.Uuid
+
+  /// How many bytes are safely in storage. Every chunk is checked against
+  /// this, so a chunk whose answer was lost on the wire cannot be written
+  /// twice by its retry.
+  bytesReceived Int @default(0)
+
+  /// What the whole clip will weigh, declared with the first chunk. The
+  /// ceiling is checked here, against the declaration, so a clip over it is
+  /// refused before a byte of it arrives rather than after the last one.
+  totalBytes Int?
+
+  /// When the last chunk moved. A row with nothing behind it for a day is
+  /// swept, its chunk bytes with it.
+  createdAt DateTime @default(now()) @db.Timestamptz()
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  @@index([updatedAt])
 }
 
 enum MediaJobStatus {
@@ -2311,6 +2468,11 @@ model GooglePlayPurchase {
   coinAmount          Int
   purchaseTime        DateTime                @db.Timestamptz()
   acknowledgementState Int
+  /// Play's buyer-paid order total, stored in 10^-9 currency units without rounding.
+  purchaseCurrencyCode String?                 @db.Char(3)
+  grossAmountNanos     BigInt?
+  /// Developer revenue after Play fees/tax deductions, when Play supplies it.
+  developerRevenueNanos BigInt?
   status              GooglePlayPurchaseStatus @default(VERIFIED)
   coinEntryKey        String                  @unique @db.VarChar(200)
   createdAt           DateTime                @default(now()) @db.Timestamptz()
@@ -2321,6 +2483,22 @@ model GooglePlayPurchase {
 }
 
 /// Idempotency inbox for Google Play RTDN and administrative lifecycle events.
+/// Durable Voided Purchases API scan checkpoint, independent of RTDN receipt.
+model GooglePlayRecoveryCheckpoint {
+  packageName        String    @id @db.VarChar(255)
+  revision           Int       @default(0)
+  coveredThrough     DateTime? @db.Timestamptz()
+  windowStart        DateTime? @db.Timestamptz()
+  windowEnd          DateTime? @db.Timestamptz()
+  encryptedPageToken String?   @db.Text
+  pagesInWindow      Int       @default(0)
+  lastAttemptAt      DateTime? @db.Timestamptz()
+  lastSuccessAt      DateTime? @db.Timestamptz()
+  lastError          String?   @db.VarChar(80)
+  createdAt          DateTime  @default(now()) @db.Timestamptz()
+  updatedAt          DateTime  @updatedAt @db.Timestamptz()
+}
+
 model GooglePlayNotification {
   id                String   @id @default(uuid()) @db.Uuid
   messageId         String   @unique @db.VarChar(200)
@@ -2331,8 +2509,15 @@ model GooglePlayNotification {
   processedAt       DateTime? @db.Timestamptz()
   processingError   String?  @db.VarChar(500)
 
+  /// Worker scheduling metadata only; processedAt remains the evidence marker.
+  reconciliationAttemptCount  Int       @default(0)
+  reconciliationNextAttemptAt DateTime  @default(now()) @db.Timestamptz()
+  reconciliationLeaseId       String?   @db.Uuid
+  reconciliationLeaseUntil    DateTime? @db.Timestamptz()
+
   @@index([purchaseTokenHash, receivedAt])
   @@index([processedAt, receivedAt])
+  @@index([processedAt, reconciliationNextAttemptAt, receivedAt], map: "GooglePlayNotification_reconcile_due_idx")
 }
 
 enum CreatorEarningSource {
@@ -2362,6 +2547,18 @@ enum CreatorWithdrawalStatus {
 enum PayoutDestinationStatus {
   ACTIVE
   DISABLED
+}
+
+/// Lifecycle of a provider connected account opened for one creator.
+/// PENDING: opened, the creator has not finished the hosted payout
+/// destination flow. ACTIVE: a destination on the account was approved.
+/// REJECTED: a destination on the account was rejected. CLOSED: the
+/// operator ended the account; it can never be used again.
+enum CreatorConnectedAccountStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CLOSED
 }
 
 enum PayoutAttemptStatus {
@@ -2450,13 +2647,75 @@ model PayoutDestination {
   currency              String                   @db.Char(3)
   bankCode              String?                  @db.VarChar(40)
   accountLast4          String?                  @db.Char(4)
+  providerStatus        String?                  @db.VarChar(40)
+  providerUsable        Boolean?
+  providerVerifiedAt    DateTime?                @db.Timestamptz()
+  /// Deterministic hash of the exact account details this destination was
+  /// created from, so re-submitting identical details reuses the same
+  /// provider destination instead of creating another one.
+  recipientFingerprint  String?                  @db.VarChar(64)
+  /// The connected account this destination was captured on, when the
+  /// creator recorded it through the provider's own hosted payout
+  /// destination flow. Null for destinations staff captured directly
+  /// against the platform balance. Raw account details still live only at
+  /// the provider either way.
+  connectedAccountId    String?                  @db.Uuid
   status                PayoutDestinationStatus @default(ACTIVE)
   createdAt             DateTime                 @default(now()) @db.Timestamptz()
   updatedAt             DateTime                 @updatedAt @db.Timestamptz()
   withdrawals           CreatorWithdrawal[]
+  connectedAccount      CreatorConnectedAccount? @relation(fields: [connectedAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@unique([providerCode, providerRecipientRef])
+  @@unique([recipientFingerprint])
   @@index([creatorId, status, createdAt])
+  @@index([connectedAccountId])
+}
+
+/// A provider connected account opened for one creator through the Bachs
+/// Connect marketplace setup. Kyron never stores the creator's bank details:
+/// they are given by the creator on the provider's own hosted payout
+/// destination page, and the verdict travels back as a provider event whose
+/// envelope names this account. The stored reference is the only handle.
+model CreatorConnectedAccount {
+  id                   String                        @id @default(uuid()) @db.Uuid
+  creatorId            String                        @db.Uuid
+  providerCode         String                        @db.VarChar(40)
+  providerAccountRef   String                        @db.VarChar(255)
+  countryCode          String                        @db.Char(2)
+  status               CreatorConnectedAccountStatus @default(PENDING)
+  /// Fixed at creation by the provider: nobody logs in to this account.
+  dashboardMode        String                        @db.VarChar(20)
+  /// Fixed at creation: the platform carries the account's losses.
+  lossesCollector      String                        @db.VarChar(20)
+  capabilitiesSnapshot Json?
+  createdAt            DateTime                      @default(now()) @db.Timestamptz()
+  updatedAt            DateTime                      @updatedAt @db.Timestamptz()
+  destinations         PayoutDestination[]
+
+  @@unique([providerCode, providerAccountRef])
+  @@unique([creatorId, providerCode])
+  @@index([status, createdAt])
+}
+
+/// One provider recipient-creation side effect, persisted before the external
+/// call. Bachs documents no idempotency key for destination creation, so a
+/// crash or retry after the provider accepted the request cannot be answered
+/// by resending it — the intent row makes the retry reclaim the destination
+/// (via the documented destination list) or create it exactly once instead of
+/// orphaning or duplicating provider destinations.
+model PayoutRecipientIntent {
+  id            String    @id @default(uuid()) @db.Uuid
+  creatorId     String    @db.Uuid
+  providerCode  String    @db.VarChar(40)
+  fingerprint   String    @unique @db.VarChar(64)
+  claimedAt     DateTime? @db.Timestamptz()
+  destinationId String?   @db.Uuid
+  recordedAt    DateTime? @db.Timestamptz()
+  createdAt     DateTime  @default(now()) @db.Timestamptz()
+  updatedAt     DateTime  @updatedAt @db.Timestamptz()
+
+  @@index([creatorId, providerCode])
 }
 
 /// Immutable, time-bounded conversion quote. Amounts are integer minor units;
@@ -2498,6 +2757,8 @@ model CreatorWithdrawal {
   approvalRequestedById  String?                @db.Uuid
   approvalRequestedAt    DateTime?              @db.Timestamptz()
   approvedById           String?                @db.Uuid
+  autoApprovedAt         DateTime?              @db.Timestamptz()
+  riskCodes              String?                @db.VarChar(200)
   completedAt            DateTime?              @db.Timestamptz()
   failureCode            String?                @db.VarChar(80)
   reservation       CreatorEarningReservation @relation(fields: [reservationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -2541,6 +2802,12 @@ model PayoutProviderEvent {
   outcome                PayoutProviderEventOutcome?
   providerTransferRef    String?                     @db.VarChar(255)
   providerIdempotencyKey String?                     @db.VarChar(200)
+  /// The connected account an event names in its envelope, when it came
+  /// from one (destination verdicts, account changes). Null for the
+  /// platform's own events.
+  providerAccountRef     String?                     @db.VarChar(255)
+  /// The destination a destination-verdict event names.
+  providerDestinationRef String?                     @db.VarChar(255)
   amountMinor            BigInt?
   currency               String?                     @db.Char(3)
   providerOccurredAt     DateTime?                   @db.Timestamptz()
@@ -2553,6 +2820,7 @@ model PayoutProviderEvent {
   @@index([processedAt, receivedAt])
   @@index([providerCode, providerTransferRef])
   @@index([providerCode, providerIdempotencyKey])
+  @@index([providerCode, providerDestinationRef])
   @@index([outcome, processedAt, receivedAt])
 }
 

@@ -794,6 +794,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Anwani mpya ya barua pepe"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nenosiri jipya"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Soma zaidi"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Dokezo"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Kichwa (si lazima)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Anza kuandika…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Chapisho jipya"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Si sasa"),
@@ -2381,6 +2387,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Thibitisha"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Nenosiri hili limeonekana katika uvujaji wa data, kwa hivyo ni kati ya ya kwanza ambayo washambuliaji hujaribu. Chagua lingine."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Pochi"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Sarafu zinazoweza kutumika"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Jumla ya mapato kutokana na zawadi"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Kutokana na zawadi zinazostahiki, kabla ya ukaguzi wa malipo"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Inapatikana baada ya kushikiliwa kwa malipo na akihifadhiwa"),
     };
 
 final messageLookup = MessageLookup();

@@ -86,8 +86,9 @@ class _OptionsState extends ConsumerState<_Options> {
             _Item(
               icon: Iconsax.language_square_copy,
               label: AppLocalizations.of(context).literaltranslatePost,
-              onTap: () =>
-                  _replace(() => TranslationSheet.show(context, _post.content)),
+              onTap: () => _replace(
+                () => TranslationSheet.show(context, _post.content, _post.id),
+              ),
             ),
             _Item(
               icon: Iconsax.copy_copy,

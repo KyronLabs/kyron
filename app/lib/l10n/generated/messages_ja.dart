@@ -209,6 +209,10 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name>画面"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("新しいメールアドレス"),
       "newPassword": MessageLookupByLibrary.simpleMessage("新しいパスワード"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("続きを読む"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("ノート"),
+      "ui_post_note_title": MessageLookupByLibrary.simpleMessage("タイトル（任意）"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("書き始めましょう…"),
       "newPost": MessageLookupByLibrary.simpleMessage("新しい投稿"),
       "nothingToCopy": MessageLookupByLibrary.simpleMessage("コピーするものがありません"),
       "notifications": MessageLookupByLibrary.simpleMessage("通知"),
@@ -2229,6 +2233,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("確認"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "このパスワードはデータ漏えいで見つかっているため、攻撃者が最初に試すものの一つです。別のパスワードを選んでください。"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("ウォレット"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage("使用できるコイン"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage("ギフトによる総収益"),
+      "ui_wallet_qualifying":
+          MessageLookupByLibrary.simpleMessage("対象ギフトによる収益（支払い審査前）"),
+      "ui_wallet_available_earnings":
+          MessageLookupByLibrary.simpleMessage("支払い保留と予約を差し引いた後の利用可能額"),
     };
 
 final messageLookup = MessageLookup();

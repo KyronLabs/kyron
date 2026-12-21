@@ -59,8 +59,14 @@ describe('FinancialOperationsController', () => {
     requestManualReview.mockResolvedValue({ status: 'REVIEW_REQUESTED' });
     resolveManualReview.mockResolvedValue({ status: 'RESOLVED' });
     reprocessUnmatchedProviderEvent.mockResolvedValue({ status: 'PAID' });
-    requestApproval.mockResolvedValue({ status: 'REQUESTED' });
-    approve.mockResolvedValue({ status: 'APPROVED' });
+    requestApproval.mockResolvedValue({
+      status: 'REQUESTED',
+      fiatAmountMinor: 850n,
+    });
+    approve.mockResolvedValue({
+      status: 'APPROVED',
+      fiatAmountMinor: 850n,
+    });
     getSubmissionReadinessForOperator.mockResolvedValue({
       ready: false,
       blockers: [],
@@ -176,6 +182,33 @@ describe('FinancialOperationsController', () => {
     );
   });
 
+  it('serializes BigInt withdrawal amounts as strings in approval replies', async () => {
+    const withdrawalWithBigInt = {
+      id: '33333333-3333-4333-8333-333333333333',
+      status: 'REQUESTED',
+      fiatAmountMinor: 850n,
+    };
+    requestApproval.mockResolvedValue(withdrawalWithBigInt);
+    approve.mockResolvedValue(withdrawalWithBigInt);
+    const instance = await controller();
+
+    const requested = await instance.requestWithdrawalApproval(
+      request,
+      '33333333-3333-4333-8333-333333333333',
+      { requestId: 'withdrawal-approval-01' },
+    );
+    const approved = await instance.approveWithdrawal(
+      request,
+      '33333333-3333-4333-8333-333333333333',
+      { requestId: 'withdrawal-approval-01' },
+    );
+
+    expect(requested.fiatAmountMinor).toBe('850');
+    expect(approved.fiatAmountMinor).toBe('850');
+    expect(() => JSON.stringify(requested)).not.toThrow();
+    expect(() => JSON.stringify(approved)).not.toThrow();
+  });
+
   it('reads payout submission readiness under the authenticated actor', async () => {
     const instance = await controller();
     await instance.submissionReadiness(
@@ -187,5 +220,44 @@ describe('FinancialOperationsController', () => {
       '33333333-3333-4333-8333-333333333333',
       'admin-1',
     );
+  });
+
+  it('reads the treasury overview under the authenticated actor', async () => {
+    const getTreasuryOverviewForOperator = jest.fn().mockResolvedValue({
+      fundingRequired: [],
+      reservationsReconcile: true,
+    });
+    const module = await Test.createTestingModule({
+      controllers: [FinancialOperationsController],
+      providers: [
+        {
+          provide: PayoutOperationsService,
+          useValue: {
+            getOperationalReportForOperator,
+            requestManualReview,
+            resolveManualReview,
+            reprocessUnmatchedProviderEvent,
+            getTreasuryOverviewForOperator,
+          },
+        },
+        {
+          provide: CreatorWithdrawalsService,
+          useValue: {
+            requestApproval,
+            approve,
+            getSubmissionReadinessForOperator,
+          },
+        },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(FinancialOperationsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    await module.get(FinancialOperationsController).treasuryOverview(request);
+
+    expect(getTreasuryOverviewForOperator).toHaveBeenCalledWith('admin-1');
   });
 });

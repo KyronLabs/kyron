@@ -36,6 +36,22 @@ const PUBLIC = new Map<string, string>([
     'checks CRON_KEY itself, and is a 404 on a server without one',
   ],
   [
+    'POST /purchases/google-play/notifications',
+    'requires the dedicated Google OIDC push identity, not a user session',
+  ],
+  [
+    'POST /internal/google-play/void-recovery',
+    'checks a dedicated GOOGLE_PLAY_RECOVERY_CRON_KEY itself',
+  ],
+  [
+    'POST /internal/google-play/refund-reconciliation',
+    'checks a dedicated GOOGLE_PLAY_RECOVERY_CRON_KEY itself',
+  ],
+  [
+    'POST /internal/payouts/webhooks/:providerCode',
+    'the provider adapter named in the path verifies the delivery itself',
+  ],
+  [
     'GET /profile/:username',
     'public profiles; returns no email, and reads a session if one is sent',
   ],

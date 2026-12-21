@@ -39,7 +39,9 @@ run('financial source retention, against a real database', () => {
   let grantBId = '';
   let programId = '';
 
+  const previousGiftFlag = process.env.CASH_EARNING_GIFTS_ENABLED;
   beforeAll(async () => {
+    process.env.CASH_EARNING_GIFTS_ENABLED = 'true';
     prisma = new PrismaClient({ datasources: { db: { url } } });
     gifts = new GiftsService(prisma as PrismaService, new RecordingDelivery());
     rewards = new RewardsService(prisma as PrismaService);
@@ -65,7 +67,7 @@ run('financial source retention, against a real database', () => {
     await prisma.coinEntry.create({
       data: {
         userId: giftSenderId,
-        kind: 'GRANT',
+        kind: 'REWARD_GRANT',
         amount: 100,
         key: `retention-wallet:${stamp}`,
       },
@@ -160,6 +162,9 @@ run('financial source retention, against a real database', () => {
   });
 
   afterAll(async () => {
+    if (previousGiftFlag === undefined)
+      delete process.env.CASH_EARNING_GIFTS_ENABLED;
+    else process.env.CASH_EARNING_GIFTS_ENABLED = previousGiftFlag;
     if (programId) {
       await prisma?.postRewardProgram.deleteMany({
         where: { id: programId },
@@ -195,9 +200,9 @@ run('financial source retention, against a real database', () => {
       beneficiaryId: recipientAId,
       unitCode: 'COIN',
       relatedIds: { postId: postAId, commentId: null },
-      payload: { type: 'spark', coins: 1 },
+      payload: { type: 'spark', coins: 5 },
     });
-    expect(giftPostSource.amount?.toNumber()).toBe(1);
+    expect(giftPostSource.amount?.toNumber()).toBe(5);
 
     const giftCommentSource =
       await prisma.financialSourceRecord.findUniqueOrThrow({
@@ -211,7 +216,7 @@ run('financial source retention, against a real database', () => {
     expect(giftCommentSource).toMatchObject({
       beneficiaryId: commentAuthorId,
       relatedIds: { postId: postBId, commentId },
-      payload: { type: 'fire', coins: 5 },
+      payload: { type: 'fire', coins: 15 },
     });
 
     const rewardSourceA = await prisma.financialSourceRecord.findUniqueOrThrow({

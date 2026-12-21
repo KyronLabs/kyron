@@ -22,6 +22,7 @@ PostComment _reply({
   bool liked = false,
   bool saved = false,
   List<String> topGifts = const [],
+  bool held = false,
 }) =>
     PostComment(
       id: 'c1',
@@ -34,6 +35,7 @@ PostComment _reply({
       liked: liked,
       saved: saved,
       topGifts: topGifts,
+      held: held,
     );
 
 Future<void> _pump(
@@ -75,6 +77,21 @@ void main() {
       await _pump(tester, _reply());
 
       expect(find.byType(AuthorLikedBadge), findsNothing);
+    });
+  });
+
+  group("a reply the team is holding, on its author's own screen", () {
+    testWidgets('says quietly that it is being checked', (tester) async {
+      await _pump(tester, _reply(held: true));
+
+      expect(find.text('Being checked by the team'), findsOneWidget);
+      expect(find.byIcon(Iconsax.clock_copy), findsOneWidget);
+    });
+
+    testWidgets('and a reply that is not held says nothing', (tester) async {
+      await _pump(tester, _reply());
+
+      expect(find.text('Being checked by the team'), findsNothing);
     });
   });
 

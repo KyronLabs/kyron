@@ -997,6 +997,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Нов имейл адрес"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Нова парола"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Прочетете още"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Бележка"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Заглавие (по избор)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Започнете да пишете…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Нов пост"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Не сега"),
@@ -2705,6 +2712,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Проверка"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Тази парола се е появила при изтичане на данни, затова е сред първите, които нападателите опитват. Изберете друга."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Портфейл"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Монети за харчене"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Общ приход от подаръци"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "От отговарящи на условията подаръци, преди проверките за изплащане"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Налично след задържания при изплащане и резервации"),
     };
 
 final messageLookup = MessageLookup();

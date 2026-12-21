@@ -18,18 +18,12 @@ import '../widgets/toast.dart';
 import '../widgets/verified_badge.dart';
 import 'account_status_screen.dart' show Quote, readerLocale, standingDay;
 
-/// Asking for the verified badge.
-///
-/// The badge says one thing: somebody on the Kyron team checked this account
-/// is who it says it is. It gives no extra reach and is not for sale, and
-/// the evidence is links the reviewer can follow, never identity documents.
-///
-/// The page leads with heavy type and a switch set into the sentence, then
-/// a strip of three stamps -- ask, a person checks, the badge -- cut from one
-/// painted landscape. Below that, whatever applies now: the badge, the
-/// request waiting, the answer, or what is still needed and the form.
+enum _Step { overview, requirements, application }
+
 class VerificationScreen extends ConsumerWidget {
-  const VerificationScreen({super.key});
+  const VerificationScreen({super.key}) : _step = _Step.overview;
+  const VerificationScreen._(this._step);
+  final _Step _step;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,7 +36,14 @@ class VerificationScreen extends ConsumerWidget {
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         ),
         title: Text(
-          AppLocalizations.of(context).ui('ui_verify_title', 'Verification'),
+          switch (_step) {
+            _Step.overview => AppLocalizations.of(context)
+                .ui('ui_verify_title', 'Verification'),
+            _Step.requirements => AppLocalizations.of(context)
+                .ui('ui_verify_title', 'Verification'),
+            _Step.application =>
+              AppLocalizations.of(context).ui('ui_verify_step_ask', 'Ask'),
+          },
         ),
       ),
       body: SafeArea(
@@ -56,45 +57,47 @@ class VerificationScreen extends ConsumerWidget {
               SpacingTokens.space40,
             ),
             children: [
-              const _Hero(),
-              const SizedBox(height: SpacingTokens.space16),
-              Text(
-                AppLocalizations.of(context).ui(
-                  'ui_verify_intro',
-                  'The badge says somebody on the Kyron team checked this account is who it says it is. It gives no extra reach, and it is not for sale.',
+              if (_step == _Step.overview) ...[
+                const _Hero(),
+                const SizedBox(height: SpacingTokens.space16),
+                Text(
+                  AppLocalizations.of(context).ui(
+                    'ui_verify_intro',
+                    'The badge says somebody on the Kyron team checked this account is who it says it is. It gives no extra reach, and it is not for sale.',
+                  ),
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: SpacingTokens.space24),
-              StampStrip(
-                panels: [
-                  (
-                    title: AppLocalizations.of(context)
-                        .ui('ui_verify_step_ask', 'Ask'),
-                    detail: AppLocalizations.of(context).ui(
-                      'ui_verify_step_ask_detail',
-                      'Who you are, and a link\nthat proves it',
+                const SizedBox(height: SpacingTokens.space24),
+                StampStrip(
+                  panels: [
+                    (
+                      title: AppLocalizations.of(context)
+                          .ui('ui_verify_step_ask', 'Ask'),
+                      detail: AppLocalizations.of(context).ui(
+                        'ui_verify_step_ask_detail',
+                        'Who you are, and a link\nthat proves it',
+                      ),
                     ),
-                  ),
-                  (
-                    title: AppLocalizations.of(context)
-                        .ui('ui_verify_step_check', 'A person\nchecks'),
-                    detail: AppLocalizations.of(context).ui(
-                      'ui_verify_step_check_detail',
-                      'Somebody on the team\nfollows your links',
+                    (
+                      title: AppLocalizations.of(context)
+                          .ui('ui_verify_step_check', 'A person\nchecks'),
+                      detail: AppLocalizations.of(context).ui(
+                        'ui_verify_step_check_detail',
+                        'Somebody on the team\nfollows your links',
+                      ),
                     ),
-                  ),
-                  (
-                    title: AppLocalizations.of(context)
-                        .ui('ui_verify_step_badge', 'The badge'),
-                    detail: AppLocalizations.of(context).ui(
-                      'ui_verify_step_badge_detail',
-                      'Beside your name,\neverywhere it shows',
+                    (
+                      title: AppLocalizations.of(context)
+                          .ui('ui_verify_step_badge', 'The badge'),
+                      detail: AppLocalizations.of(context).ui(
+                        'ui_verify_step_badge_detail',
+                        'Beside your name,\neverywhere it shows',
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: SpacingTokens.space32),
+                  ],
+                ),
+                const SizedBox(height: SpacingTokens.space32),
+              ],
               state.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.all(SpacingTokens.space24),
@@ -111,7 +114,13 @@ class VerificationScreen extends ConsumerWidget {
                       .ui('ui_try_again', 'Try again'),
                   onAction: () => ref.invalidate(verificationStatusProvider),
                 ),
-                data: (state) => _Now(state: state),
+                data: (state) {
+                  return switch (_step) {
+                    _Step.overview => _Now(state: state),
+                    _Step.requirements => _Requirements(state: state),
+                    _Step.application => _Ask(state: state),
+                  };
+                },
               ),
             ],
           ),
@@ -121,99 +130,31 @@ class VerificationScreen extends ConsumerWidget {
   }
 }
 
-/// "Get [switch] verified [stamp] on Kyron." -- large, heavy, and with the
-/// pieces set into the line the way the words are.
 class _Hero extends StatelessWidget {
   const _Hero();
 
   @override
   Widget build(BuildContext context) {
-    final ink = Theme.of(context).colorScheme.onSurface;
-    final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final size = (box.maxWidth / 5.2).clamp(40.0, 76.0);
-        final type = TextStyle(
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-          height: 1.0,
-          letterSpacing: -size * 0.05,
-          color: ink,
-        );
-        final pillHeight = size * 0.66;
-
-        Widget line(List<Widget> parts) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(mainAxisSize: MainAxisSize.min, children: parts),
-            );
-
-        return Semantics(
-          header: true,
-          label: l10n.ui('ui_verify_hero', 'Get verified on Kyron'),
-          excludeSemantics: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              line([
-                Text(l10n.ui('ui_verify_hero_1', 'Get'), style: type),
-                SizedBox(width: size * 0.2),
-                _Switch(height: pillHeight, ink: ink),
-              ]),
-              line([
-                Text(l10n.ui('ui_verify_hero_2', 'verified'), style: type),
-              ]),
-              line([
-                _StampPill(height: pillHeight),
-                SizedBox(width: size * 0.2),
-                Text(l10n.ui('ui_verify_hero_3', 'on Kyron.'), style: type),
-              ]),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// A switch, on: the badge is the knob.
-class _Switch extends StatelessWidget {
-  final double height;
-  final Color ink;
-
-  const _Switch({required this.height, required this.ink});
-
-  @override
-  Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surface;
-    return Container(
-      width: height * 2.1,
-      height: height,
-      padding: EdgeInsets.all(height * 0.1),
-      decoration: BoxDecoration(
-        color: ink,
-        borderRadius: BorderRadius.circular(height),
+    final title = AppLocalizations.of(context)
+        .ui('ui_verify_hero', 'Get verified on Kyron');
+    return Padding(
+      padding: const EdgeInsets.only(top: SpacingTokens.space16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ExcludeSemantics(child: VerifiedBadge(size: 40)),
+          const SizedBox(height: SpacingTokens.space16),
+          Semantics(
+              header: true,
+              child: Text(title,
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineLarge
+                      ?.copyWith(fontWeight: FontWeight.w700))),
+        ],
       ),
-      alignment: Alignment.centerRight,
-      child: VerifiedBadge(size: height * 0.8, color: surface, tick: ink),
     );
   }
-}
-
-/// A pill with the landscape in it: the stamp the badge comes from.
-class _StampPill extends StatelessWidget {
-  final double height;
-  const _StampPill({required this.height});
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(height),
-        child: SizedBox(
-          width: height * 1.8,
-          height: height,
-          child: const CustomPaint(painter: StampLandscape()),
-        ),
-      );
 }
 
 /// Whatever applies now.
@@ -231,7 +172,19 @@ class _Now extends StatelessWidget {
         state.nextApplyAt != null) {
       return _NotYet(request: request!, again: state.nextApplyAt!);
     }
-    return _Ask(state: state);
+    return ActionButton(
+        label: AppLocalizations.of(context)
+            .ui('ui_verify_before', 'Before you ask'),
+        onPressed: () => _openStep(context, _Step.requirements));
+  }
+}
+
+Future<void> _openStep(BuildContext context, _Step step) async {
+  final sent = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(builder: (_) => VerificationScreen._(step)),
+  );
+  if (sent == true && step == _Step.application && context.mounted) {
+    Navigator.of(context).pop(true);
   }
 }
 
@@ -392,6 +345,86 @@ class _NotYet extends StatelessWidget {
   }
 }
 
+class _Requirements extends ConsumerWidget {
+  const _Requirements({required this.state});
+  final VerificationState state;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final faint = scheme.onSurfaceVariant;
+    final missing = state.requirements.where((r) => !r.met).toList();
+    final profileFixes = missing.any(
+      (r) => const {'photo', 'name', 'bio'}.contains(r.key),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.ui('ui_verify_before', 'Before you ask'),
+          style: Theme.of(context)
+              .textTheme
+              .titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: SpacingTokens.space8),
+        for (final r in state.requirements)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Icon(
+                  r.met ? Iconsax.tick_circle : Iconsax.record_copy,
+                  size: 20,
+                  color: r.met ? scheme.primary : faint,
+                ),
+                const SizedBox(width: SpacingTokens.space12),
+                Expanded(
+                  child: Text(
+                    requirementLabel(r.key, r.label, l10n),
+                    style: TextStyle(color: r.met ? null : faint),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (profileFixes)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () async {
+                await Navigator.pushNamed(context, Routes.editProfile);
+                ref.invalidate(verificationStatusProvider);
+                ref.read(currentUserProvider.notifier).refresh();
+              },
+              icon: const Icon(Iconsax.edit_2_copy, size: 18),
+              label: Text(
+                l10n.ui('ui_verify_edit_profile', 'Edit your profile'),
+              ),
+            ),
+          ),
+        const SizedBox(height: SpacingTokens.space24),
+        ActionButton(
+            label: l10n.ui('continueAction', 'Continue'),
+            onPressed: state.eligible && state.canApply
+                ? () => _openStep(context, _Step.application)
+                : null),
+        if (!state.eligible) ...[
+          const SizedBox(height: SpacingTokens.space8),
+          Text(
+            l10n.ui(
+              'ui_verify_need_ticks',
+              'Everything above needs a tick before you can ask.',
+            ),
+            style: TextStyle(color: faint),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// What is still needed, and the form.
 class _Ask extends ConsumerStatefulWidget {
   final VerificationState state;
@@ -428,6 +461,7 @@ class _AskState extends ConsumerState<_Ask> {
   bool get _canSend =>
       !_sending &&
       widget.state.eligible &&
+      widget.state.canApply &&
       _about.text.trim().length >= minAbout &&
       _validLinks.isNotEmpty;
 
@@ -449,6 +483,7 @@ class _AskState extends ConsumerState<_Ask> {
           AppLocalizations.of(context)
               .ui('ui_verify_sent', 'Sent. A person will look at it.'),
         );
+        Navigator.of(context).pop(true);
       }
     } catch (error) {
       if (!mounted) return;
@@ -463,61 +498,12 @@ class _AskState extends ConsumerState<_Ask> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final faint = scheme.onSurface.withValues(alpha: .55);
-    final missing = widget.state.requirements.where((r) => !r.met).toList();
-    final profileFixes = missing.any(
-      (r) => const {'photo', 'name', 'bio'}.contains(r.key),
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          l10n.ui('ui_verify_before', 'Before you ask'),
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: SpacingTokens.space8),
-        for (final r in widget.state.requirements)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                Icon(
-                  r.met ? Iconsax.tick_circle : Iconsax.record_copy,
-                  size: 20,
-                  color: r.met ? scheme.primary : faint,
-                ),
-                const SizedBox(width: SpacingTokens.space12),
-                Expanded(
-                  child: Text(
-                    requirementLabel(r.key, r.label, l10n),
-                    style: TextStyle(color: r.met ? null : faint),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        if (profileFixes)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () async {
-                await Navigator.pushNamed(context, Routes.editProfile);
-                ref.invalidate(verificationStatusProvider);
-                ref.read(currentUserProvider.notifier).refresh();
-              },
-              icon: const Icon(Iconsax.edit_2_copy, size: 18),
-              label: Text(
-                l10n.ui('ui_verify_edit_profile', 'Edit your profile'),
-              ),
-            ),
-          ),
-        const SizedBox(height: SpacingTokens.space24),
-        Text(
-          l10n.ui('ui_verify_step_ask', 'Ask'),
+          l10n.ui('ui_verify_about', 'Who you are'),
           style: Theme.of(context)
               .textTheme
               .titleLarge
@@ -549,6 +535,7 @@ class _AskState extends ConsumerState<_Ask> {
               'ui_verify_about_hint',
               'I write about birds here and on my own site.',
             ),
+            helperMaxLines: 3,
             helperText: l10n.ui(
               'ui_verify_about_help',
               'In your own words, what the reviewer should know.',
@@ -607,16 +594,6 @@ class _AskState extends ConsumerState<_Ask> {
           busy: _sending,
           onPressed: _canSend ? _send : null,
         ),
-        if (!widget.state.eligible) ...[
-          const SizedBox(height: SpacingTokens.space8),
-          Text(
-            l10n.ui(
-              'ui_verify_need_ticks',
-              'Everything above needs a tick before you can ask.',
-            ),
-            style: TextStyle(color: faint),
-          ),
-        ],
       ],
     );
   }

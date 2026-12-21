@@ -1,3 +1,5 @@
+import 'package:kyron_app/models/music_clip.dart';
+import 'package:kyron_app/widgets/vinyl_preview.dart';
 // lib/widgets/reply_bar.dart
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -27,9 +29,11 @@ class ReplyBar extends StatelessWidget {
   final String hintText;
 
   /// Whether Send does anything. Decided by the screen, which knows whether
-  /// an upload is still running.
+  /// there is something to send. Whether the send is still going out is the
+  /// row's clock to say, not this button's spinner.
+  final MusicClip? music;
+  final ValueChanged<MusicClip?>? onMusic;
   final bool canSend;
-  final bool sending;
   final VoidCallback onSend;
 
   /// Whether another attachment fits.
@@ -57,10 +61,11 @@ class ReplyBar extends StatelessWidget {
   const ReplyBar({
     super.key,
     required this.controller,
+    this.music,
+    this.onMusic,
     required this.focus,
     required this.hintText,
     required this.canSend,
-    required this.sending,
     required this.onSend,
     required this.canAttach,
     required this.onAddMedia,
@@ -172,6 +177,14 @@ class ReplyBar extends StatelessWidget {
                 ],
               ),
             ),
+          if (music != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .28),
+              child: SingleChildScrollView(
+                child: VinylPreview(clip: music!, onChanged: onMusic),
+              ),
+            ),
           if (media.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: SpacingTokens.space8),
@@ -196,6 +209,19 @@ class ReplyBar extends StatelessWidget {
                 size: 22,
                 width: 40,
               ),
+              if (MusicClip.enabled && onMusic != null)
+                button(
+                  icon: Iconsax.music_copy,
+                  tooltip: 'Add music',
+                  onPressed: () async {
+                    focus.unfocus();
+                    final selected = await chooseMusic(context);
+                    if (context.mounted && selected != null) {
+                      onMusic!(
+                          MusicClip(selected.id, provider: selected.provider));
+                    }
+                  },
+                ),
               const SizedBox(width: SpacingTokens.space4),
               Expanded(
                 child: Container(
@@ -262,7 +288,6 @@ class ReplyBar extends StatelessWidget {
               const SizedBox(width: SpacingTokens.space8),
               _SendButton(
                 size: line,
-                sending: sending,
                 tooltip: l10n.send,
                 onPressed: canSend ? onSend : null,
               ),
@@ -279,13 +304,11 @@ class ReplyBar extends StatelessWidget {
 class _SendButton extends StatelessWidget {
   /// The field's one-line height, so Send is centred on it.
   final double size;
-  final bool sending;
   final String tooltip;
   final VoidCallback? onPressed;
 
   const _SendButton({
     required this.size,
-    required this.sending,
     required this.tooltip,
     required this.onPressed,
   });
@@ -293,7 +316,7 @@ class _SendButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final on = onPressed != null && !sending;
+    final on = onPressed != null;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -310,21 +333,13 @@ class _SendButton extends StatelessWidget {
             child: SizedBox.square(
               dimension: size,
               child: Center(
-                child: sending
-                    ? SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      )
-                    : Icon(
-                        Iconsax.send_1,
-                        size: 20,
-                        color: on
-                            ? scheme.onPrimary
-                            : scheme.onSurface.withValues(alpha: 0.35),
-                      ),
+                child: Icon(
+                  Iconsax.send_1,
+                  size: 20,
+                  color: on
+                      ? scheme.onPrimary
+                      : scheme.onSurface.withValues(alpha: 0.35),
+                ),
               ),
             ),
           ),

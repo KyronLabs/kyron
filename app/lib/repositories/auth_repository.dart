@@ -69,11 +69,7 @@ class AuthRepository {
     return LoginResponse(tokens: _toTokens(session), user: user);
   }
 
-  /// Creates the account. The project has email auto-confirm enabled, so this
-  /// returns a usable session immediately and there is no code to enter. If
-  /// confirmation is ever switched on, `session` comes back null and the caller
-  /// should route to a "check your email" screen instead of straight into the
-  /// app -- which is why the session is returned rather than assumed.
+  /// Returns null when signup did not establish a session.
   Future<LoginResponse?> register({
     required String email,
     required String password,

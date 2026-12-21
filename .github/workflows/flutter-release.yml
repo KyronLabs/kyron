@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: false
 
 # The build number is worked out once, in the checks job, and every job after
-# it reads that one answer -- so the APKs, the bundle and the Windows zip out of
-# one tag carry the same number. It is the tag's commit count, not this
+# it reads that one answer -- so all Android outputs from one tag carry the
+# same number. It comes from the tag's commit, not this
 # workflow's run number: the development builds count the same way, so a
 # release's bundle and theirs are one rising sequence in Play. Why that matters
 # is in scripts/build-number.sh.
@@ -43,17 +43,28 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.build.outputs.build }}
+      play-track: ${{ steps.lineage.outputs.track }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The whole history, which the build number is counted from.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Number the build
         id: build
         working-directory: .
         run: echo "build=$(scripts/build-number.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release lineage and select Google Play track
+        id: lineage
+        working-directory: .
+        run: |
+          set -euo pipefail
+          track=$(python3 scripts/play_track.py)
+          echo "track=$track" >> "$GITHUB_OUTPUT"
+          echo "Google Play destination: $track" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -68,9 +79,12 @@ jobs:
           flutter-version: '3.47.9'
           channel: stable
           cache: true
+          pub-cache: false
 
       - name: Install dependencies
-        run: flutter pub get
+        env:
+          DESIGN_SYSTEM_READ_TOKEN: ${{ secrets.DESIGN_SYSTEM_READ_TOKEN }}
+        run: bash ../scripts/flutter-pub-get-ci.sh
 
       - name: Validate tag matches pubspec version
         id: version
@@ -115,7 +129,8 @@ jobs:
   android:
     name: Build the Android release
     needs: checks
-    runs-on: ubuntu-latest
+    # Avoid an unreviewed Android host-image upgrade via ubuntu-latest.
+    runs-on: ubuntu-24.04
     env:
       KYRON_BUILD_NUMBER: ${{ needs.checks.outputs.build }}
     defaults:
@@ -124,6 +139,8 @@ jobs:
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Pinned rather than left to whatever the runner image ships. The Android
       # Gradle Plugin and Kotlin target 17 (app/android/app/build.gradle.kts),
@@ -134,6 +151,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/**/*.gradle*
+            app/android/gradle.properties
+            app/android/gradle/wrapper/gradle-wrapper.properties
+            app/pubspec.lock
+
+      - name: Configure Android CI resource budget
+        working-directory: .
+        run: scripts/android-ci.sh configure
 
       # Before anything Gradle runs, and in its own step. Left to the build,
       # the NDK was downloaded twelve minutes into `flutter build` -- two of
@@ -160,9 +187,12 @@ jobs:
           flutter-version: '3.47.9'
           channel: stable
           cache: true
+          pub-cache: false
 
       - name: Install dependencies
-        run: flutter pub get
+        env:
+          DESIGN_SYSTEM_READ_TOKEN: ${{ secrets.DESIGN_SYSTEM_READ_TOKEN }}
+        run: bash ../scripts/flutter-pub-get-ci.sh
 
       # Required, not optional. Without it the Google services Gradle plugin
       # is skipped, the APK builds cleanly, and every install is unreachable
@@ -193,6 +223,16 @@ jobs:
       # heredoc -- where a `$` or a backtick in one would have been expanded
       # by the shell and the build would have failed on a password that was
       # right.
+      - name: Prepare approved public music before signing
+        if: needs.checks.outputs.play-track == 'production'
+        working-directory: app
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          sh tool/prepare_music.sh catalogue
+          test "$(ls -A android/app/src/main/assets/kyron_music)" = 4.pcm
+          echo 'KYRON_PUBLIC_MUSIC=true' >> "$GITHUB_ENV"
+
       - name: Decode Android signing key
         working-directory: .
         env:
@@ -202,63 +242,81 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: scripts/write-upload-key.sh
 
-      # One `flutter build` per architecture, rather than `--split-per-abi`.
-      # All of them are published: the per-architecture ones are roughly a
-      # third the size, and the universal one is what to reach for when you do
-      # not know which architecture a handset is.
-      #
-      # Splitting would make the Flutter Gradle Plugin rewrite each split's
-      # versionCode to `abi * 1000 + build` and leave the universal APK on the
-      # lowest of them, so the second file somebody tried would be refused as
-      # a downgrade -- reported by OEM installers as "App not installed as
-      # package appears to be invalid". app/android/app/build.gradle.kts
-      # refuses the flag outright; this is the shape that works.
+      # Build all three ABI-specific APKs together. Flutter's explicit
+      # force-version-code-ignoring-abi property keeps the same versionCode
+      # on every APK, so switching downloads is not a downgrade. Build the
+      # universal APK separately; the SDK/toolchain can reuse prior work.
       - name: Build every APK
         working-directory: .
         env:
-          # Optional. supabase_config.dart carries a committed default; this
-          # lets a build override it without one being in the repository. The
-          # publishable key is safe to commit -- what was not safe was the
-          # wrong project's key being committed, which is why the app now
-          # refuses to launch rather than reach a Supabase it was not meant to.
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # Production API and auth defaults are paired in SupabaseConfig.
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
           VERSION: ${{ needs.checks.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
           stem="kyron-${VERSION}+${KYRON_BUILD_NUMBER}"
-          out=app/build/app/outputs/flutter-apk/app-release.apk
+          out=app/build/app/outputs/flutter-apk
+          stage=initialization
+          started=$SECONDS
+          interrupted=no
+          report_interruption() {
+            local signal=$1
+            local code=143
+            if [ "$signal" = INT ]; then code=130; fi
+            interrupted=yes
+            echo "::error::Android build received $signal during ${stage:-unknown} after $((SECONDS-started)) seconds (exit $code)."
+            exit "$code"
+          }
+          trap 'report_interruption TERM' TERM
+          trap 'report_interruption INT' INT
+          trap 'status=$?; if [ "$status" -ne 0 ] && [ "$interrupted" != yes ]; then echo "::error::Android build failed during ${stage:-unknown} (exit ${status}) after $((SECONDS-started)) seconds."; fi' EXIT
 
-          # Every build writes to the same path, so each one is collected and
-          # removed before the next starts. No --target-platform is what
-          # makes the last one universal.
           build() {
-            local name=$1
+            stage=$1
             shift
-            ( cd app && flutter build apk --release "$@" \
+            local stage_started=$SECONDS
+            echo "::group::Building $stage APKs"
+            scripts/android-ci.sh run app flutter build apk --release --no-pub "$@" \
                 --build-number "$KYRON_BUILD_NUMBER" \
-                ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
-                ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"} )
-            # Missing means the build claimed success and produced nothing,
-            # which is a broken release rather than a smaller one.
-            test -f "$out" || { echo "Missing $out after the $name build."; exit 1; }
-            mv "$out" "release-artifacts/${stem}-${name}.apk"
+                --dart-define=KYRON_MUSIC_CATALOGUE="${KYRON_PUBLIC_MUSIC:-false}" \
+                ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
+            echo "$stage completed in $((SECONDS-stage_started)) seconds."
+            echo "::endgroup::"
           }
 
-          build arm64-v8a   --target-platform android-arm64
-          build armeabi-v7a --target-platform android-arm
-          build x86_64      --target-platform android-x64
+          # Remove expected outputs before compiling; never publish stale files.
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            rm -f "$out/app-$abi-release.apk"
+          done
+          build split --split-per-abi --android-project-arg=force-version-code-ignoring-abi=true
+          stage=collect-splits
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -f "$out/app-$abi-release.apk" || { echo "Missing $abi APK."; exit 1; }
+            mv "$out/app-$abi-release.apk" "release-artifacts/${stem}-$abi.apk"
+          done
+
+          rm -f "$out/app-release.apk"
           build universal
+          stage=collect-universal
+          test -f "$out/app-release.apk" || { echo "Missing universal APK."; exit 1; }
+          mv "$out/app-release.apk" "release-artifacts/${stem}-universal.apk"
+          stage=artifact-validation
+          test "$(find release-artifacts -maxdepth 1 -name '*.apk' -type f | wc -l)" -eq 4
+          ls -lh release-artifacts
+          stage=complete
+          echo "All four APK variants completed in $((SECONDS-started)) seconds."
 
       - name: Build release App Bundle
+        working-directory: .
         env:
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
         run: |
-          flutter build appbundle --release \
+          set -euo pipefail
+          rm -f app/build/app/outputs/bundle/release/app-release.aab
+          scripts/android-ci.sh run app flutter build appbundle --release --no-pub \
             --build-number "$KYRON_BUILD_NUMBER" \
-            ${SUPABASE_ANON_KEY:+--dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"} \
+                --dart-define=KYRON_MUSIC_CATALOGUE="${KYRON_PUBLIC_MUSIC:-false}" \
                 ${GIPHY_API_KEY:+--dart-define=GIPHY_API_KEY="$GIPHY_API_KEY"}
 
       # The APKs are already collected; this is the bundle, which is what
@@ -278,7 +336,7 @@ jobs:
           bundle="release-artifacts/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
           cp "$src" "$bundle"
           scripts/check-aab.sh --keystore app/android/upload-keystore.jks \
-            --build "$KYRON_BUILD_NUMBER" "$bundle"
+            --build "$KYRON_BUILD_NUMBER" --version "$VERSION" "$bundle"
           ls -lh release-artifacts
 
       # The same check the development builds get, for the same reason: a
@@ -291,7 +349,7 @@ jobs:
       # all four APKs have to carry the same certificate as each other.
       - name: Check the APKs are installable
         working-directory: .
-        run: scripts/check-apks.sh release-artifacts/*.apk
+        run: scripts/check-apks.sh --build "$KYRON_BUILD_NUMBER" release-artifacts/*.apk
 
       - name: Hand the Android build to the publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -301,137 +359,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  windows:
-    name: Build the Windows release
-    needs: checks
-    runs-on: windows-latest
-    env:
-      KYRON_BUILD_NUMBER: ${{ needs.checks.outputs.build }}
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - name: Checkout release tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          # Pinned, not "whatever stable shipped last night": Flutter 3.50
-          # raised Flutter's minimum Gradle to 9.3.1, and this project's
-          # wrapper is on 8.14 (app/android/gradle/wrapper), where every
-          # Android build dies applying the Flutter Gradle plugin at
-          # `flutter build`. Move this pin and the Android toolchain
-          # (gradle-wrapper.properties, AGP and Kotlin in settings.gradle.kts)
-          # up together, never apart.
-          flutter-version: '3.47.9'
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build the Windows app
-        env:
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # A plain array passed to a native command, which PowerShell expands
-          # one element per argument. Not splatted with @: that is for cmdlets,
-          # and only recent PowerShell extends it to native commands. Not
-          # $args either -- that name is already PowerShell's.
-          $flags = @('--release', '--build-number', $env:KYRON_BUILD_NUMBER)
-          if ($env:SUPABASE_ANON_KEY) {
-            $flags += "--dart-define=SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY"
-          }
-          if ($env:GIPHY_API_KEY) {
-            $flags += "--dart-define=GIPHY_API_KEY=$env:GIPHY_API_KEY"
-          }
-          flutter build windows $flags
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # A Windows app is a folder, not a file: the executable needs
-      # flutter_windows.dll, every plugin's DLL and the whole data directory
-      # beside it, and none of that is inside the .exe. So the zip carries the
-      # folder, and it has a name inside it -- unzipping a bare pile of DLLs
-      # into Downloads is how that ends badly.
-      #
-      # The Release directory is located rather than spelled out: Flutter moved
-      # it from build/windows to build/windows/x64 once already, and a
-      # hard-coded path that stops matching would silently zip nothing.
-      - name: Package the Windows app
-        working-directory: .
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.checks.outputs.version }}
-        run: |
-          & ./scripts/package-windows.ps1 `
-            -Stem "kyron-$env:VERSION+$env:KYRON_BUILD_NUMBER" `
-            -OutputDirectory release-artifacts
-
-      - name: Hand the Windows build to the publish job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows
-          path: release-artifacts/*
-          if-no-files-found: error
-          retention-days: 1
-
-  # A release's bundle goes on to a Play testing track once it has passed
-  # scripts/check-aab.sh, so testers get each version without anybody
-  # downloading it from here and uploading it to Play Console by hand. Only
-  # an app's very first bundle has to go through Play Console.
-  #
-  # Which track is the PLAY_TRACK repository variable (Settings -> Secrets
-  # and variables -> Actions -> Variables), in Play's own names: alpha is
-  # "Closed testing - Alpha", where Kyron's testers are; internal and beta
-  # are internal and open testing. Unset, it is alpha. It was internal at
-  # first, and 0.1.5 reached a track nobody was testing on. Closed and open
-  # testing releases are reviewed by Google before testers get them.
-  #
-  # Releases only, deliberately. A development build's bundle carries the
-  # last release's version name, so in Play two different builds would both
-  # read "0.1.3", and testers would get every merge to main. What reaches
-  # testers is what somebody chose to cut as a version; a development bundle
-  # can still be uploaded by hand from its GitHub release.
-  #
-  # Its own job, so a Play outage or a revoked key fails this and not the
-  # GitHub release, which is published either way. And the bundle it sends
-  # is the one the android job built and checked, out of that job's
-  # artifact -- never a second build of the same tag.
-  #
-  # Needs the PLAY_SERVICE_ACCOUNT_JSON secret: a service account allowed to
-  # release to testing tracks (README.md, Google Play). Without it the job
-  # says so and stops, so a fork, or this repository before it is set up,
-  # releases exactly as it did.
+  # Both tracks edit the same Play app. Serialize submissions and only
+  # send the signed artifact checked by the Android job.
   play:
-    name: Send the bundle to Play testing
+    name: Submit to Google Play (${{ needs.checks.outputs.play-track }})
     needs: [checks, android]
     runs-on: ubuntu-latest
+    concurrency:
+      group: kyron-google-play-edit
+      cancel-in-progress: false
     env:
       KYRON_BUILD_NUMBER: ${{ needs.checks.outputs.build }}
-      PLAY_TRACK: ${{ vars.PLAY_TRACK || 'alpha' }}
+      PLAY_TRACK: ${{ needs.checks.outputs.play-track }}
     steps:
-      - name: Check Play is set up here
-        id: ready
-        env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice::No PLAY_SERVICE_ACCOUNT_JSON secret, so this bundle was not sent to Play. README.md, Google Play, says how to set it up."
-            echo "send=no" >> "$GITHUB_OUTPUT"
-          else
-            echo "send=yes" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout
-        if: steps.ready.outputs.send == 'yes'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - name: Collect the checked bundle
-        if: steps.ready.outputs.send == 'yes'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android
@@ -442,30 +388,39 @@ jobs:
       # release renders arrived as hashes and asterisks. Or the section's own
       # <!-- What's new --> note, where it has one. See scripts/changelog.py.
       - name: Write the release notes
-        if: steps.ready.outputs.send == 'yes'
         env:
           VERSION: ${{ needs.checks.outputs.version }}
         run: python3 scripts/changelog.py store "$VERSION" > play-notes.txt
 
-      - name: Send it to the testing track
-        if: steps.ready.outputs.send == 'yes'
+      - name: Submit the verified bundle for rollout
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION: ${{ needs.checks.outputs.version }}
         run: |
           set -euo pipefail
+          # Play refuses any upload whose versionCode is not above everything
+          # it has already accepted for this app: 1101509, from the retired
+          # manual test bundles -- 100000 plus build number 1001509. A build
+          # that low means a rewritten history, and the upload would be
+          # refused later with a message that says less.
+          test "$KYRON_BUILD_NUMBER" -gt 1001509 || {
+            echo "::error::Build number $KYRON_BUILD_NUMBER is not above 1001509, the highest build number Play has already accepted. A rewritten history would explain it."
+            exit 1
+          }
           python3 -m pip install --quiet google-auth requests
           bundle="incoming/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
           test -f "$bundle" || { echo "The android job's artifact has no $bundle."; exit 1; }
           python3 scripts/play-upload.py --package so.kyron.app --track "$PLAY_TRACK" \
+            --expected-code "$((KYRON_BUILD_NUMBER + 100000))" --status completed \
             --name "${VERSION}" --notes-file play-notes.txt "$bundle"
 
-  # One release, published once, with both platforms in it. Separate because
-  # the two builds run on different operating systems and a release that
-  # appeared after the first one finished would be missing the other.
+  # One Android release, published once after the build and verification jobs.
   publish:
     name: Publish the release
-    needs: [checks, android, windows]
+    # The test line goes to Play internal testing only. Never promote its
+    # APKs to the public repository's latest release.
+    if: needs.checks.outputs.play-track == 'production' && github.ref_type == 'tag'
+    needs: [checks, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -475,7 +430,7 @@ jobs:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Collect both platforms
+      - name: Collect Android artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: incoming
@@ -489,10 +444,7 @@ jobs:
           find incoming -type f -exec mv {} release-artifacts/ \;
           ls -lh release-artifacts
 
-          # Both platforms, or it is not this release. A download-artifact that
-          # quietly returned nothing would otherwise publish an Android-only
-          # release under a version that promised both.
-          test -f "release-artifacts/kyron-${VERSION}+${KYRON_BUILD_NUMBER}-windows-x64.zip"
+          # The Android APK must be present before publishing.
           test -f "release-artifacts/kyron-${VERSION}+${KYRON_BUILD_NUMBER}-arm64-v8a.apk"
           test -f "release-artifacts/kyron-${VERSION}+${KYRON_BUILD_NUMBER}.aab"
 
@@ -524,14 +476,6 @@ jobs:
             ${{ env.notes }}
 
             ---
-
-            ### Windows
-
-            `kyron-*-windows-x64.zip`. Unzip it anywhere and run `Kyron.exe`
-            inside the `Kyron` folder — keep the folder together, the DLLs
-            beside the executable are the app. Windows will warn that the
-            publisher is unknown, because the build is not code-signed; More
-            info → Run anyway.
 
             ### Android
 

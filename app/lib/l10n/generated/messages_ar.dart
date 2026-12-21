@@ -940,6 +940,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
         "عنوان بريد إلكتروني جديد",
       ),
       "newPassword": MessageLookupByLibrary.simpleMessage("كلمة مرور جديدة"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("اقرأ المزيد"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("ملاحظة"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("العنوان (اختياري)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("ابدأ الكتابة…"),
       "newPost": MessageLookupByLibrary.simpleMessage("مشاركة جديدة"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ليس الآن"),
@@ -2558,6 +2564,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("تحقّق"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ظهرت كلمة المرور هذه في تسريب بيانات، لذا فهي من أولى الكلمات التي يجرّبها المهاجمون. اختر كلمة أخرى."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("المحفظة"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("عملات متاحة للإنفاق"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("إجمالي أرباح الهدايا"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "من الهدايا المؤهلة، قبل التحقق من استحقاق الدفع"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "المتاح بعد احتجازات الدفع والحجوزات"),
     };
 
 final messageLookup = MessageLookup();

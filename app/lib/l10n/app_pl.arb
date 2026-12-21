@@ -379,6 +379,10 @@
   "nameScreen": "Ekran <name>",
   "newEmailAddress": "Nowy adres e-mail",
   "newPassword": "Nowe hasło",
+  "ui_note_read_more": "Czytaj dalej",
+  "ui_post_note": "Notatka",
+  "ui_post_note_title": "Tytuł (opcjonalnie)",
+  "ui_post_note_body": "Zacznij pisać…",
   "newPost": "Nowy post",
   "normalised": "#\\$normalised",
   "notNow": "Nie teraz",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "Kod 6-cyfrowy",
   "ui_2fa_enter": "Wpisz kod z aplikacji uwierzytelniającej",
   "ui_2fa_verify": "Zweryfikuj",
-  "ui_password_breached": "To hasło pojawiło się w wycieku danych, więc jest jednym z pierwszych, które próbują atakujący. Wybierz inne."
+  "ui_password_breached": "To hasło pojawiło się w wycieku danych, więc jest jednym z pierwszych, które próbują atakujący. Wybierz inne.",
+  "ui_wallet_title": "Portfel",
+  "ui_wallet_spendable": "Monety do wydania",
+  "ui_wallet_received": "Łączne zarobki z prezentów",
+  "ui_wallet_qualifying": "Z kwalifikujących się prezentów, przed weryfikacją wypłaty",
+  "ui_wallet_available_earnings": "Dostępne po wstrzymaniu wypłat i rezerwacjach"
 }

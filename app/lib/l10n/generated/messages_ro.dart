@@ -806,6 +806,13 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Adresă de e-mail nouă"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Parolă nouă"),
+      "ui_note_read_more":
+          MessageLookupByLibrary.simpleMessage("Citește mai mult"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Notă"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titlu (opțional)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Începe să scrii…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Postare nouă"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Nu acum"),
@@ -2406,6 +2413,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verifică"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Această parolă a apărut într-o scurgere de date, deci e printre primele pe care le încearcă atacatorii. Alege alta."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Portofel"),
+      "ui_wallet_spendable": MessageLookupByLibrary.simpleMessage(
+          "Monede disponibile pentru cheltuit"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Câștiguri totale din cadouri"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Din cadouri eligibile, înainte de verificarea plății"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Disponibil după reținerile de plată și rezervări"),
     };
 
 final messageLookup = MessageLookup();

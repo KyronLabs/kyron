@@ -1,10 +1,11 @@
 // lib/providers/comment_thread_provider.dart
 import 'package:flutter_riverpod/legacy.dart';
 
-import '../models/feed_post.dart' show FeedAuthor;
+import '../models/feed_post.dart' show FeedAuthor, PostSendState;
 import '../models/gift.dart' show withGift;
 import '../models/post_comment.dart';
 import '../repositories/feed_repository.dart';
+import '../services/send_outbox.dart';
 import '../utils/api_error_message.dart';
 import 'feed_provider.dart' show feedRepositoryProvider;
 
@@ -145,7 +146,7 @@ class CommentThreadNotifier extends StateNotifier<CommentThreadState> {
       await _repo.deleteComment(comment.id);
       if (comment.id == _commentId) {
         // The whole page is about this one. Nothing left to show.
-        state = state.copyWith(root: null, replies: const []);
+        state = state.copyWith(replies: const []);
       } else {
         state = state.copyWith(
           replies: [
@@ -193,4 +194,118 @@ final commentThreadProvider = StateNotifierProvider.family<
     CommentThreadNotifier, CommentThreadState, String>(
   (ref, commentId) =>
       CommentThreadNotifier(ref.read(feedRepositoryProvider), commentId),
+);
+
+/// One reply this device has in flight, as it looks on screen and as it went
+/// out.
+class PendingReplyEntry {
+  /// The optimistic row: the reply drawn from the device's own state, its id
+  /// the send's own client id, its media the local files.
+  final PostComment display;
+
+  /// The send the row was drawn for, whole, so its Retry can put the same
+  /// words -- the same client id, the same attachments -- back in the queue.
+  final OutboxSend send;
+
+  /// The comment whose thread page the reply was written on, when it was
+  /// written on one. The delivered reply goes back to that page; a reply
+  /// written on the post's own page has none, and goes back there instead.
+  final String? threadRootId;
+
+  const PendingReplyEntry({
+    required this.display,
+    required this.send,
+    this.threadRootId,
+  });
+}
+
+/// The replies this device has sent but the server has not answered for yet,
+/// as rows.
+///
+/// The thread pages do not hold these: they read them from here and merge
+/// them into the thread as they draw it, so a delivery -- or a failure -- has
+/// one place to land and every open page sees it the same moment. Where the
+/// feed's own pending rows are re-applied by the list's refresh, these are
+/// re-applied by whoever is watching; a thread nobody is looking at holds no
+/// rows, and the reply lands in it whenever it is next loaded.
+class PendingRepliesNotifier extends StateNotifier<List<PendingReplyEntry>> {
+  PendingRepliesNotifier() : super(const []);
+
+  void add(PostComment display, OutboxSend send, {String? threadRootId}) {
+    state = [
+      ...state,
+      PendingReplyEntry(
+        display: display,
+        send: send,
+        threadRootId: threadRootId,
+      ),
+    ];
+  }
+
+  /// The reply queued under [clientId], out of the registry: the caller is
+  /// about to put the server's answer in its place.
+  PendingReplyEntry? take(String clientId) {
+    final found = find(clientId);
+    if (found == null) return null;
+    state = [
+      for (final entry in state)
+        if (entry.send.id != clientId) entry,
+    ];
+    return found;
+  }
+
+  PendingReplyEntry? find(String clientId) {
+    for (final entry in state) {
+      if (entry.send.id == clientId) return entry;
+    }
+    return null;
+  }
+
+  /// The row as it looks refused, for the surface that drew it. Kept in the
+  /// registry -- its Retry needs the send whole.
+  PostComment? markFailed(String clientId, String error) {
+    return _restate(
+      clientId,
+      (comment) => comment.copyWith(
+        sendState: PostSendState.failed,
+        sendError: error,
+      ),
+    );
+  }
+
+  /// The row as it looks back in flight, after its Retry was pressed.
+  PostComment? markSending(String clientId) {
+    return _restate(
+      clientId,
+      (comment) => comment.copyWith(
+        sendState: PostSendState.sending,
+        clearSendError: true,
+      ),
+    );
+  }
+
+  /// Taken away for good: the writer said so.
+  void discard(String clientId) => take(clientId);
+
+  PostComment? _restate(
+      String clientId, PostComment Function(PostComment) change) {
+    PendingReplyEntry? updated;
+    state = [
+      for (final entry in state)
+        if (entry.send.id == clientId)
+          updated = PendingReplyEntry(
+            display: change(entry.display),
+            send: entry.send,
+            threadRootId: entry.threadRootId,
+          )
+        else
+          entry,
+    ];
+    return updated?.display;
+  }
+}
+
+final pendingRepliesProvider =
+    StateNotifierProvider<PendingRepliesNotifier, List<PendingReplyEntry>>(
+  (ref) => PendingRepliesNotifier(),
 );

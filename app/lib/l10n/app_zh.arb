@@ -73,6 +73,10 @@
   "nameScreen": "<name> 页面",
   "newEmailAddress": "新的邮箱地址",
   "newPassword": "新密码",
+  "ui_note_read_more": "阅读更多",
+  "ui_post_note": "笔记",
+  "ui_post_note_title": "标题（选填）",
+  "ui_post_note_body": "开始写作…",
   "newPost": "新帖",
   "nothingToCopy": "没有可复制的内容",
   "notifications": "通知",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6 位代码",
   "ui_2fa_enter": "输入验证器应用中的代码",
   "ui_2fa_verify": "验证",
-  "ui_password_breached": "此密码曾出现在数据泄露中，因此是攻击者最先尝试的密码之一。请换一个。"
+  "ui_password_breached": "此密码曾出现在数据泄露中，因此是攻击者最先尝试的密码之一。请换一个。",
+  "ui_wallet_title": "钱包",
+  "ui_wallet_spendable": "可用金币",
+  "ui_wallet_received": "礼物总收益",
+  "ui_wallet_qualifying": "来自符合条件的礼物，尚待付款审核",
+  "ui_wallet_available_earnings": "扣除付款冻结和预留后可用"
 }

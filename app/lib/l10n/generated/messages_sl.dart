@@ -799,6 +799,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nov e-poštni naslov"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Novo geslo"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Preberi več"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Zapisek"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Naslov (neobvezno)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Začnite pisati…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nova objava"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Ne zdaj"),
@@ -2386,6 +2392,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Preveri"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "To geslo se je pojavilo v uhajanju podatkov, zato je med prvimi, ki jih napadalci preizkusijo. Izberite drugo."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Denarnica"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Kovanci za porabo"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Skupni zaslužek od daril"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Od upravičenih daril pred preverjanjem izplačila"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Na voljo po zadržkih izplačil in rezervacijah"),
     };
 
 final messageLookup = MessageLookup();

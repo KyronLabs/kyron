@@ -789,6 +789,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "nameScreen": MessageLookupByLibrary.simpleMessage("<name> اسکرین"),
       "newEmailAddress": MessageLookupByLibrary.simpleMessage("نیا ای میل پتہ"),
       "newPassword": MessageLookupByLibrary.simpleMessage("نیا پاس ورڈ"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("مزید پڑھیں"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("نوٹ"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("عنوان (اختیاری)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("لکھنا شروع کریں…"),
       "newPost": MessageLookupByLibrary.simpleMessage("نئی پوسٹ"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ابھی نہیں"),
@@ -2357,6 +2363,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("تصدیق کریں"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "یہ پاس ورڈ ڈیٹا لیک میں سامنے آ چکا ہے، اس لیے حملہ آور سب سے پہلے جنہیں آزماتے ہیں یہ ان میں سے ایک ہے۔ کوئی اور منتخب کریں۔"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("بٹوہ"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("خرچ کے لیے دستیاب سکے"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("تحائف سے کل آمدنی"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "ادائیگی کی جانچ سے پہلے اہل تحائف سے آمدنی"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ادائیگی کی روک تھام اور ریزرو کے بعد دستیاب"),
     };
 
 final messageLookup = MessageLookup();

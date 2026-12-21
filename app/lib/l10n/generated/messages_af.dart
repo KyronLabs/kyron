@@ -987,6 +987,11 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nuwe e-posadres"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nuwe wagwoord"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Lees meer"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Nota"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Titel (opsioneel)"),
+      "ui_post_note_body": MessageLookupByLibrary.simpleMessage("Begin skryf…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nuwe plasing"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Nie nou nie"),
@@ -2667,6 +2672,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Verifieer"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Hierdie wagwoord het in ’n datalek verskyn, so dit is een van die eerstes wat aanvallers probeer. Kies ’n ander een."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Beursie"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Beskikbare munte om te bestee"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Totale geskenkverdienste"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Uit kwalifiserende geskenke, voor uitbetalingskontroles"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Beskikbaar na uitbetalingshou en reserverings"),
     };
 
 final messageLookup = MessageLookup();

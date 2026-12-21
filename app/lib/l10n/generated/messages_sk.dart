@@ -797,6 +797,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Nová e-mailová adresa"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Nové heslo"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Čítať ďalej"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Poznámka"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Názov (voliteľné)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Začnite písať…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Nový príspevok"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Teraz nie"),
@@ -2382,6 +2388,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Overiť"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Toto heslo sa objavilo v úniku údajov, takže patrí medzi prvé, ktoré útočníci skúšajú. Zvoľte iné."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Peňaženka"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Mince na míňanie"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("Celkové zárobky z darčekov"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Z oprávnených darčekov pred kontrolou výplaty"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Dostupné po blokáciách výplat a rezerváciách"),
     };
 
 final messageLookup = MessageLookup();

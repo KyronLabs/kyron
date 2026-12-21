@@ -778,6 +778,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("អាសយដ្ឋានអ៊ីមែលថ្មី"),
       "newPassword": MessageLookupByLibrary.simpleMessage("ពាក្យសម្ងាត់ថ្មី"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("អានបន្ថែម"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("កំណត់ត្រា"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("ចំណងជើង (មិនបាច់ដាក់ក៏បាន)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("ចាប់ផ្ដើមសរសេរ…"),
       "newPost": MessageLookupByLibrary.simpleMessage("ការបង្ហោះថ្មី"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("មិនមែនឥឡូវ"),
@@ -2346,6 +2352,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("ផ្ទៀងផ្ទាត់"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ពាក្យសម្ងាត់នេះបានលេចឡើងក្នុងការលេចធ្លាយទិន្នន័យ ដូច្នេះវាជាពាក្យមួយក្នុងចំណោមពាក្យដំបូងដែលអ្នកវាយប្រហារសាកល្បង។ សូមជ្រើសរើសពាក្យផ្សេង។"),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("កាបូប"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("កាក់ដែលអាចចាយបាន"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("ចំណូលសរុបពីអំណោយ"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "ពីអំណោយដែលមានលក្ខណៈសម្បត្តិគ្រប់គ្រាន់ មុនពេលពិនិត្យការទូទាត់"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "មានបន្ទាប់ពីការរារាំងការទូទាត់ និងការកក់"),
     };
 
 final messageLookup = MessageLookup();

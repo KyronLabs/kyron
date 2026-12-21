@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send an app bundle to a Google Play testing track.
+"""Send an app bundle to a Google Play release track.
 
 Only the first bundle of an app has to go through Play Console by hand.
 After that, Play's Developer API takes them from anywhere with a service
@@ -9,10 +9,8 @@ does, for every bundle CI has already checked (scripts/check-aab.sh).
     scripts/play-upload.py --package so.kyron.app --track alpha \\
         --notes-file notes.txt kyron-0.1.3+655.aab
 
-The track is Play's name for it: `internal` for internal testing, `alpha`
-for the closed testing track Play Console calls "Closed testing - Alpha",
-`beta` for open testing. Never `production`: that is a decision for a
-person in Play Console, and the service account is not allowed it anyway.
+CI sends verified main tags to production and test tags to internal.
+Production requires the checked bundle's expected version code.
 
 Reads the service account's JSON key from PLAY_SERVICE_ACCOUNT_JSON. It is a
 repository secret; it is never printed, and nothing here writes it to disk.
@@ -46,6 +44,7 @@ tests in scripts/test_play_upload.py need neither.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -66,10 +65,6 @@ UPLOAD_TIMEOUT = 600
 class PlayError(RuntimeError):
     """Play said no. The message is Play's, with what was being asked."""
 
-
-# Tracks this will not send to. Production is somebody's decision in Play
-# Console, with a rollout they can watch -- not a side effect of tagging.
-REFUSED_TRACKS = frozenset({"production"})
 
 # What Play says when a commit cannot be sent for review by the API, and has
 # to be committed unsent for somebody to send from Play Console.
@@ -123,6 +118,36 @@ class Play:
         be in for everybody to see them."""
         r = self.session.get(f"{API}/{self.package}/edits/{edit}/details", timeout=60)
         return _answer(r, "reading the app's details").get("defaultLanguage") or "en-US"
+
+    def existing(self, edit: str, track: str, code: int, bundle: Path) -> tuple[bool, bool]:
+        """Return (already released, already uploaded) for the verified AAB."""
+        url = f"{API}/{self.package}/edits/{edit}"
+        current = _answer(self.session.get(f"{url}/tracks/{track}", timeout=60),
+                          "checking the destination track")
+        for release in current.get("releases", []):
+            codes = [int(value) for value in release.get("versionCodes", [])]
+            if any(value > code for value in codes):
+                raise PlayError(f"{track} already has a newer build")
+            if release.get("status") in ("inProgress", "halted", "draft"):
+                raise PlayError(f"Check the pending {track} rollout in Play Console")
+        active = any(
+            str(code) in release.get("versionCodes", [])
+            for release in current.get("releases", [])
+        )
+        available = _answer(self.session.get(f"{url}/bundles", timeout=60),
+                            "checking uploaded bundles")
+        for item in available.get("bundles", []):
+            if int(item["versionCode"]) == code:
+                digest = hashlib.sha256()
+                with bundle.open("rb") as f:
+                    for block in iter(lambda: f.read(1024 * 1024), b""):
+                        digest.update(block)
+                if digest.hexdigest() != item.get("sha256", "").lower():
+                    raise PlayError("Version code already belongs to a different bundle")
+                return active, True
+        if active:
+            raise PlayError("Release already present, but its bundle could not be verified")
+        return False, False
 
     def upload_bundle(self, edit: str, bundle: Path) -> int:
         with bundle.open("rb") as body:
@@ -179,13 +204,29 @@ class Play:
 
 
 def send(
-    play: Play, bundle: Path, track: str, name: str, notes: str, status: str
+    play: Play, bundle: Path, track: str, name: str, notes: str, status: str,
+    expected_code: int | None = None,
 ) -> tuple[int, bool]:
     """Upload, release and commit. Returns the version code Play recorded,
     and whether the change went for review rather than waiting unsent."""
-    if track in REFUSED_TRACKS:
-        raise PlayError(f"Not sending to {track}: that is for Play Console.")
+    if track not in {"production", "internal", "alpha", "beta"}:
+        raise PlayError("Unknown Play track")
+    if track == "production" and (not expected_code or status != "completed"):
+        raise PlayError("A production rollout needs the verified version code and completed status")
     edit = play.open_edit()
+    uploaded = False
+    if expected_code is not None:
+        active, uploaded = play.existing(edit, track, expected_code, bundle)
+        if active:
+            print(f"{expected_code} is already on {track}. No changes made.")
+            # Track membership does not prove Google received a review request.
+            # A previous commit may have been accepted unsent.
+            if track != "internal":
+                raise PlayError(
+                    f"{expected_code} is already on {track}. No duplicate uploaded. "
+                    "Verify submission in Play Console > Publishing overview."
+                )
+            return expected_code, True
     try:
         language = play.default_language(edit)
     except PlayError as error:
@@ -194,7 +235,9 @@ def send(
         # no release at all.
         print(f"Writing the notes in en-US: {error}", file=sys.stderr)
         language = "en-US"
-    code = play.upload_bundle(edit, bundle)
+    code = expected_code if uploaded and expected_code else play.upload_bundle(edit, bundle)
+    if expected_code is not None and code != expected_code:
+        raise PlayError(f"Expected version code {expected_code}, received {code}")
     play.release(edit, track, code, name, notes, status, language)
     return code, play.commit(edit)
 
@@ -222,8 +265,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--track",
         default="alpha",
-        help="Play's name for the track: internal, alpha (closed testing), beta",
+        help="Play's name for the track: internal, alpha (closed testing), beta, production",
     )
+    parser.add_argument("--expected-code", type=int)
     parser.add_argument("--name", help="release name shown in Play Console")
     parser.add_argument("--notes-file", type=Path)
     parser.add_argument(
@@ -248,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         play = Play(authorised_session(key), args.package)
-        code, sent = send(play, args.bundle, args.track, name, notes, args.status)
+        code, sent = send(play, args.bundle, args.track, name, notes, args.status, args.expected_code)
     except PlayError as error:
         print(error, file=sys.stderr)
         return 1
@@ -257,15 +301,16 @@ def main(argv: list[str] | None = None) -> int:
         # project. Said in one line rather than a traceback.
         print(f"Google would not authorise the service account: {error}", file=sys.stderr)
         return 1
-    print(f"{args.bundle.name}: versionCode {code} committed to the {args.track} track ({args.status}).")
+    print(f"{args.bundle.name}: versionCode {code} on the {args.track} track ({args.status}).")
     if not sent:
         print(
             "Play would not send it for review by itself. Play Console -> "
-            "Publishing overview -> Send for review, or testers never get it."
+            "Publishing overview -> Send for review."
         )
+        return 1
     elif args.track != "internal":
         print(
-            "Google reviews this track's releases before testers get them: "
+            "Google reviews this track's releases before users get them: "
             "Play Console -> Publishing overview shows where it is."
         )
     return 0

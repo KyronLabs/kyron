@@ -7,11 +7,14 @@ import '../providers/auth_provider.dart';
 import '../routes.dart';
 import '../services/profile_service.dart';
 import '../widgets/atomic_card.dart';
+import '../widgets/action_button.dart';
 import '../services/app_log.dart';
 import '../utils/api_error_message.dart';
 import '../widgets/kyron_app_bar.dart';
 
 import '../l10n/app_localizations.dart';
+
+final onboardingProfilesProvider = Provider((ref) => ProfileService());
 
 class OnboardStep3Screen extends ConsumerStatefulWidget {
   final OnboardingModel model;
@@ -22,7 +25,7 @@ class OnboardStep3Screen extends ConsumerStatefulWidget {
 }
 
 class _OnboardStep3ScreenState extends ConsumerState<OnboardStep3Screen> {
-  final _profileService = ProfileService();
+  late final _profileService = ref.read(onboardingProfilesProvider);
 
   /// See [_OnboardStep1ScreenState]: a 401 while the session is valid is the
   /// server refusing a good token, not an expired sign-in.
@@ -146,47 +149,47 @@ class _OnboardStep3ScreenState extends ConsumerState<OnboardStep3Screen> {
             /* ---------- Suggestions Grid ---------- */
             if (!_loadingSuggestions)
               Expanded(
-                child: GridView.builder(
-                  padding: EdgeInsets.zero,
-                  physics: const BouncingScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    // Asked for rather than assumed. A fixed 150 clipped every
-                    // card that had a bio by thirteen pixels, and more than
-                    // that at a larger text size.
-                    mainAxisExtent: AtomicCard.slotHeight(context),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  itemCount: _suggested.length,
-                  itemBuilder: (_, i) {
-                    final person = _suggested[i];
-                    return AtomicCard(
-                      avatarUrl: person.avatarUrl ?? '',
-                      handle: person.handle ?? person.displayName,
-                      bio: person.bio,
-                      isInitiallyFollowing: _picked.contains(person.id),
-                      onFollowToggle: () => _toggle(person),
-                      onTap: () => openProfile(
-                        context,
-                        username: person.username,
-                        userId: person.id,
-                      ),
-                    );
-                  },
-                ),
+                child: LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                          padding: EdgeInsets.zero,
+                          physics: const BouncingScrollPhysics(),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: AtomicCard.columns(
+                                context, constraints.maxWidth, 12),
+                            // Asked for rather than assumed. A fixed 150 clipped every
+                            // card that had a bio by thirteen pixels, and more than
+                            // that at a larger text size.
+                            mainAxisExtent: AtomicCard.slotHeight(context),
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                          ),
+                          itemCount: _suggested.length,
+                          itemBuilder: (_, i) {
+                            final person = _suggested[i];
+                            return AtomicCard(
+                              avatarUrl: person.avatarUrl ?? '',
+                              handle: person.handle ?? person.displayName,
+                              bio: person.bio,
+                              isInitiallyFollowing: _picked.contains(person.id),
+                              onFollowToggle: () => _toggle(person),
+                              onTap: () => openProfile(
+                                context,
+                                username: person.username,
+                                userId: person.id,
+                              ),
+                            );
+                          },
+                        )),
               ),
 
             /* ---------- Finish Button ---------- */
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _finish,
-                child: _finishing
-                    ? const CircularProgressIndicator()
-                    : Text(AppLocalizations.of(context)
-                        .ui('ui_onboard_step3_screen_finish_5c0ad8', 'Finish')),
-              ),
+            ActionButton(
+              expand: true,
+              busy: _finishing,
+              onPressed: _finish,
+              label: AppLocalizations.of(context)
+                  .ui('ui_onboard_step3_screen_finish_5c0ad8', 'Finish'),
             ),
           ],
         ),

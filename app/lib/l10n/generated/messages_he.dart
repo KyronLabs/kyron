@@ -756,6 +756,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("כתובת אימייל חדשה"),
       "newPassword": MessageLookupByLibrary.simpleMessage("סיסמה חדשה"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("קראו עוד"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("הערה"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("כותרת (לא חובה)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("התחילו לכתוב…"),
       "newPost": MessageLookupByLibrary.simpleMessage("פוסט חדש"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("לא עכשיו"),
@@ -2255,6 +2261,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("אימות"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "הסיסמה הזו הופיעה בדליפת נתונים, ולכן היא מהראשונות שתוקפים מנסים. בחרו סיסמה אחרת."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("ארנק"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("מטבעות זמינים לשימוש"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("סך ההכנסות ממתנות"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "מתוך מתנות שעומדות בתנאים, לפני בדיקות התשלום"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "זמין לאחר עיכבות תשלום ושמירות"),
     };
 
 final messageLookup = MessageLookup();

@@ -253,8 +253,9 @@ edited.
 
 - An author can change their words for 15 minutes, while they can still
   write in the chat. Each earlier version is kept (`CommunityChatMessageEdit`)
-  so a report can be judged on what was said, not on what it was changed to.
-  The message shows "edited".
+  so a report can be judged on what was said, not on what it was changed to --
+  the case shows what each edit replaced
+  ([MODERATION.md](MODERATION.md#known-limits)). The message shows "edited".
 - Search looks through one chat's messages, whatever the case, and answers
   the newest 30. `%`, `_` and `\` are searched for as themselves. Deleted
   messages and anybody blocked either way are never found. Picking a result

@@ -808,6 +808,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("Нова адреса пошти"),
       "newPassword": MessageLookupByLibrary.simpleMessage("Новий пароль"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("Читати далі"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("Нотатка"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("Заголовок (необов’язково)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("Почніть писати…"),
       "newPost": MessageLookupByLibrary.simpleMessage("Нова публікація"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("Не зараз"),
@@ -2411,6 +2417,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("Перевірити"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "Цей пароль траплявся у витоку даних, тож зловмисники пробують його одним із перших. Виберіть інший."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("Гаманець"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("Монети для витрат"),
+      "ui_wallet_received": MessageLookupByLibrary.simpleMessage(
+          "Загальний дохід від подарунків"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "Від подарунків, що відповідають умовам, до перевірки виплати"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "Доступно після утримань виплат і резервів"),
     };
 
 final messageLookup = MessageLookup();

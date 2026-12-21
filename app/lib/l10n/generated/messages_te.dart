@@ -802,6 +802,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("కొత్త ఈమెయిల్ చిరునామా"),
       "newPassword": MessageLookupByLibrary.simpleMessage("కొత్త పాస్‌వర్డ్"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("మరింత చదవండి"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("గమనిక"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("శీర్షిక (ఐచ్ఛికం)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("రాయడం ప్రారంభించండి…"),
       "newPost": MessageLookupByLibrary.simpleMessage("కొత్త పోస్ట్"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("ఇప్పుడు కాదు"),
@@ -2411,6 +2417,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("ధృవీకరించండి"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "ఈ పాస్‌వర్డ్ డేటా లీక్‌లో కనిపించింది, కాబట్టి దాడి చేసేవారు ముందుగా ప్రయత్నించే వాటిలో ఇది ఒకటి. వేరొకటి ఎంచుకోండి."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("వాలెట్"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("ఖర్చు చేయగల నాణేలు"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("బహుమతుల నుంచి మొత్తం సంపాదన"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "చెల్లింపు తనిఖీలకు ముందు అర్హమైన బహుమతుల నుంచి సంపాదన"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "చెల్లింపు నిలిపివేతలు మరియు రిజర్వేషన్ల తర్వాత అందుబాటులో ఉంటుంది"),
     };
 
 final messageLookup = MessageLookup();

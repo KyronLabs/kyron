@@ -19,6 +19,12 @@ class CurrentUser {
   /// ISO 3166-1 code picked on Edit profile, or null.
   final String? country;
   final String? website;
+
+  /// The account's recorded date of birth, as an ISO `YYYY-MM-DD` string.
+  /// Only /profile/me carries it -- public reads never do -- and once it is
+  /// set the backend locks it. Null when the account has not recorded one,
+  /// which is also what cached copies written before the field existed show.
+  final String? dateOfBirth;
   final int followers;
   final int following;
   final int posts;
@@ -29,6 +35,15 @@ class CurrentUser {
 
   /// Somebody on the Kyron team checked it is who it says it is.
   final bool verified;
+
+  /// When this account joined. The profile card shows it. Cached copies
+  /// written before the field existed carry no date, and that is fine: the
+  /// card just leaves the line out.
+  final DateTime? createdAt;
+
+  /// Where this account falls in the order people joined: 1 for whoever has
+  /// been here longest.
+  final int? memberNumber;
 
   const CurrentUser({
     required this.id,
@@ -41,11 +56,14 @@ class CurrentUser {
     this.location,
     this.country,
     this.website,
+    this.dateOfBirth,
     required this.followers,
     required this.following,
     required this.posts,
     this.role = 'USER',
     this.verified = false,
+    this.createdAt,
+    this.memberNumber,
   });
 
   /// On the moderation team.
@@ -67,11 +85,17 @@ class CurrentUser {
       location: profile['location'] as String?,
       country: profile['country'] as String?,
       website: profile['website'] as String?,
+      dateOfBirth: profile['dateOfBirth'] as String?,
       followers: _int(stats['followers']),
       following: _int(stats['following']),
       posts: _int(stats['posts']),
       role: user['role'] as String? ?? 'USER',
       verified: user['verified'] == true,
+      createdAt: user['createdAt'] is String
+          ? DateTime.tryParse(user['createdAt'] as String)
+          : null,
+      memberNumber:
+          stats['memberNumber'] is int ? stats['memberNumber'] as int : null,
     );
   }
 
@@ -105,6 +129,7 @@ class CurrentUser {
         'did': did,
         'role': role,
         'verified': verified,
+        'createdAt': createdAt?.toIso8601String(),
       },
       'profile': {
         'avatarUrl': avatarUrl,
@@ -113,8 +138,14 @@ class CurrentUser {
         'location': location,
         'country': country,
         'website': website,
+        'dateOfBirth': dateOfBirth,
       },
-      'stats': {'followers': followers, 'following': following, 'posts': posts},
+      'stats': {
+        'followers': followers,
+        'following': following,
+        'posts': posts,
+        'memberNumber': memberNumber,
+      },
     };
   }
 }

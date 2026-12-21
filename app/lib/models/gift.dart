@@ -58,6 +58,127 @@ class GiftType {
       : const [];
 }
 
+class WalletRecoveryNotice {
+  final String id;
+  final bool correction;
+  final String? orderReference;
+  final int coins;
+  final int? verifiedRefundCoins;
+  final DateTime? occurredAt;
+
+  const WalletRecoveryNotice({
+    required this.id,
+    required this.correction,
+    required this.coins,
+    this.orderReference,
+    this.verifiedRefundCoins,
+    this.occurredAt,
+  });
+
+  factory WalletRecoveryNotice.fromJson(Map<String, dynamic> json) =>
+      WalletRecoveryNotice(
+        id: json['id'] as String,
+        correction: json['kind'] == 'CORRECTION',
+        orderReference: json['orderReference'] as String?,
+        coins: json['coins'] as int,
+        verifiedRefundCoins: json['verifiedRefundCoins'] as int?,
+        occurredAt: DateTime.tryParse(json['occurredAt'] as String? ?? ''),
+      );
+}
+
+/// One row of the wallet's transaction history: a coin entry, or a wallet
+/// adjustment (a verified refund's claw-back, or its correction) folded in as
+/// a row of its own.
+class WalletTransaction {
+  final String id;
+  final String kind;
+
+  /// Signed: grants and restorations positive, spends and recoveries
+  /// negative.
+  final int amount;
+  final DateTime time;
+
+  /// The gift that spent or earned these coins, when there was one.
+  final String? giftId;
+
+  /// The Google Play order, on a coin purchase or on the adjustment that
+  /// clawed one back.
+  final String? orderId;
+  final String? productId;
+
+  /// The purchase record's state, on a purchase row: VERIFIED, CONSUMED,
+  /// VOIDED or REFUNDED.
+  final String? purchaseStatus;
+
+  /// The reader-facing refund policy, on a purchase row: false once any of
+  /// the account's coins have been used after the purchase, or once the
+  /// order was refunded or recovered. Null on every other row.
+  final bool? refundable;
+
+  /// The local purchase record, on a purchase row.
+  final String? purchaseId;
+
+  /// The number of coin packages bought, on a purchase row.
+  final int? quantity;
+
+  /// The three-letter currency the buyer paid in, on a purchase row.
+  final String? currency;
+
+  /// What the buyer paid, including tax, in 10^-9 currency units, on a
+  /// purchase row. A string because it crosses JSON as a BigInt.
+  final String? totalNanos;
+
+  /// When Google recorded the purchase, on a purchase row.
+  final DateTime? purchaseTime;
+
+  /// The wallet adjustment's own reference, on an adjustment row.
+  final String? adjustmentId;
+
+  /// What Google verified as refunded, on a recovery row.
+  final int? verifiedRefundCoins;
+
+  const WalletTransaction({
+    required this.id,
+    required this.kind,
+    required this.amount,
+    required this.time,
+    this.giftId,
+    this.orderId,
+    this.productId,
+    this.purchaseId,
+    this.quantity,
+    this.currency,
+    this.totalNanos,
+    this.purchaseTime,
+    this.purchaseStatus,
+    this.refundable,
+    this.adjustmentId,
+    this.verifiedRefundCoins,
+  });
+
+  factory WalletTransaction.fromJson(Map<String, dynamic> json) =>
+      WalletTransaction(
+        id: json['id'] as String,
+        kind: json['kind'] as String,
+        amount: (json['amount'] as num).toInt(),
+        time: DateTime.parse(json['createdAt'] as String).toLocal(),
+        giftId: json['giftId'] as String?,
+        orderId: json['orderId'] as String?,
+        productId: json['productId'] as String?,
+        purchaseId: json['purchaseId'] as String?,
+        quantity: (json['quantity'] as num?)?.toInt(),
+        currency: json['currency'] as String?,
+        totalNanos: json['totalNanos'] as String?,
+        purchaseTime: json['purchaseTime'] == null
+            ? null
+            : DateTime.parse(json['purchaseTime'] as String).toLocal(),
+        purchaseStatus: json['purchaseStatus'] as String?,
+        refundable: json['refundable'] as bool?,
+        adjustmentId: json['adjustmentId'] as String?,
+        verifiedRefundCoins: (json['verifiedRefundCoins'] as num?)?.toInt(),
+      );
+}
+
 /// What the reader has to send gifts with, and what their posts were given.
 ///
 /// Coins are not automatically replenished. New coins are issued through
@@ -71,6 +192,7 @@ class GiftWallet {
 
   /// Proceeds eligible for withdrawal, from purchased or approved reward coins.
   final int withdrawableEarned;
+  final int? availableEarned;
 
   /// Source breakdown; purchased-coin proceeds are withdrawable.
   final int purchaseFundedEarned;
@@ -88,21 +210,31 @@ class GiftWallet {
   /// Unspent balance from the retired weekly complimentary grants.
   final int legacyComplimentary;
 
+  /// Unspent purchased coins, distinct from promotional credits.
+  final int purchased;
+
+  final List<WalletRecoveryNotice> recoveryNotices;
+
   const GiftWallet({
     required this.coins,
     required this.earned,
     this.withdrawableEarned = 0,
+    this.availableEarned,
     this.purchaseFundedEarned = 0,
     this.rewardFundedEarned = 0,
     this.promotionalEarned = 0,
     this.legacyComplimentary = 0,
     this.promotional = 0,
+    this.purchased = 0,
+    this.recoveryNotices = const [],
   });
 
   factory GiftWallet.fromJson(Map<String, dynamic> json) => GiftWallet(
         coins: (json['coins'] as num?)?.toInt() ?? 0,
         earned: (json['earned'] as num?)?.toInt() ?? 0,
         withdrawableEarned: (json['withdrawableEarned'] as num?)?.toInt() ?? 0,
+        availableEarned:
+            (json['earningAvailability']?['availableCoins'] as num?)?.toInt(),
         purchaseFundedEarned:
             (json['purchaseFundedEarned'] as num?)?.toInt() ?? 0,
         rewardFundedEarned: (json['rewardFundedEarned'] as num?)?.toInt() ?? 0,
@@ -110,6 +242,16 @@ class GiftWallet {
         legacyComplimentary:
             (json['legacyComplimentary'] as num?)?.toInt() ?? 0,
         promotional: (json['promotional'] as num?)?.toInt() ?? 0,
+        purchased: (json['purchased'] as num?)?.toInt() ?? 0,
+        recoveryNotices: (json['recoveryNotices'] as List<Object?>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .where(
+              (notice) =>
+                  notice['kind'] == 'RECOVERY' ||
+                  notice['kind'] == 'CORRECTION',
+            )
+            .map(WalletRecoveryNotice.fromJson)
+            .toList(growable: false),
       );
 }
 

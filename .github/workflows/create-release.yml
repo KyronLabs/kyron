@@ -1,66 +1,72 @@
 name: Create Versioned Release
 
 on:
+  push:
+    # Both release lines cut versions the same way: a merge that bumps
+    # app/pubspec.yaml. Versions share one namespace of tags, so whoever cuts
+    # next takes the next free number; the "already tagged" guard below skips
+    # a collision safely rather than failing a merge.
+    branches: [main, kyron-play-test]
+    paths:
+      - app/pubspec.yaml
+      - .github/workflows/create-release.yml
   workflow_dispatch:
-    inputs:
-      bump:
-        description: Semantic version component to increment
-        required: true
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
-        default: patch
 
 permissions:
   contents: write
   # To start the Release workflow on the tag; see the last step.
   actions: write
 
-# Two of these at once would race on the version bump and push, and the loser
-# would tag a version it did not write.
+# Serialize tag creation and release dispatch.
 concurrency:
   group: create-release
   cancel-in-progress: false
 
 jobs:
-  version-and-tag:
-    name: Bump version, stamp the changelog and tag
+  tag:
+    name: Validate the merged version, tag and dispatch
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/kyron-play-test'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout the release line
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Configure Git
+      - name: Read the reviewed release version
+        id: version
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      # First, so a malformed changelog fails before the version has been
-      # bumped and committed. A release with nothing written under Unreleased
-      # is not refused: it says "Bug fixes and performance improvements."
-      # (scripts/changelog.py, "When nothing was written").
-      - name: Read the notes under Unreleased
-        run: python3 scripts/changelog.py unreleased
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?$/\1/p' app/pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid pubspec version"; exit 1; }
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 && "$(git rev-parse "v$version^{commit}")" == "$GITHUB_SHA" ]]; then
+              echo "value=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Version $version already tagged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 scripts/changelog.py show "$version" > /dev/null
+          echo "value=$version" >> "$GITHUB_OUTPUT"
 
       # The same JDK the release build signs with; the check below reads the
       # key through it.
       - name: Set up Java
+        if: steps.version.outputs.value != ''
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
 
-      # Also before the bump. Release needs these to sign the bundle and give
+      # Before tagging. Release needs these to sign the bundle and give
       # it push, and it reads them only once the tag exists -- so a missing or
       # mistyped one left a version committed and tagged with nothing built
       # under it. The upload key's fingerprints are public; they go in the
       # run summary to compare with Play Console's upload key certificate.
       - name: Check the release secrets
+        if: steps.version.outputs.value != ''
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -81,31 +87,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Bump pubspec version
-        id: version
-        run: |
-          version=$(python3 scripts/bump-version.py "${{ inputs.bump }}")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Stamp the changelog
+      - name: Tag the reviewed release commit
+        if: steps.version.outputs.value != ''
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: python3 scripts/changelog.py release "$VERSION"
-
-      # The app's "What's new" card reads the latest versions from a file it
-      # carries, written from the changelog just stamped, so the build this
-      # tag makes describes itself.
-      - name: Write the app's What's new notes
-        run: python3 scripts/changelog.py app-notes
-
-      - name: Commit and tag
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
-          git add app/pubspec.yaml CHANGELOG.md app/lib/assets/whats_new.json
-          git commit -m "chore(release): v${VERSION}"
-          git tag -a "v${VERSION}" -m "Kyron v${VERSION}"
-          git push origin main "v${VERSION}"
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/v$VERSION"; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Kyron v$VERSION"
+          git push origin "refs/tags/v$VERSION"
 
       # The tag alone starts nothing. It was pushed with this workflow's own
       # GITHUB_TOKEN, and GitHub runs no workflow for an event that token
@@ -115,12 +107,13 @@ jobs:
       # by name, on the tag just pushed. scripts/check-workflows.py holds
       # this in place.
       - name: Start the release build
+        if: steps.version.outputs.value != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
           gh workflow run flutter-release.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "v${VERSION}"
-          echo "Release started for v${VERSION}: the bundle, APKs and Windows" \
-            "app will be on the GitHub release when it finishes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Release started for v${VERSION}: the Android bundle and APKs" \
+            "will be on the GitHub release when it finishes." >> "$GITHUB_STEP_SUMMARY"

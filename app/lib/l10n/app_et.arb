@@ -379,6 +379,10 @@
   "nameScreen": "<name> ekraan",
   "newEmailAddress": "Uus e-posti aadress",
   "newPassword": "Uus parool",
+  "ui_note_read_more": "Loe edasi",
+  "ui_post_note": "Märge",
+  "ui_post_note_title": "Pealkiri (valikuline)",
+  "ui_post_note_body": "Alusta kirjutamist…",
   "newPost": "Uus postitus",
   "normalised": "#\\$normalised",
   "notNow": "Mitte praegu",
@@ -1390,5 +1394,10 @@
   "ui_2fa_code": "6-kohaline kood",
   "ui_2fa_enter": "Sisesta kood oma autentimisrakendusest",
   "ui_2fa_verify": "Kontrolli",
-  "ui_password_breached": "See parool on ilmunud andmeleketes, seega on see üks esimesi, mida ründajad proovivad. Vali mõni muu."
+  "ui_password_breached": "See parool on ilmunud andmeleketes, seega on see üks esimesi, mida ründajad proovivad. Vali mõni muu.",
+  "ui_wallet_title": "Rahakott",
+  "ui_wallet_spendable": "Kasutatavad mündid",
+  "ui_wallet_received": "Kingitustest teenitud summa",
+  "ui_wallet_qualifying": "Tingimustele vastavatest kingitustest enne väljamakse kontrolli",
+  "ui_wallet_available_earnings": "Saadaval pärast väljamakse kinnipidamisi ja reserveeringuid"
 }

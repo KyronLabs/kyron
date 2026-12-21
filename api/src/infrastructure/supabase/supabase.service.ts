@@ -98,6 +98,20 @@ export class SupabaseService {
   }
 
   /**
+   * The address an object in the public bucket is served from.
+   *
+   * The worker knows the path it wrote a poster to; the Media table holds
+   * URLs. This is the bridge between the two, the same shape every upload
+   * answer is built from.
+   */
+  publicUrl(path: string): string | null {
+    const { data } = this.client.storage
+      .from(this.bucketName)
+      .getPublicUrl(path);
+    return data?.publicUrl ?? null;
+  }
+
+  /**
    * Read a stored object back as a Buffer.
    *
    * The re-encode queue needs the clip it is working on, and it runs long
@@ -403,6 +417,25 @@ export class SupabaseService {
       }
     }
     return signed;
+  }
+
+  /**
+   * Read a private object back as a Buffer.
+   *
+   * A clip uploaded in chunks is held there, one object per chunk, until the
+   * last one lands and the whole is assembled for the public bucket.
+   */
+  async downloadPrivate(path: string): Promise<Buffer> {
+    const { data, error } = await this.client.storage
+      .from(this.privateBucketName)
+      .download(path);
+
+    if (error || !data) {
+      throw new Error(
+        `Supabase private download failed for ${path}: ${error?.message ?? 'no body'}`,
+      );
+    }
+    return Buffer.from(await data.arrayBuffer());
   }
 
   /** Deletes private objects. Ones already gone are not an error. */

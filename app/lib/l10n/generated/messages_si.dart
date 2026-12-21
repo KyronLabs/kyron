@@ -805,6 +805,12 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "newEmailAddress":
           MessageLookupByLibrary.simpleMessage("නව ඊමේල් ලිපිනය"),
       "newPassword": MessageLookupByLibrary.simpleMessage("නව මුරපදය"),
+      "ui_note_read_more": MessageLookupByLibrary.simpleMessage("තව කියවන්න"),
+      "ui_post_note": MessageLookupByLibrary.simpleMessage("සටහන"),
+      "ui_post_note_title":
+          MessageLookupByLibrary.simpleMessage("මාතෘකාව (විකල්ප)"),
+      "ui_post_note_body":
+          MessageLookupByLibrary.simpleMessage("ලිවීම අරඹන්න…"),
       "newPost": MessageLookupByLibrary.simpleMessage("නව පළ කිරීම"),
       "normalised": (Object a0) => "#\\${a0}",
       "notNow": MessageLookupByLibrary.simpleMessage("දැන් නොවේ"),
@@ -2396,6 +2402,15 @@ Map<String, dynamic> _notInlinedMessages(_) => <String, dynamic>{
       "ui_2fa_verify": MessageLookupByLibrary.simpleMessage("සත්‍යාපනය කරන්න"),
       "ui_password_breached": MessageLookupByLibrary.simpleMessage(
           "මෙම මුරපදය දත්ත කාන්දුවක දක්නට ලැබී ඇති බැවින්, ප්‍රහාරකයින් මුලින්ම උත්සාහ කරන ඒවායින් එකකි. වෙනත් එකක් තෝරන්න."),
+      "ui_wallet_title": MessageLookupByLibrary.simpleMessage("පසුම්බිය"),
+      "ui_wallet_spendable":
+          MessageLookupByLibrary.simpleMessage("වැය කළ හැකි කාසි"),
+      "ui_wallet_received":
+          MessageLookupByLibrary.simpleMessage("තෑගිවලින් ලැබූ මුළු ආදායම"),
+      "ui_wallet_qualifying": MessageLookupByLibrary.simpleMessage(
+          "ගෙවීම් පරීක්ෂාවට පෙර සුදුසුකම් ලත් තෑගිවලින් ලැබූ ආදායම"),
+      "ui_wallet_available_earnings": MessageLookupByLibrary.simpleMessage(
+          "ගෙවීම් තහනම් සහ වෙන්කර තැබීම්වලින් පසු ලබා ගත හැක"),
     };
 
 final messageLookup = MessageLookup();
