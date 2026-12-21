@@ -1,0 +1,132 @@
+"""Single-worker, outbound-only VK catalogue preparation for Kyron Play Test."""
+import argparse
+import asyncio
+from getpass import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.request import Request, build_opener
+
+from telethon import TelegramClient, errors
+from telethon.tl.types import InputMessagesFilterMusic
+from vk_music import BOT, NoRedirect, clip, publish, validate, validate_grant
+
+
+def poll(report):
+    origin = os.environ['KYRON_VK_API']
+    token = os.environ['KYRON_VK_WORKER_TOKEN']
+    if not re.fullmatch(r'https://[a-zA-Z0-9.-]+', origin) or len(token) < 32:
+        raise ValueError('Invalid worker configuration')
+    req = Request(origin + '/internal/vk/poll', data=json.dumps(report).encode(),
+                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+    with build_opener(NoRedirect()).open(req, timeout=15) as response:
+        return json.loads(response.read(16384))['job']
+
+
+async def find_document(client, bot, grant):
+    if getattr(bot, 'noforwards', False):
+        return None
+    query = grant['title'] + ' ' + grant['artist']
+    try:
+        results = await client.inline_query(bot, query) if bot.bot_inline_placeholder else []
+    except (errors.BotInlineDisabledError, errors.BotResponseTimeoutError, asyncio.TimeoutError):
+        results = []
+    for result in results:
+        doc = result.document
+        if doc and str(doc.id) == grant['documentId']:
+            return doc
+    async for msg in client.iter_messages(bot, filter=InputMessagesFilterMusic,
+                                          search=grant['title'], limit=30):
+        if (msg.sender_id == bot.id and not msg.noforwards and msg.audio
+                and str(msg.audio.id) == grant['documentId']):
+            return msg.audio
+    return None
+
+
+async def prepare(client, bot, grant, directory):
+    # Reject invalid permissions before any Telegram query.
+    validate_grant(grant)
+    receipt = directory / f"clip-{grant['id']}.json"
+    if receipt.exists():
+        saved = json.loads(receipt.read_text())
+        if saved['documentId'] != grant['documentId'] or saved['host'] != os.environ['KYRON_VK_HOST']:
+            raise ValueError('Immutable track or storage host changed')
+        return saved
+    doc = await find_document(client, bot, grant)
+    if not doc:
+        return {}
+    validate(grant, doc)
+    raw = await client.download_media(doc, file=bytes)
+    if not raw or len(raw) != doc.size:
+        raise ValueError('Truncated recording')
+    audio = await asyncio.to_thread(clip, raw)
+    validate(grant, doc)
+    row = dict(id=grant['id'], documentId=grant['documentId'], host=os.environ['KYRON_VK_HOST'],
+               bytes=len(audio), sha256=hashlib.sha256(audio).hexdigest())
+    await asyncio.to_thread(publish, row, audio)
+    temp = receipt.with_suffix('.tmp')
+    temp.write_text(json.dumps(row))
+    temp.replace(receipt)
+    return row
+
+
+async def run(login):
+    os.umask(0o077)
+    directory = Path.home() / '.kyron-vk'
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if directory.is_symlink() or directory.stat().st_mode & 0o077:
+        raise PermissionError('Worker directory must be private')
+    client = TelegramClient(str(directory / 'telegram'), int(os.environ['TG_API_ID']),
+                            os.environ['TG_API_HASH'], flood_sleep_threshold=0)
+    await client.connect()
+    try:
+        if login and not await client.is_user_authorized():
+            if not sys.stdin.isatty():
+                raise RuntimeError('Sign in only from a private terminal')
+            phone = getpass('Alt account phone including country code: ')
+            await client.send_code_request(phone)
+            try:
+                await client.sign_in(phone, getpass('Code from Telegram: '))
+            except errors.SessionPasswordNeededError:
+                await client.sign_in(password=getpass('Telegram two-step password: '))
+        if not await client.is_user_authorized():
+            raise RuntimeError('Run --login locally first')
+        bot = await client.get_entity(BOT)
+        if not bot.bot or bot.username.lower() != BOT:
+            raise RuntimeError('Unexpected Telegram identity')
+        pin = directory / 'bot-id'
+        if pin.exists() and pin.read_text() != str(bot.id):
+            raise RuntimeError('Bot identity changed')
+        if login:
+            pin.write_text(str(bot.id))
+            print('Local session ready. Inline search advertised:', bool(bot.bot_inline_placeholder))
+            return
+        if not pin.exists():
+            raise RuntimeError('Missing pinned bot identity')
+        report = {}
+        while True:
+            try:
+                job = await asyncio.to_thread(poll, report)
+                report = {}
+                if job:
+                    report = await asyncio.wait_for(prepare(client, bot, job, directory), 180)
+                    print('Clip prepared' if report else 'No matching recording', flush=True)
+                await asyncio.sleep(5 if job else 15)
+            except errors.FloodWaitError as wait:
+                await asyncio.sleep(wait.seconds + 1)
+            except errors.UnauthorizedError:
+                raise RuntimeError('Renew local session') from None
+            except Exception as exc:
+                print('Worker retry:', type(exc).__name__, flush=True)
+                await asyncio.sleep(30)
+    finally:
+        await client.disconnect()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--login', action='store_true')
+    asyncio.run(run(parser.parse_args().login))

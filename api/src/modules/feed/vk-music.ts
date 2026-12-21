@@ -15,7 +15,24 @@ function config() {
   return { host, key };
 }
 
-export function vkTracks(): HostedTrack[] {
+type Job = {
+  id: number;
+  title: string;
+  artist: string;
+  credit: string;
+  documentId: string;
+  licenseId: string;
+  expiresAtMs: number;
+  worldwideInteractive: true;
+};
+const ready = new Map<
+  number,
+  { documentId: string; sha256: string; bytes: number }
+>();
+const retry = new Map<number, number>();
+let priority: number | undefined;
+
+export function vkTracks(pending?: Job[]): HostedTrack[] {
   if (!config()) return [];
   const disabled = (process.env.KYRON_DISABLED_TRACKS ?? '')
     .split(',')
@@ -27,13 +44,12 @@ export function vkTracks(): HostedTrack[] {
     const seen = new Set<number>();
     for (const item of rows as unknown[]) {
       if (!item || typeof item !== 'object') continue;
+      let { sha256, bytes } = item as Record<string, unknown>;
       const {
         id,
         title,
         artist,
         credit,
-        sha256,
-        bytes,
         expiresAtMs,
         licenseId,
         worldwideInteractive,
@@ -52,12 +68,13 @@ export function vkTracks(): HostedTrack[] {
         typeof expiresAtMs !== 'number' ||
         !Number.isSafeInteger(expiresAtMs) ||
         expiresAtMs <= Date.now() + 120000 ||
-        typeof sha256 !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(sha256) ||
-        typeof bytes !== 'number' ||
-        !Number.isInteger(bytes) ||
-        bytes < 1 ||
-        bytes > 8388608 ||
+        (sha256 !== undefined &&
+          (typeof sha256 !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(sha256) ||
+            typeof bytes !== 'number' ||
+            !Number.isInteger(bytes) ||
+            bytes < 1 ||
+            bytes > 8388608)) ||
         typeof title !== 'string' ||
         !title.trim() ||
         title.length > 150 ||
@@ -69,17 +86,39 @@ export function vkTracks(): HostedTrack[] {
         credit.length > 500
       )
         continue;
-      if (seen.has(id)) return [];
+      if (seen.has(id)) {
+        if (pending) pending.length = 0;
+        return [];
+      }
       seen.add(id);
       if (disabled.includes(String(id)) || disabled.includes('vk:' + id))
         continue;
+      if (sha256 === undefined) {
+        const cached = ready.get(id);
+        if (!cached || cached.documentId !== documentId) {
+          pending?.push({
+            id,
+            title,
+            artist,
+            credit,
+            documentId,
+            licenseId,
+            expiresAtMs,
+            worldwideInteractive: true,
+          });
+          continue;
+        }
+        sha256 = cached.sha256;
+        bytes = cached.bytes;
+      }
+      if (typeof bytes !== 'number' || typeof sha256 !== 'string') continue;
       tracks.push({
+        sha256,
+        bytes,
         id,
         title,
         artist,
         credit,
-        sha256,
-        bytes,
         limit: 30,
         provider: 'vk',
         url: '',
@@ -93,11 +132,55 @@ export function vkTracks(): HostedTrack[] {
   }
 }
 
+// One single-process API and one worker. The worker replays persistent receipts after restart.
+export function pollVk(report: unknown) {
+  const pending: Job[] = [];
+  vkTracks(pending);
+  if (report && typeof report === 'object') {
+    const r = report as Record<string, unknown>;
+    const index = pending.findIndex(
+      (j) => j.id === r.id && j.documentId === r.documentId,
+    );
+    if (
+      index >= 0 &&
+      typeof r.sha256 === 'string' &&
+      /^[a-f0-9]{64}$/.test(r.sha256) &&
+      typeof r.bytes === 'number' &&
+      Number.isInteger(r.bytes) &&
+      r.bytes > 0 &&
+      r.bytes <= 8388608
+    ) {
+      const [j] = pending.splice(index, 1);
+      ready.set(j.id, {
+        documentId: j.documentId,
+        sha256: r.sha256,
+        bytes: r.bytes,
+      });
+      retry.delete(j.id);
+    }
+  }
+  const due = pending.filter((j) => (retry.get(j.id) ?? 0) <= Date.now());
+  const job = due.find((j) => j.id === priority) ?? due[0];
+  if (job) {
+    retry.set(job.id, Date.now() + 300000);
+    if (priority === job.id) priority = undefined;
+  }
+  return { job: job ?? null };
+}
+
 export const vkProvider: MusicProvider = {
   search(term) {
     const q = term.trim().toLowerCase();
+    const pending: Job[] = [];
+    const tracks = vkTracks(pending);
+    if (q.length >= 2) {
+      const match = pending.find((t) =>
+        (t.title + ' ' + t.artist).toLowerCase().includes(q),
+      );
+      if (match) priority = match.id;
+    }
     return Promise.resolve(
-      vkTracks()
+      tracks
         .filter((t) => (t.title + ' ' + t.artist).toLowerCase().includes(q))
         .slice(0, 25),
     );

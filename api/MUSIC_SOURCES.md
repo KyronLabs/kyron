@@ -20,34 +20,58 @@ synchronizedDisplay (true) and lrc (ordered [00:ss.cc] lines). Only provision
 verified worldwide display rights. Missing or expired entries grant no new lyrics.
 This local adapter does not connect to an external lyrics vendor.
 
-## VK Music Bot operator bridge
+## Automatic VK Music Bot worker
 
-This is an opt-in import workflow. No listener query or Telegram session is sent to
-Kyron. Search runs over the reviewed catalogue. A Telegram result alone does not
-grant permission to publish a clip.
+Use one Play Test API process and one trusted always-on worker. The worker connects
+outbound over HTTPS. Its Telegram account is separate from Kyron users. No Telegram
+login, password, code or session belongs in chat, the API, CI, or the APK.
 
-1. On a trusted operator machine install FFmpeg and Telethon==1.42.0. Supply
-   TG_API_ID, TG_API_HASH, VK_OPERATOR_SESSION (Telethon StringSession) and
-   VK_BOT_ID (independently verified numeric ID for @vkmusic_bot) via a secret
-   manager. Never put a Telegram session in the app, CI or Kyron API.
-2. Run python scripts/vk_music.py --search "title" for existing audio messages.
-   Optional --inline "title" sends the search to Telegram if supported. Choose a
-   result in Telegram first. The importer reads audio received from the pinned bot.
-3. For a recording approved for redistribution, synchronization with posts, editing,
-   playback and scratching worldwide, prepare local grant JSON with messageId (integer),
-   documentId (string), immutable id (1000–99999999), title, artist, credit,
-   licenseId, expiresAtMs and worldwideInteractive set to true. Never reuse IDs.
-   Run python scripts/vk_music.py --grant grant.json for an in-memory conversion check.
-4. Use a dedicated external Supabase project with a private kyron-vinyl bucket.
-   Supply KYRON_VK_HOST (project hostname only) and an upload-only KYRON_VK_UPLOAD_KEY
-   to the operator. Add --upload to store the authorized 60-second clip once.
-   Use separate credentials for playback signing. Do not enable public bucket access.
-5. Set the API's KYRON_VK_CATALOGUE to a JSON array of the returned upload rows,
-   KYRON_VK_STORAGE_KEY to the server-only signing credential, KYRON_VK_HOST to
-   the same host and KYRON_VK_MUSIC=true. Enable one music mode. Compile Android
-   with --dart-define=KYRON_VK_HOST=<project-ref>.supabase.co. No keys go in Flutter.
-   Selection format is v6:<id>:<offset>:<lyrics flag>. Optional synchronized grants
-   use v6:<id> in KYRON_SYNCED_LYRICS, timed relative to the start of the clip.
-6. Revoke with KYRON_DISABLED_TRACKS=vk:1001 or disable the provider. Existing
-   links last up to 90 seconds. Remove the object for urgent takedowns. Playback
-   already buffered in memory cannot be recalled.
+### Private setup
+
+1. Use a dedicated Telegram account. Obtain application credentials through
+   https://my.telegram.org/apps and set TG_API_ID and TG_API_HASH privately on
+   the worker. Install Python 3.11+, FFmpeg and Telethon==1.45.0.
+2. In a private local terminal run python scripts/vk_worker.py --login. Enter the
+   phone number, code and optional two-step password at the hidden prompts.
+   The worker pins the bot identity and reports whether inline search is advertised.
+   Keep ~/.kyron-vk private and persistent. Its Telegram session gives account access.
+   Revoke it from Telegram Settings → Devices if the host is lost. Sign in again
+   only if the session expires or is revoked.
+3. Use a dedicated private Supabase bucket kyron-vinyl. Set KYRON_VK_HOST to the
+   same project hostname on the worker, API and Flutter build (via --dart-define).
+   Supply KYRON_VK_UPLOAD_KEY only to the worker and KYRON_VK_STORAGE_KEY only
+   to the API. Use separate scoped credentials. Set KYRON_VK_API on the worker
+   to the HTTPS API origin without a trailing slash. Supply a shared, randomly
+   generated KYRON_VK_WORKER_TOKEN of at least 32 characters to worker and API.
+4. Set KYRON_VK_MUSIC=true and exactly one music mode on the API. Set
+   KYRON_VK_CATALOGUE to the JSON array from the approved rights inventory.
+   Each row needs immutable integer id (1000–99999999), Telegram documentId
+   (decimal string), title, artist, credit, licenseId, expiresAtMs and
+   worldwideInteractive=true. Only provision recordings cleared for copying,
+   hosting, synchronization with posts, editing, scratching and worldwide playback.
+   Existing prepared rows may include sha256 and bytes. Omit both to enqueue
+   automatic preparation. No messageId or per-track command is required.
+5. Run python scripts/vk_worker.py under a supervisor using the same OS account
+   and home directory as setup. Run tests with cd scripts and python -m unittest
+   test_vk_worker. Never expose the worker directory or put it in source control.
+
+### Behavior and limits
+
+The worker polls POST /internal/vk/poll. Searches prioritize pending approved
+matches. The worker also prepares the inventory in the background. Only catalogue
+titles and artists are queried. No listener terms are sent to Telegram.
+Inline results must expose the exact approved Telegram document. If inline mode
+is unavailable, only previously received unprotected audio from the pinned bot
+is eligible. No chat messages are sent or buttons clicked. Unsupported results
+remain unavailable and retry after five minutes. Telegram flood waits take priority.
+
+Only successfully uploaded clips become searchable. Repeat a search after a cold
+import. The API queue is in memory and repopulates from worker receipts after an
+API restart. Keep receipts with the storage project. A lost receipt after upload
+can require storage reconciliation because overwrites are disabled. This pilot
+supports 250 inventory entries and does not discover or grant licensing rights.
+
+The API issues 90-second signed links. v6:<id>:<offset>:<lyrics flag> is stored
+on the post. Independent lyric grants use v6:<id> in KYRON_SYNCED_LYRICS.
+Revoke via KYRON_DISABLED_TRACKS=vk:1001 or disable the provider. Delete objects
+for urgent takedowns. Already buffered playback cannot be recalled.

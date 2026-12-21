@@ -13,16 +13,22 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 BOT = 'vkmusic_bot'
 
 
-def validate(grant, document):
+def validate_grant(grant):
     if not (grant.get('worldwideInteractive') is True and
             isinstance(grant.get('licenseId'), str) and grant['licenseId'].strip() and
             type(grant.get('expiresAtMs')) is int and grant['expiresAtMs'] > time.time()*1000+120000 and
             type(grant.get('id')) is int and 1000 <= grant['id'] <= 99999999 and
-            grant.get('documentId') == str(document.id) and
-            document.mime_type == 'audio/mpeg' and 0 < document.size <= 32*1024*1024 and
+            isinstance(grant.get('documentId'), str) and re.fullmatch(r'[0-9]{1,20}', grant['documentId']) and
             all(isinstance(grant.get(k), str) and 0 < len(grant[k].strip()) <= n
                 for k, n in [('title', 150), ('artist', 150), ('credit', 500)])):
         raise ValueError('Missing rights, mismatched document or unsupported recording')
+
+
+def validate(grant, document):
+    validate_grant(grant)
+    if (grant['documentId'] != str(document.id) or document.mime_type != 'audio/mpeg'
+            or not 0 < document.size <= 32*1024*1024):
+        raise ValueError('Mismatched or unsupported recording')
 
 
 def clip(audio):
