@@ -1,4 +1,7 @@
+import { licensedLyrics } from './lyrics-provider';
+import { duruTrack } from './duru-music';
 import { recordings } from './recordings';
+import { commonsMusic } from './commons-music';
 import { BadRequestException } from '@nestjs/common';
 
 export const musicCatalog = [
@@ -25,16 +28,43 @@ export function availableMusic() {
   );
 }
 
-export function remoteMusic() {
+export function remoteMusicEnabled() {
   const live = process.env.KYRON_MUSIC_CATALOGUE === 'true';
   const preview = process.env.KYRON_MUSIC_PREVIEW === 'true';
-  if (live === preview) return [];
-  const removed = (process.env.KYRON_DISABLED_TRACKS ?? '').split(',');
-  return recordings.filter((song) => !removed.includes(String(song.id)));
+  return live !== preview;
 }
 
-export function checkMusic(value?: string) {
+export function remoteMusic() {
+  if (!remoteMusicEnabled()) return [];
+  const removed = (process.env.KYRON_DISABLED_TRACKS ?? '').split(',');
+  return recordings
+    .filter((song) => !removed.includes(String(song.id)))
+    .map((song) => {
+      const lrc = licensedLyrics.resolve('v3:' + song.id);
+      return { ...song, lrc, lyrics: Boolean(lrc) };
+    });
+}
+
+async function checkCommonsMusic(value: string) {
+  if (!remoteMusicEnabled()) {
+    throw new BadRequestException('Invalid music attachment.');
+  }
+  const parts = /^v4:([1-9][0-9]{2,9}):([0-9]|[12][0-9]|30)$/.exec(value);
+  const track = parts ? await commonsMusic(parts[1]) : null;
+  if (!parts || !track || Number(parts[2]) > track.limit) {
+    throw new BadRequestException('Invalid music attachment.');
+  }
+}
+
+export function checkMusic(value?: string): void | Promise<void> {
   if (value == null) return;
+  if (value.startsWith('v5:')) {
+    const match = /^v5:(11[5-9]|12[0-4]):([0-9]|[12][0-9]|30)$/.exec(value);
+    if (!remoteMusicEnabled() || !match || !duruTrack(match[1]))
+      throw new BadRequestException('Invalid music attachment.');
+    return;
+  }
+  if (value.startsWith('v4:')) return checkCommonsMusic(value);
   if (value.startsWith('v3:')) {
     const parts = /^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$/.exec(
       value,

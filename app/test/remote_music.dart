@@ -1,3 +1,4 @@
+import 'package:kyron_app/services/music_delivery.dart';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,65 @@ import 'package:kyron_app/widgets/vinyl_preview.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 void main() {
+  test('hosted audio only accepts bounded, pinned files on the registered host',
+      () {
+    final row = <String, dynamic>{
+      'provider': 'commons',
+      'sha1': 'b' * 40,
+      'bytes': 1024,
+      'url': 'https://upload.wikimedia.org/wikipedia/commons/a/ab/test.ogg'
+    };
+    expect(MusicDelivery.parse(row), isNotNull);
+    for (final change in [
+      {'provider': 'archive'},
+      {'bytes': 8388609},
+      {'sha1': ''},
+      {
+        'url':
+            'https://upload.wikimedia.org.example.org/wikipedia/commons/x.ogg'
+      },
+      {'url': 'https://user@upload.wikimedia.org/wikipedia/commons/x.ogg'}
+    ]) {
+      expect(MusicDelivery.parse({...row, ...change}), isNull);
+    }
+  });
+  testWidgets(
+      'a saved Commons attachment never resolves as a local song with the same ID',
+      (tester) async {
+    VisibilityDetectorController.instance.updateInterval = Duration.zero;
+    final api = ApiClient()..dio.interceptors.clear();
+    final paths = <String>[];
+    api.dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      paths.add(request.path);
+      handler.resolve(Response<dynamic>(
+          requestOptions: request,
+          statusCode: 200,
+          data: <String, dynamic>{
+            'provider': 'commons',
+            'id': 101,
+            'title': 'Hosted recording',
+            'artist': 'Artist',
+            'credit': 'Credit',
+            'waveform': '',
+            'lrc': '',
+            'limit': 0
+          }));
+    }));
+    await tester.pumpWidget(ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(api)],
+        child: MaterialApp(
+            home: Scaffold(
+                body: VinylPreview(
+                    clip: const MusicClip(101, provider: MusicProvider.commons),
+                    onChanged: (_) {})))));
+    await tester.pumpAndSettle();
+    expect(paths, ['/feed/music/providers/commons/101']);
+    expect(find.text('Hosted recording'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('preview shows loading then tracks playback and pause',
       (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

@@ -1,3 +1,4 @@
+import '../services/music_delivery.dart';
 import 'package:dio/dio.dart';
 import '../models/lyric_timeline.dart';
 import 'dart:ui' as ui;
@@ -41,7 +42,7 @@ TextStyle _artistStyle(BuildContext context) => TextStyle(
 
 class _ServerSong extends PreviewSong {
   _ServerSong(this.keyId, String title, this.artist, this.credit, this.bars,
-      this.timing)
+      this.timing, {this.provider, this.limit = 30})
       : super(keyId, title, Colors.primaries[keyId % Colors.primaries.length],
             const []);
   final int keyId;
@@ -51,8 +52,43 @@ class _ServerSong extends PreviewSong {
   final String bars;
   @override
   final LyricTimeline? timing;
+  final MusicProvider? provider;
   @override
-  int get limit => 30;
+  final int limit;
+}
+
+_ServerSong? _serverSong(Map row) {
+  final id = row['id'];
+  if (id is! int || id < 100 || id > 9999999999) return null;
+  final bars = row['waveform'];
+  if (bars is! String ||
+      (bars.isNotEmpty && !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))) {
+    return null;
+  }
+  final provider = MusicProvider.named(row['provider']);
+  final hosted = provider != null;
+  if (!hosted && (row['provider'] != null || id > 99999999 || bars.isEmpty))
+    return null;
+  final limit = row['limit'];
+  if (hosted && (limit is! int || limit < 0 || limit > 30)) return null;
+  final lrc = row['lrc'];
+  if (hosted && lrc is String && lrc.isNotEmpty) return null;
+  LyricTimeline? timeline;
+  if (lrc is String && lrc.isNotEmpty) {
+    try {
+      timeline = LyricTimeline.lrc(lrc, 60000);
+    } on FormatException {
+      timeline = null;
+    }
+  }
+  if (row['title'] is! String ||
+      row['artist'] is! String ||
+      row['credit'] is! String) {
+    return null;
+  }
+  return _ServerSong(
+      id, row['title'], row['artist'], row['credit'], bars, timeline,
+      provider: provider, limit: hosted ? (limit as int) : 30);
 }
 
 final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
@@ -67,28 +103,28 @@ final _catalogue = FutureProvider<List<PreviewSong>>((ref) async {
         id < PreviewSong.songs.length &&
         (!MusicClip.catalogue || id == 4)) {
       result.add(PreviewSong.songs[id]);
-    } else if (id >= 100 && id < 100000000) {
-      final bars = row['waveform'];
-      if (bars is! String || !RegExp(r'^[0-9a-f]{100}$').hasMatch(bars))
-        continue;
-      final lrc = row['lrc'];
-      LyricTimeline? timeline;
-      if (lrc is String && lrc.isNotEmpty) {
-        try {
-          timeline = LyricTimeline.lrc(lrc, 60000);
-        } on FormatException {
-          timeline = null;
-        }
-      }
-      if (row['title'] is String &&
-          row['artist'] is String &&
-          row['credit'] is String) {
-        result.add(_ServerSong(
-            id, row['title'], row['artist'], row['credit'], bars, timeline));
-      }
+    } else {
+      final song = _serverSong(row);
+      if (song != null) result.add(song);
     }
   }
   return result;
+});
+
+final _remoteSong = FutureProvider.autoDispose
+    .family<PreviewSong?, (MusicProvider, int)>((ref, key) async {
+  final (provider, id) = key;
+  final api = ref.watch(apiClientProvider);
+  try {
+    final res =
+        await api.dio.get<Map<String, dynamic>>('${provider.endpoint}/$id');
+    final song = _serverSong(res.data ?? <String, dynamic>{});
+    return song != null && song.provider == provider && song.id == id
+        ? song
+        : null;
+  } catch (_) {
+    return null;
+  }
 });
 
 class PreviewSong {
@@ -104,6 +140,9 @@ class PreviewSong {
       : id < 2
           ? 'Kyron'
           : 'Kevin MacLeod';
+  MusicProvider? get provider => null;
+  bool get hosted => provider != null;
+  String get identity => hosted ? '${provider!.name}:$id' : id.toString();
   bool matches(String q) => '$title $artist'.toLowerCase().contains(q);
   int get limit => MusicClip.limits[id];
   static const songs = [
@@ -142,6 +181,35 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
     builder: (_) => _MusicPicker(
       load: () =>
           scope?.refresh(_catalogue.future) ?? Future.value(PreviewSong.songs),
+      discover: scope == null
+          ? null
+          : (term, cancel) async {
+              var failures = 0;
+              final groups =
+                  await Future.wait(MusicProvider.values.map((provider) async {
+                try {
+                  final response = await scope
+                      .read(apiClientProvider)
+                      .dio
+                      .get<List<dynamic>>(provider.endpoint,
+                          queryParameters: {'q': term}, cancelToken: cancel);
+                  return (response.data ?? [])
+                      .whereType<Map>()
+                      .map(_serverSong)
+                      .whereType<_ServerSong>()
+                      .where((s) => s.provider == provider)
+                      .toList();
+                } on DioException {
+                  if (cancel.isCancelled) rethrow;
+                  failures++;
+                  return <_ServerSong>[];
+                }
+              }));
+              if (failures == MusicProvider.values.length) {
+                throw StateError('Online music unavailable');
+              }
+              return groups.expand((g) => g).toList();
+            },
       historyKey: bundled
           ? 'music.demo'
           : user == null
@@ -152,9 +220,11 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
 }
 
 class _MusicPicker extends StatefulWidget {
-  const _MusicPicker({required this.load, required this.historyKey});
+  const _MusicPicker(
+      {required this.load, required this.historyKey, required this.discover});
   final Future<List<PreviewSong>> Function() load;
   final String? historyKey;
+  final Future<List<PreviewSong>> Function(String, CancelToken)? discover;
 
   @override
   State<_MusicPicker> createState() => _MusicPickerState();
@@ -165,32 +235,99 @@ class _MusicPickerState extends State<_MusicPicker> {
   late Future<List<PreviewSong>> _songs = widget.load();
   bool _recent = false;
   List<String> _ids = const [];
+  final _found = <String, PreviewSong>{};
+  List<PreviewSong> _results = const [];
+  CancelToken? _request;
+  Timer? _delay;
+  String? _term;
+  bool _busy = false, _unavailable = false;
+  void _lookup() {
+    final load = widget.discover;
+    final term = _search.text.trim().toLowerCase();
+    if (_recent || load == null || term == _term) return;
+    _term = term;
+    _delay?.cancel();
+    _request?.cancel();
+    final token = CancelToken();
+    _request = token;
+    setState(() {
+      _busy = term.isEmpty || term.length >= 2;
+      _unavailable = false;
+      _results = const [];
+    });
+    if (!_busy) return;
+    _delay = Timer(Duration(milliseconds: term.isEmpty ? 0 : 400), () async {
+      try {
+        final rows = await load(term, token);
+        if (!mounted || token.isCancelled) return;
+        setState(() {
+          _results = rows;
+          for (final song in rows) {
+            if (_ids.contains(song.identity)) _found[song.identity] = song;
+          }
+          _busy = false;
+        });
+      } catch (_) {
+        if (mounted && !token.isCancelled)
+          setState(() {
+            _busy = false;
+            _unavailable = true;
+          });
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _search.addListener(_lookup);
+    _lookup();
     unawaited(_history());
   }
 
-  Future<void> _history([int? selection]) async {
+  Future<void> _history([String? selection]) async {
     final key = widget.historyKey;
     if (key == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final ids = prefs.getStringList(key) ?? [];
       if (selection != null) {
-        final updated = {'$selection', ...ids};
+        final updated = {selection, ...ids};
         await prefs.setStringList(key, updated.take(30).toList());
       } else if (mounted) {
         setState(() => _ids = ids);
+        await _restoreRecent();
       }
     } catch (_) {
       // History is optional. A storage failure must never block attaching music.
     }
   }
 
+  bool _restoring = false;
+  Future<void> _restoreRecent() async {
+    if (_restoring || !_recent || widget.discover == null) return;
+    _restoring = true;
+    try {
+      for (final key in _ids.take(30)) {
+        if (!mounted || !_recent) return;
+        final parts = key.split(':');
+        if (parts.length != 2 || _found.containsKey(key)) continue;
+        final provider = MusicProvider.named(parts.first);
+        final id = int.tryParse(parts.last);
+        if (provider == null || id == null) continue;
+        final result = await ProviderScope.containerOf(context, listen: false)
+            .read(_remoteSong((provider, id)).future);
+        if (mounted && result != null) setState(() => _found[key] = result);
+      }
+    } finally {
+      _restoring = false;
+    }
+  }
+
   @override
   void dispose() {
+    _delay?.cancel();
+    _request?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -214,12 +351,18 @@ class _MusicPickerState extends State<_MusicPicker> {
                 ListChip(
                     label: 'All songs',
                     selected: !_recent,
-                    onTap: () => setState(() => _recent = false)),
+                    onTap: () {
+                      setState(() => _recent = false);
+                      _lookup();
+                    }),
                 const SizedBox(width: SpacingTokens.space8),
                 ListChip(
                     label: 'Recently used',
                     selected: _recent,
-                    onTap: () => setState(() => _recent = true)),
+                    onTap: () {
+                      setState(() => _recent = true);
+                      unawaited(_restoreRecent());
+                    }),
               ]),
               const SizedBox(height: SpacingTokens.space8),
               const RuleLine(),
@@ -236,13 +379,14 @@ class _MusicPickerState extends State<_MusicPicker> {
                                 ? const <PreviewSong>[]
                                 : PreviewSong.songs);
                         final byId = {
-                          for (final song in songs) song.id.toString(): song
+                          ..._found,
+                          for (final song in songs) song.identity: song
                         };
                         final source = _recent
                             ? _ids
                                 .map((id) => byId[id])
                                 .whereType<PreviewSong>()
-                            : songs;
+                            : [...songs, ..._results];
                         return Column(children: [
                           if (snapshot.hasError)
                             TextButton(
@@ -251,15 +395,31 @@ class _MusicPickerState extends State<_MusicPicker> {
                                 child: Text(MusicClip.catalogue
                                     ? 'Music unavailable · Retry'
                                     : 'Showing downloaded songs · Retry')),
-                          if (songs.isNotEmpty || !snapshot.hasError)
+                          if (_unavailable && !_recent)
+                            TextButton(
+                                onPressed: () {
+                                  _term = null;
+                                  _lookup();
+                                },
+                                child: const Text(
+                                    'Online music unavailable · Retry')),
+                          if (songs.isNotEmpty ||
+                              !snapshot.hasError ||
+                              _results.isNotEmpty ||
+                              _found.isNotEmpty)
                             Expanded(
                                 child: ValueListenableBuilder<TextEditingValue>(
                                     valueListenable: _search,
                                     builder: (context, value, _) {
                                       final q = value.text.trim().toLowerCase();
                                       final matches = source
-                                          .where((song) => song.matches(q))
+                                          .where((song) =>
+                                              song.matches(q) ||
+                                              (!_recent && song.hosted))
                                           .toList();
+                                      if (matches.isEmpty && _busy && !_recent)
+                                        return const Center(
+                                            child: CircularProgressIndicator());
                                       if (matches.isEmpty)
                                         return Center(
                                             child: Text(_recent && q.isEmpty
@@ -274,7 +434,7 @@ class _MusicPickerState extends State<_MusicPicker> {
                                           itemBuilder: (context, index) {
                                             final song = matches[index];
                                             return ListTile(
-                                              key: ValueKey(song.id),
+                                              key: ValueKey(song.identity),
                                               leading: _Sleeve(song, 44),
                                               title: Text(song.title,
                                                   style: _titleStyle,
@@ -297,13 +457,15 @@ class _MusicPickerState extends State<_MusicPicker> {
                                                                   .textTheme
                                                                   .labelSmall),
                                                     VinylPreview(
-                                                        clip:
-                                                            MusicClip(song.id),
+                                                        clip: MusicClip(song.id,
+                                                            provider:
+                                                                song.provider),
                                                         resolved: song,
                                                         listenOnly: true),
                                                   ]),
                                               onTap: () {
-                                                unawaited(_history(song.id));
+                                                unawaited(
+                                                    _history(song.identity));
                                                 Navigator.pop(context, song);
                                               },
                                             );
@@ -359,7 +521,7 @@ class _Artwork extends CustomPainter {
 
   @override
   void paint(Canvas c, Size size) =>
-      _cached(c, size, "cover-${song.id}", _draw);
+      _cached(c, size, "cover-${song.identity}", _draw);
   void _draw(Canvas c, Size size) {
     final s = size.width;
     final paper = Path.combine(
@@ -650,6 +812,25 @@ class _VinylPreviewState extends State<VinylPreview>
     try {
       final api = ProviderScope.containerOf(context, listen: false)
           .read(apiClientProvider);
+      if (widget.clip.provider != null) {
+        final id = widget.clip.track;
+        final res = await api.dio.get<Map<String, dynamic>>(
+            '${widget.clip.provider!.endpoint}/$id',
+            cancelToken: cancel);
+        final row = res.data ?? <String, dynamic>{};
+        final track = _serverSong(row);
+        final delivery = MusicDelivery.parse(row);
+        if (track == null ||
+            track.provider != widget.clip.provider ||
+            track.id != id ||
+            track.limit < offset ||
+            delivery == null) throw const FormatException();
+        final bytes = await delivery.fetch(cancel);
+        if (!mounted || owner != this || cancel.isCancelled) return;
+        await _audio.invokeMethod<void>('encoded', bytes);
+        if (mounted && owner == this && !cancel.isCancelled) _watch();
+        return;
+      }
       final response = await api.dio.get<List<int>>(
           '/feed/music/${widget.song.id}/audio',
           options: Options(
@@ -745,8 +926,8 @@ class _VinylPreviewState extends State<VinylPreview>
   }
 
   void change(int seconds, bool show) {
-    widget.onChanged
-        ?.call(MusicClip(widget.song.id, offset: seconds, lyrics: show));
+    widget.onChanged?.call(MusicClip(widget.song.id,
+        offset: seconds, lyrics: show, provider: widget.song.provider));
   }
 
   Future<void> poll() async {
@@ -845,23 +1026,37 @@ class _VinylPreviewState extends State<VinylPreview>
   Widget build(BuildContext context) {
     if (widget.clip.remote && widget.resolved == null) {
       return Consumer(builder: (context, ref, _) {
-        final catalog = ref.watch(_catalogue);
-        final song = catalog.asData?.value
-            .where((s) => s.id == widget.clip.track)
-            .firstOrNull;
-        if (song == null) {
-          if (catalog.isLoading) return const SizedBox(height: 48);
-          return TextButton(
-              onPressed: () => ref.invalidate(_catalogue),
-              child: const Text('Music unavailable · Retry'));
-        }
-        return VinylPreview(
-            key: ValueKey(song.id),
+        Widget preview(PreviewSong resolved) => VinylPreview(
+            key: ValueKey(resolved.identity),
             clip: widget.clip,
             autoplay: widget.autoplay,
             listenOnly: widget.listenOnly,
             onChanged: widget.onChanged,
-            resolved: song);
+            resolved: resolved);
+        if (widget.clip.provider != null) {
+          final result = ref
+              .watch(_remoteSong((widget.clip.provider!, widget.clip.track)));
+          final song = result.asData?.value;
+          if (song != null && offset <= song.limit) return preview(song);
+          if (result.isLoading) return const SizedBox(height: 48);
+        } else {
+          final catalog = ref.watch(_catalogue);
+          final song = catalog.asData?.value
+              .where((s) => s.id == widget.clip.track)
+              .firstOrNull;
+          if (song != null) return preview(song);
+          if (catalog.isLoading) return const SizedBox(height: 48);
+        }
+        return TextButton(
+            onPressed: () {
+              if (widget.clip.provider != null) {
+                ref.invalidate(
+                    _remoteSong((widget.clip.provider!, widget.clip.track)));
+              } else {
+                ref.invalidate(_catalogue);
+              }
+            },
+            child: const Text('Music unavailable · Retry'));
       });
     }
     final song = widget.song;
@@ -1083,7 +1278,7 @@ class _VinylPreviewState extends State<VinylPreview>
                             tooltip: 'Remove music',
                             icon: const Icon(Iconsax.close_circle_copy)),
                       ]),
-                    if (widget.onChanged != null)
+                    if (widget.onChanged != null && song.limit > 0)
                       Column(children: [
                         Text(
                             'Clip  ${_clock(offset)} – ${_clock(offset + 30)}'),
@@ -1098,8 +1293,11 @@ class _VinylPreviewState extends State<VinylPreview>
                                       painter: _Wave(
                                           song, offset, scheme.onSurface)))),
                           Slider(
-                            activeColor: Colors.transparent,
-                            inactiveColor: Colors.transparent,
+                            activeColor: song.hosted
+                                ? scheme.primary
+                                : Colors.transparent,
+                            inactiveColor:
+                                song.hosted ? null : Colors.transparent,
                             thumbColor: scheme.onSurface,
                             value: offset.toDouble(),
                             max: song.limit.toDouble(),
@@ -1283,11 +1481,12 @@ class _Wave extends CustomPainter {
   ];
   @override
   void paint(Canvas canvas, Size size) {
+    final bars =
+        song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
+    if (bars.isEmpty) return;
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = size.width / 160;
-    final bars =
-        song is _ServerSong ? (song as _ServerSong).bars : levels[song.id];
     for (int i = 0; i < bars.length; i++) {
       final t = (i + .5) / bars.length;
       final time = t * (song.limit + 30);
