@@ -102,16 +102,18 @@ export function duruTrack(id: string): HostedTrack | null {
 }
 
 export const duruProvider: MusicProvider = {
-  async resolve(id) {
-    return duruTrack(id);
+  resolve(id) {
+    return Promise.resolve(duruTrack(id));
   },
-  async search(term) {
+  search(term) {
     const query = term.trim().toLowerCase();
-    return catalogue.flatMap(({ id }) => {
-      const t = duruTrack(String(id));
-      return t && (t.title + ' ' + t.artist).toLowerCase().includes(query)
-        ? [t]
-        : [];
-    });
+    return Promise.resolve(
+      catalogue.flatMap(({ id }) => {
+        const t = duruTrack(String(id));
+        return t && (t.title + ' ' + t.artist).toLowerCase().includes(query)
+          ? [t]
+          : [];
+      }),
+    );
   },
 };

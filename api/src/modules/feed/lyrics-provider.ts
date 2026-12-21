@@ -9,11 +9,13 @@ export const licensedLyrics: LyricsProvider = {
     const raw = process.env.KYRON_SYNCED_LYRICS;
     if (!raw || raw.length > 65536) return '';
     try {
-      const grant = JSON.parse(raw)[reference];
+      const grants = JSON.parse(raw) as Record<string, Record<string, unknown>>;
+      const grant = grants?.[reference];
       if (
         grant?.synchronizedDisplay !== true ||
         typeof grant.licenseId !== 'string' ||
         !grant.licenseId.trim() ||
+        typeof grant.expiresAtMs !== 'number' ||
         !Number.isSafeInteger(grant.expiresAtMs) ||
         grant.expiresAtMs <= Date.now() ||
         typeof grant.lrc !== 'string' ||

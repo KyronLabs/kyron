@@ -29,7 +29,7 @@ describe('DURU-AI hosted clips', () => {
       ).toBe(true);
       expect(t.lrc).toBe('');
       expect(await duruProvider.resolve(String(t.id))).toEqual(t);
-      checkMusic('v5:' + t.id + ':30');
+      await checkMusic('v5:' + t.id + ':30');
     }
   });
   it('rejects unknown IDs, invalid selections and revoked tracks', async () => {
@@ -52,7 +52,7 @@ describe('DURU-AI hosted clips', () => {
 });
 
 describe('synchronized display rights', () => {
-  it('requires an unexpired recording-specific grant with ordered timestamps', () => {
+  it('requires an unexpired recording-specific grant with ordered timestamps', async () => {
     const env = process.env;
     try {
       process.env = {
@@ -68,7 +68,7 @@ describe('synchronized display rights', () => {
         lrc: '[00:00.00]One\n[00:02.00]Two',
       };
       process.env.KYRON_SYNCED_LYRICS = JSON.stringify({ 'v3:100': grant });
-      checkMusic('v3:100:0:1');
+      await checkMusic('v3:100:0:1');
       expect(() => checkMusic('v3:101:0:1')).toThrow();
       for (const change of [
         { expiresAtMs: 0 },
@@ -79,7 +79,7 @@ describe('synchronized display rights', () => {
           'v3:100': { ...grant, ...change },
         });
         expect(() => checkMusic('v3:100:0:1')).toThrow();
-        checkMusic('v3:100:0:0');
+        await checkMusic('v3:100:0:0');
       }
     } finally {
       process.env = env;
