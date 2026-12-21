@@ -19,7 +19,7 @@
 class SupabaseConfig {
   const SupabaseConfig._();
 
-  static const defaultApiOrigin = 'https://kyron-play-test-api.onrender.com';
+  static const defaultApiOrigin = 'https://kyron-play-test-api-77rm.onrender.com';
   static const defaultAuthOrigin = 'https://pefbjatktmznwajqehtm.supabase.co';
   static const apiOrigin = String.fromEnvironment(
     'KYRON_API_ORIGIN',

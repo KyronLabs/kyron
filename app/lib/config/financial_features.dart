@@ -11,4 +11,4 @@ bool get financialFeaturesEnabled => allowFinance(
 
 @visibleForTesting
 bool allowFinance({required bool debug, required String origin}) =>
-    debug && origin == 'https://kyron-play-test-api.onrender.com';
+    debug && origin == 'https://kyron-play-test-api-77rm.onrender.com';

@@ -10,7 +10,7 @@ def select_track(tag, config, branches):
         raise ValueError("Play submissions require a version tag")
     routes = {
         "main": ("https://kyron-47r6.onrender.com", "production"),
-        "kyron-play-test": ("https://kyron-play-test-api.onrender.com", "internal"),
+        "kyron-play-test": ("https://kyron-play-test-api-77rm.onrender.com", "internal"),
     }
     if len(branches) != 1 or branches[0] not in routes:
         raise ValueError("Ambiguous or unknown release branch")
