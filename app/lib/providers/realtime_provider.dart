@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/notification_model.dart';
 import '../services/realtime_client.dart';
-import 'api_client_provider.dart';
+import '../services/api_routes.dart';
 import 'enforcement_provider.dart';
 import 'verification_provider.dart';
 import 'community_chats_provider.dart';
@@ -17,9 +17,11 @@ import 'keys_provider.dart';
 
 /// The socket, for the life of the app.
 final realtimeClientProvider = Provider<RealtimeClient>((ref) {
-  final client = RealtimeClient(
-    baseUrl: ref.read(apiClientProvider).dio.options.baseUrl,
-  );
+  final route = ApiRoutes.live.current;
+  void changed() => ref.invalidateSelf();
+  route.addListener(changed);
+  ref.onDispose(() => route.removeListener(changed));
+  final client = RealtimeClient(baseUrl: route.value);
   ref.onDispose(client.dispose);
   return client;
 });

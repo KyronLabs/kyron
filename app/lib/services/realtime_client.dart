@@ -106,7 +106,7 @@ class RealtimeClient {
   }
 
   void _connect() {
-    if (!_wanted || _channel != null) return;
+    if (!_wanted || _channel != null || baseUrl.isEmpty) return;
 
     // Read off the live session: the SDK refreshes in the background, and a
     // token cached when the app started is stale by the time a socket
