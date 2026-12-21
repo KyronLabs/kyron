@@ -51,12 +51,17 @@ export class HealthController {
   }
 
   @Get()
-  async health(@Req() request?: { headers?: Record<string, unknown> }) {
+  async health(
+    @Req() request?: { headers?: Record<string, unknown> },
+    @Query('routing') routing?: string,
+  ) {
     const detail = await this.detail();
     if (this.mayReadDetail(request)) return detail;
     // Public: whether it is up, whether the database answers and whether the
     // tables are there. The app's status screen is built from these.
     const { status, timestamp, database, mirrorTables } = detail;
+    if (routing === '1')
+      return { status, database, issuer: detail.auth.issuer };
     return { status, timestamp, database, mirrorTables };
   }
 
