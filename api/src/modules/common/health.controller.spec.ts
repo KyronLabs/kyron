@@ -91,6 +91,15 @@ describe('HealthController', () => {
     await expect(c.history('soon')).resolves.toMatchObject({ days: 60 });
   });
 
+  it('returns only routing fields for the unauthenticated origin probe', async () => {
+    process.env.SUPABASE_URL = 'https://project-ref.supabase.co';
+    expect(await (await controller()).health(undefined, '1')).toEqual({
+      status: 'ok',
+      database: 'reachable',
+      issuer: 'https://project-ref.supabase.co/auth/v1',
+    });
+  });
+
   it('stays ok and names the issuer when Supabase is configured', async () => {
     process.env.SUPABASE_URL = 'https://project-ref.supabase.co';
     delete process.env.SUPABASE_JWT_SECRET;

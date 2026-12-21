@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/supabase_config.dart';
 import '../models/account_standing.dart';
 import 'app_log.dart';
+import 'api_routes.dart';
 
 class ApiClient {
   late final Dio dio;
@@ -40,6 +41,20 @@ class ApiClient {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    final routes = ApiRoutes.live;
+    if (routes.current.value.isEmpty) {
+      await routes.refresh('');
+    }
+    options.baseUrl = routes.current.value;
+    options.followRedirects = false;
+    if (routes.current.value.isEmpty ||
+        !options.path.startsWith('/') ||
+        options.path.startsWith('//') ||
+        options.uri.origin != routes.current.value ||
+        !routes.accepts(routes.current.value)) {
+      return handler.reject(DioException(
+          requestOptions: options, error: 'Unapproved API destination'));
+    }
     // Read the token off the live session rather than a stored copy: the
     // Supabase SDK refreshes in the background, so whatever it holds now is
     // current and a cached value could already be stale.
@@ -86,6 +101,29 @@ class ApiClient {
     if (err.response?.statusCode == 403) {
       final restriction = AccountRestriction.fromResponse(err.response?.data);
       if (restriction != null) onRestricted?.call(restriction);
+    }
+
+    if (req.extra['failover'] != true &&
+        !CancelToken.isCancel(err) &&
+        (err.type == DioExceptionType.connectionError ||
+            err.type == DioExceptionType.connectionTimeout ||
+            err.type == DioExceptionType.receiveTimeout ||
+            const [502, 503, 504].contains(err.response?.statusCode))) {
+      final routes = ApiRoutes.live;
+      final failed = req.baseUrl;
+      await routes.refresh(failed);
+      if (routes.current.value.isNotEmpty &&
+          routes.current.value != failed &&
+          req.method == 'GET' &&
+          req.data == null &&
+          req.cancelToken?.isCancelled != true) {
+        req.extra['failover'] = true;
+        try {
+          return handler.resolve(await dio.fetch<dynamic>(req));
+        } on DioException catch (second) {
+          return handler.next(second);
+        }
+      }
     }
 
     // A 401 means the access token the SDK handed us was rejected. Ask Supabase
