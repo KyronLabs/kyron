@@ -70,7 +70,14 @@ class ApiRoutes {
   }
 
   Future<void> refresh([String? failed]) {
-    if (_busy != null) return _busy!;
+    final running = _busy;
+    if (running != null) {
+      if (failed == null) return running;
+      // A successful health check can coexist with a failing API endpoint.
+      // Re-evaluate the exclusion after the current selection has settled.
+      return running.then((_) =>
+          current.value == failed ? refresh(failed) : Future<void>.value());
+    }
     if (failed != null) {
       if (current.value != failed ||
           (_lastFailure != null &&

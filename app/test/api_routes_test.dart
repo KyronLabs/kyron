@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:kyron_app/services/realtime_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/services/api_routes.dart';
 
@@ -40,6 +42,35 @@ void main() {
     expect(routes.current.value, b);
     await routes.refresh();
     expect(routes.current.value, a);
+  });
+  test('failure during refresh still excludes a healthy-looking origin',
+      () async {
+    final gate = Completer<void>();
+    var loads = 0;
+    final routes = ApiRoutes(
+        load: () async {
+          if (++loads == 2) await gate.future;
+          return [a, b];
+        },
+        probe: (_) async => true);
+    await routes.refresh();
+    final periodic = routes.refresh();
+    final failed = routes.refresh(a);
+    final second = routes.refresh(a);
+    gate.complete();
+    await Future.wait([periodic, failed, second]);
+    expect(routes.current.value, b);
+    expect(loads, 3);
+  });
+  test('switching origins preserves background state and a stopped client',
+      () async {
+    final client = RealtimeClient(baseUrl: a)..setAway(true);
+    await client.switchOrigin('');
+    await client.switchOrigin(b);
+    expect(client.baseUrl, b);
+    expect(client.isAway, isTrue);
+    expect(client.isConnected, isFalse);
+    await client.dispose();
   });
   test('revoked host is removed even when replacement is down', () async {
     var active = a;

@@ -18,10 +18,10 @@ import 'keys_provider.dart';
 /// The socket, for the life of the app.
 final realtimeClientProvider = Provider<RealtimeClient>((ref) {
   final route = ApiRoutes.live.current;
-  void changed() => ref.invalidateSelf();
+  final client = RealtimeClient(baseUrl: route.value);
+  void changed() => unawaited(client.switchOrigin(route.value));
   route.addListener(changed);
   ref.onDispose(() => route.removeListener(changed));
-  final client = RealtimeClient(baseUrl: route.value);
   ref.onDispose(client.dispose);
   return client;
 });
