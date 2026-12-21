@@ -72,7 +72,8 @@ _ServerSong? _serverSong(Map row) {
   final limit = row['limit'];
   if (hosted && (limit is! int || limit < 0 || limit > 30)) return null;
   final lrc = row['lrc'];
-  if (hosted && lrc is String && lrc.isNotEmpty) return null;
+  if (hosted && provider != MusicProvider.vk && lrc is String && lrc.isNotEmpty)
+    return null;
   LyricTimeline? timeline;
   if (lrc is String && lrc.isNotEmpty) {
     try {
@@ -184,20 +185,33 @@ Future<PreviewSong?> chooseMusic(BuildContext context) {
       discover: scope == null
           ? null
           : (term, cancel) async {
+              var failures = 0;
               final groups =
                   await Future.wait(MusicProvider.values.map((provider) async {
-                final response = await scope
-                    .read(apiClientProvider)
-                    .dio
-                    .get<List<dynamic>>(provider.endpoint,
-                        queryParameters: {'q': term}, cancelToken: cancel);
-                return (response.data ?? [])
-                    .whereType<Map>()
-                    .map(_serverSong)
-                    .whereType<_ServerSong>()
-                    .where((s) => s.provider == provider)
-                    .toList();
+                if (provider == MusicProvider.vk && provider.host.isEmpty)
+                  return <_ServerSong>[];
+                try {
+                  final response = await scope
+                      .read(apiClientProvider)
+                      .dio
+                      .get<List<dynamic>>(provider.endpoint,
+                          queryParameters: {'q': term}, cancelToken: cancel);
+                  return (response.data ?? [])
+                      .whereType<Map>()
+                      .map(_serverSong)
+                      .whereType<_ServerSong>()
+                      .where((s) => s.provider == provider)
+                      .toList();
+                } on DioException {
+                  if (cancel.isCancelled) rethrow;
+                  failures++;
+                  return <_ServerSong>[];
+                }
               }));
+              if (failures ==
+                  MusicProvider.values.where((p) => p.host.isNotEmpty).length) {
+                throw StateError('Online music unavailable');
+              }
               return groups.expand((g) => g).toList();
             },
       historyKey: bundled

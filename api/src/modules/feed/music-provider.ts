@@ -8,7 +8,8 @@ export interface HostedTrack {
   lrc: string;
   limit: number;
   provider: string;
-  sha1: string;
+  sha1?: string;
+  sha256?: string;
   bytes: number;
   url: string;
 }

@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 enum MusicProvider {
-  commons('v4', 'upload.wikimedia.org', '/wikipedia/commons/');
+  commons('v4', 'upload.wikimedia.org', '/wikipedia/commons/'),
+  duru('v5', 'raw.githubusercontent.com',
+      '/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/'),
+  vk('v6', String.fromEnvironment('KYRON_VK_HOST'),
+      '/storage/v1/object/sign/kyron-vinyl/');
 
   const MusicProvider(this.version, this.host, this.path);
   final String version, host, path;
@@ -34,6 +38,8 @@ class MusicClip {
 
   bool get remote => provider != null || track >= 100;
   String toJson() {
+    if (provider == MusicProvider.vk)
+      return 'v6:$track:$offset:${lyrics ? 1 : 0}';
     if (provider != null) return '${provider!.version}:$track:$offset';
     return remote
         ? 'v3:$track:$offset:${lyrics ? 1 : 0}'
@@ -44,6 +50,18 @@ class MusicClip {
 
   static MusicClip? read(Object? value) {
     if (value is String && !(catalogue && preview)) {
+      final vk = RegExp(r'^v6:([1-9][0-9]{3,7}):([0-9]|[12][0-9]|30):([01])$')
+          .firstMatch(value);
+      if (vk != null)
+        return MusicClip(int.parse(vk[1]!),
+            offset: int.parse(vk[2]!),
+            lyrics: vk[3] == '1',
+            provider: MusicProvider.vk);
+      final duru = RegExp(r'^v5:(11[5-9]|12[0-4]):([0-9]|[12][0-9]|30)$')
+          .firstMatch(value);
+      if (duru != null)
+        return MusicClip(int.parse(duru[1]!),
+            offset: int.parse(duru[2]!), provider: MusicProvider.duru);
       final commons = RegExp(r'^v4:([1-9][0-9]{2,9}):([0-9]|[12][0-9]|30)$')
           .firstMatch(value);
       if (commons != null)

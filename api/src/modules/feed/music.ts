@@ -1,3 +1,6 @@
+import { vkTracks } from './vk-music';
+import { licensedLyrics } from './lyrics-provider';
+import { duruTrack } from './duru-music';
 import { recordings } from './recordings';
 import { commonsMusic } from './commons-music';
 import { BadRequestException } from '@nestjs/common';
@@ -35,7 +38,12 @@ export function remoteMusicEnabled() {
 export function remoteMusic() {
   if (!remoteMusicEnabled()) return [];
   const removed = (process.env.KYRON_DISABLED_TRACKS ?? '').split(',');
-  return recordings.filter((song) => !removed.includes(String(song.id)));
+  return recordings
+    .filter((song) => !removed.includes(String(song.id)))
+    .map((song) => {
+      const lrc = licensedLyrics.resolve('v3:' + song.id);
+      return { ...song, lrc, lyrics: Boolean(lrc) };
+    });
 }
 
 async function checkCommonsMusic(value: string) {
@@ -51,6 +59,22 @@ async function checkCommonsMusic(value: string) {
 
 export function checkMusic(value?: string): void | Promise<void> {
   if (value == null) return;
+  if (value.startsWith('v6:')) {
+    const m = /^v6:([1-9][0-9]{3,7}):([0-9]|[12][0-9]|30):([01])$/.exec(value);
+    const track =
+      m &&
+      remoteMusicEnabled() &&
+      vkTracks().find((t) => String(t.id) === m[1]);
+    if (!m || !track || (m[3] === '1' && !track.lrc))
+      throw new BadRequestException('Invalid music attachment.');
+    return;
+  }
+  if (value.startsWith('v5:')) {
+    const match = /^v5:(11[5-9]|12[0-4]):([0-9]|[12][0-9]|30)$/.exec(value);
+    if (!remoteMusicEnabled() || !match || !duruTrack(match[1]))
+      throw new BadRequestException('Invalid music attachment.');
+    return;
+  }
   if (value.startsWith('v4:')) return checkCommonsMusic(value);
   if (value.startsWith('v3:')) {
     const parts = /^v3:([1-9][0-9]{2,7}):([0-9]|[12][0-9]|30):([01])$/.exec(
