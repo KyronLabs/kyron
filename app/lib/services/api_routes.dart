@@ -25,6 +25,16 @@ class ApiRoutes {
   DateTime? _lastFailure;
   Timer? _timer;
 
+  // The project allowlist and live issuer check still apply to every new host.
+  static bool environmentAllows(String origin, String issuer) {
+    const production = 'https://zgzvclssemsyctstwgod.supabase.co';
+    final name = Uri.parse(origin).host;
+    if (name.startsWith('kyron-play-test-')) return issuer != production;
+    if (name == 'kyron-47r6.onrender.com' || name == 'kyron-baxz.onrender.com')
+      return issuer == production;
+    return true;
+  }
+
   static List<String> parse(Object? value) {
     if (value is! Map || value['project_origin'] != project) return [];
     final rows = value['origins'];
@@ -38,10 +48,7 @@ class ApiRoutes {
           host.endsWith('.local') ||
           host.endsWith('.localhost') ||
           host.endsWith('.internal') ||
-          (host == 'https://kyron-47r6.onrender.com' &&
-              project != 'https://zgzvclssemsyctstwgod.supabase.co') ||
-          (host == 'https://kyron-play-test-api.onrender.com' &&
-              project != 'https://pefbjatktmznwajqehtm.supabase.co')) return [];
+          !environmentAllows(host, project)) return [];
       if (!result.contains(host)) result.add(host);
     }
     return result;

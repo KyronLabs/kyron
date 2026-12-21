@@ -4,6 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kyron_app/services/api_routes.dart';
 
 void main() {
+  test('production and test deployments cannot exchange credentials', () {
+    const prod = 'https://zgzvclssemsyctstwgod.supabase.co';
+    const other = 'https://example.supabase.co';
+    const live = 'https://kyron-baxz.onrender.com';
+    const sandbox = 'https://kyron-play-test-api-77rm.onrender.com';
+    expect(ApiRoutes.environmentAllows(live, prod), isTrue);
+    expect(ApiRoutes.environmentAllows(live, other), isFalse);
+    expect(ApiRoutes.environmentAllows(sandbox, prod), isFalse);
+    expect(ApiRoutes.environmentAllows(sandbox, other), isTrue);
+  });
   const a = 'https://one.example.org';
   const b = 'https://two.example.org';
   test('accepts only ordered HTTPS origins scoped to this Supabase project',
