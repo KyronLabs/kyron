@@ -31,6 +31,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import 'config/supabase_config.dart';
+import 'services/api_routes.dart';
 import 'utils/flutter_fallback_localizations.dart';
 import 'utils/route_watch.dart';
 import 'services/firebase_push.dart';
@@ -85,6 +86,7 @@ void main() async {
     ),
   );
 
+  await ApiRoutes.live.start();
   runApp(const ProviderScope(child: KyronApp()));
 }
 

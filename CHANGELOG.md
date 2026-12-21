@@ -21,6 +21,9 @@ the section; GitHub does not show it:
 
 ## [Unreleased]
 
+## [0.1.83] - 2026-12-21
+- **Connection recovery.** Kyron can now switch to a verified server when the current one becomes unavailable.
+
 ## [0.1.82] - 2026-12-19
 - **More music for posts and replies.** Choose from 13 new instrumentals by Kevin MacLeod and select your favourite 30 seconds.
 - **Music on demand.** New recordings load when played and the catalogue can grow without another app update.
@@ -2619,7 +2622,8 @@ Pull down on your feed and the Kyron leaf sways while maple leaves fall as it re
   The API accepts none of them: an attachment was dropped on send and a
   scheduled post went out immediately.
 
-[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.82...HEAD
+[Unreleased]: https://github.com/KyronLabs/kyron/compare/v0.1.83...HEAD
+[0.1.83]: https://github.com/KyronLabs/kyron/compare/v0.1.82...v0.1.83
 [0.1.82]: https://github.com/KyronLabs/kyron/compare/v0.1.81...v0.1.82
 [0.1.81]: https://github.com/KyronLabs/kyron/compare/v0.1.80...v0.1.81
 [0.1.80]: https://github.com/KyronLabs/kyron/compare/v0.1.79...v0.1.80
