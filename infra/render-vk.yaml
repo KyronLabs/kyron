@@ -1,0 +1,27 @@
+services:
+  - type: worker
+    name: kyron-play-test-music
+    runtime: docker
+    region: oregon
+    plan: 0.5c-512mb
+    branch: kyron-play-test
+    autoDeployTrigger: "off"
+    dockerfilePath: ./scripts/Dockerfile.vk
+    dockerContext: ./scripts
+    disk:
+      name: telegram-state
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: KYRON_VK_API
+        value: https://kyron-play-test-api.onrender.com
+      - key: KYRON_VK_HOST
+        sync: false
+      - key: KYRON_VK_WORKER_TOKEN
+        sync: false
+      - key: KYRON_VK_UPLOAD_KEY
+        sync: false
+      - key: TG_API_ID
+        sync: false
+      - key: TG_API_HASH
+        sync: false

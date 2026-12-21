@@ -75,3 +75,18 @@ The API issues 90-second signed links. v6:<id>:<offset>:<lyrics flag> is stored
 on the post. Independent lyric grants use v6:<id> in KYRON_SYNCED_LYRICS.
 Revoke via KYRON_DISABLED_TRACKS=vk:1001 or disable the provider. Delete objects
 for urgent takedowns. Already buffered playback cannot be recalled.
+
+### Optional Render pilot
+
+After this PR lands on kyron-play-test, deploy infra/render-vk.yaml separately.
+It provisions paid compute and a 1 GB persistent disk. Auto-deploy is off.
+Configure the API and private bucket first. Provide the worker settings through
+Render's secret fields. Never upload or copy the phone session. The process
+waits for an independent login. In a private interactive worker shell run
+`cd /worker && gosu worker env HOME=/data python vk_worker.py --login`
+as root, or omit gosu worker if already logged in as worker. Use a dedicated
+Telegram account and hidden prompts only. Do not enter credentials in build
+commands, logs, or chat. After login confirm the API accepts authenticated
+polls and test with a cleared recording before enabling the client.
+For shutdown, disable the provider, revoke the worker session in Telegram
+Devices, rotate the worker token, and deprovision unused paid resources.

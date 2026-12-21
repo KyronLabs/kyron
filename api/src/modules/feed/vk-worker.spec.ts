@@ -1,10 +1,20 @@
-import { VkWorkerController } from './vk-worker.controller';
+import type { ExecutionContext } from '@nestjs/common';
+import { VkWorkerController, VkWorkerGuard } from './vk-worker.controller';
 import { vkProvider } from './vk-music';
 import { checkMusic } from './music';
 
 describe('automatic music preparation', () => {
   const env = process.env;
   const worker = new VkWorkerController();
+  const poll = (authorization: string | undefined, report: unknown) => {
+    const ctx = {
+      switchToHttp: () => ({
+        getRequest: () => ({ headers: { authorization } }),
+      }),
+    } as unknown as ExecutionContext;
+    new VkWorkerGuard().canActivate(ctx);
+    return worker.poll(report);
+  };
   const token = 'z'.repeat(40);
   const auth = 'Bearer ' + token;
   const grant = {
@@ -37,21 +47,21 @@ describe('automatic music preparation', () => {
     process.env = env;
   });
   it('authenticates the worker and hides unfinished clips', async () => {
-    expect(() => worker.poll(undefined, {})).toThrow();
-    expect(() => worker.poll('Bearer ' + 'y'.repeat(40), {})).toThrow();
+    expect(() => poll(undefined, {})).toThrow();
+    expect(() => poll('Bearer ' + 'y'.repeat(40), {})).toThrow();
     expect(await vkProvider.search('two')).toEqual([]);
-    expect(worker.poll(auth, {}).job?.id).toBe(54322);
-    expect(worker.poll(auth, {}).job?.id).toBe(54321);
-    expect(worker.poll(auth, {}).job).toBeNull();
+    expect(poll(auth, {}).job?.id).toBe(54322);
+    expect(poll(auth, {}).job?.id).toBe(54321);
+    expect(poll(auth, {}).job).toBeNull();
     const report = {
       id: 54322,
       documentId: '457',
       sha256: 'b'.repeat(64),
       bytes: 720620,
     };
-    worker.poll(auth, { ...report, documentId: '456' });
+    poll(auth, { ...report, documentId: '456' });
     expect(() => checkMusic('v6:54322:0:0')).toThrow();
-    worker.poll(auth, report);
+    poll(auth, report);
     await checkMusic('v6:54322:0:0');
     expect(await vkProvider.search('two')).toHaveLength(1);
     process.env.KYRON_DISABLED_TRACKS = 'vk:54322';
