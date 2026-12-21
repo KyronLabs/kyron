@@ -108,9 +108,11 @@ class SendTest(unittest.TestCase):
         from play_track import select_track
         tag = "refs/tags/v0.1.79"
         prod = "static const defaultApiOrigin = 'https://kyron-47r6.onrender.com';"
-        test = prod.replace("kyron-47r6", "kyron-play-test-api")
+        test = prod.replace("kyron-47r6", "kyron-play-test-api-77rm")
         self.assertEqual(select_track(tag, prod, ["main"]), "production")
         self.assertEqual(select_track(tag, test, ["kyron-play-test"]), "internal")
+        wrapped = test.replace(" = '", " =\n      '")
+        self.assertEqual(select_track(tag, wrapped, ["kyron-play-test"]), "internal")
         for config, lines in [(test, ["main"]), (prod, ["kyron-play-test"]),
                               (prod, []), (prod, ["main", "kyron-play-test"])]:
             with self.assertRaises(ValueError):

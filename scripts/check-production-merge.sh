@@ -8,7 +8,7 @@ fi
 
 # Check the proposed production tree, including cherry-picked files.
 set +e
-git grep -Il -E 'pefbjatktmznwajqehtm|kyron-play-test-api[.]onrender[.]com|android:label="Kyron Play Test"' HEAD -- app/lib app/android .github/workflows/flutter-release.yml
+git grep -Il -E 'pefbjatktmznwajqehtm|kyron-play-test-api(-[a-z0-9]+)?[.]onrender[.]com|android:label="Kyron Play Test"' HEAD -- app/lib app/android .github/workflows/flutter-release.yml
 result=$?
 set -e
 case "$result" in

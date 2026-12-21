@@ -14,7 +14,7 @@ services:
       sizeGB: 1
     envVars:
       - key: KYRON_VK_API
-        value: https://kyron-play-test-api.onrender.com
+        value: https://kyron-play-test-api-77rm.onrender.com
       - key: KYRON_VK_HOST
         sync: false
       - key: KYRON_VK_WORKER_TOKEN
