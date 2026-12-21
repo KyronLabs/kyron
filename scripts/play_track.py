@@ -15,7 +15,9 @@ def select_track(tag, config, branches):
     if len(branches) != 1 or branches[0] not in routes:
         raise ValueError("Ambiguous or unknown release branch")
     host, track = routes[branches[0]]
-    defaults = re.findall(r"^\s*static const defaultApiOrigin = '([^']+)';", config, re.M)
+    defaults = re.findall(
+        r"^\s*static const defaultApiOrigin =\s*'([^']+)';", config, re.M
+    )
     if defaults != [host]:
         raise ValueError("Client API does not match the release branch")
     return track
