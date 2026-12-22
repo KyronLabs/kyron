@@ -177,7 +177,7 @@ jobs:
         run: scripts/install-ndk.sh
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           # Pinned, not "whatever stable shipped last night": Flutter 3.50
           # raised Flutter's minimum Gradle to 9.3.1, and this project's
@@ -388,7 +388,7 @@ jobs:
       # (scripts/build-number.sh), so the number on the release page is the
       # one in the files and in Play's version code.
       - name: Publish development release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: debug-${{ needs.version.outputs.version }}-${{ needs.version.outputs.build }}
           target_commitish: ${{ github.sha }}
