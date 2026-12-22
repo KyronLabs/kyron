@@ -30,7 +30,7 @@
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.0.1",
-    "@nestjs/platform-fastify": "^11.1.9",
+    "@nestjs/platform-fastify": "^12.7.3",
     "@nestjs/platform-ws": "^11.2.3",
     "@nestjs/throttler": "^6.4.0",
     "@nestjs/websockets": "^11.2.3",
