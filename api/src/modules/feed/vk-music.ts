@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import { previewKey } from './vk-storage';
 import { licensedLyrics } from './lyrics-provider';
 import type { HostedTrack, MusicProvider } from './music-provider';
 
 function config() {
   const host = process.env.KYRON_VK_HOST;
-  const key = process.env.KYRON_VK_STORAGE_KEY;
+  const key = process.env.KYRON_VK_STORAGE_KEY || previewKey();
   if (
     process.env.KYRON_VK_MUSIC !== 'true' ||
     !host ||
@@ -191,6 +192,9 @@ export const vkProvider: MusicProvider = {
     if (!t || !settings) return null;
     const client = createClient('https://' + settings.host, settings.key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }),
+      },
     });
     const { data, error } = await client.storage
       .from('kyron-vinyl')

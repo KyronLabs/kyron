@@ -50,3 +50,19 @@ class WorkerTest(unittest.IsolatedAsyncioTestCase):
         self.client.iter_messages = history
         self.assertEqual(await worker.prepare(self.client, self.bot, self.grant, self.root), {})
         self.client.download_media.assert_not_awaited()
+
+    @patch('vk_worker.build_opener')
+    @patch('vk_worker.request_api')
+    def test_signed_target(self, api, opener):
+        row = dict(id=1001, host='abcdefghijklmnopqrst.supabase.co', sha256='a'*64)
+        path = '/storage/v1/object/upload/sign/kyron-vinyl/1001/' + row['sha256'] + '.mp3?token=fake'
+        api.return_value = {'url': 'https://other.example' + path}
+        with self.assertRaises(ValueError):
+            worker.publish(row, b'data')
+        opener.assert_not_called()
+        api.return_value = {'url': 'https://' + row['host'] + path}
+        opener.return_value.open.return_value.__enter__.return_value.status = 200
+        worker.publish(row, b'data')
+        req = opener.return_value.open.call_args.args[0]
+        self.assertEqual(req.get_method(), 'PUT')
+        self.assertFalse(req.has_header('Authorization'))

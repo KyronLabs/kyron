@@ -39,8 +39,12 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    only if the session expires or is revoked.
 3. Use a dedicated private Supabase bucket kyron-vinyl. Set KYRON_VK_HOST to the
    same project hostname on the worker, API and Flutter build (via --dart-define).
-   Supply KYRON_VK_UPLOAD_KEY only to the worker and KYRON_VK_STORAGE_KEY only
-   to the API. Use separate scoped credentials. Set KYRON_VK_API on the worker
+   Set KYRON_VK_SETUP=true on the pinned Play Test API. The API uses its
+   existing server credential for storage and signs one immutable upload path
+   per approved pending clip. The worker needs no Supabase key. On a test
+   deployment set KYRON_VK_PROBE=true to upload one second of silence,
+   sign a read, compare bytes and delete it. Disable the probe after verification.
+   Set KYRON_VK_API on the worker
    to the HTTPS API origin without a trailing slash. Supply a shared, randomly
    generated KYRON_VK_WORKER_TOKEN of at least 32 characters to worker and API.
 4. Set KYRON_VK_MUSIC=true and exactly one music mode on the API. Set
