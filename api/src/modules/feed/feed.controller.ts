@@ -1,3 +1,4 @@
+import { discovery } from './vk-discovery';
 import { vkProvider } from './vk-music';
 import { duruProvider } from './duru-music';
 import { createReadStream } from 'node:fs';
@@ -54,6 +55,11 @@ const providers = new Map<string, MusicProvider>([
 export class FeedController {
   constructor(private readonly svc: FeedService) {}
 
+  @Post('music/vk/discover')
+  @Header('Cache-Control', 'private, no-store')
+  discoverVk(@Req() req: AuthRequest, @Body('term') term: unknown) {
+    return discovery.search(req.user.id, term);
+  }
   @Get('music/providers/:provider')
   @Header('Cache-Control', 'private, no-store')
   async searchMusic(

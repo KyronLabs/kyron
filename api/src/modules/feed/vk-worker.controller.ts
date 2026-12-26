@@ -1,3 +1,4 @@
+import { discovery } from './vk-discovery';
 import {
   Body,
   Controller,
@@ -56,6 +57,16 @@ export class VkWorkerController {
         console.error('Vinyl signed round trip failed');
       }
     }
+  }
+  @Post('discover')
+  @Header('Cache-Control', 'no-store')
+  discover() {
+    return discovery.take();
+  }
+  @Post('results')
+  @Header('Cache-Control', 'no-store')
+  results(@Body() row: Record<string, unknown>) {
+    return discovery.report(row);
   }
   @Post('upload')
   @Header('Cache-Control', 'no-store')

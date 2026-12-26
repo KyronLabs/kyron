@@ -289,6 +289,107 @@ class _MusicPickerState extends State<_MusicPicker> {
     unawaited(_history());
   }
 
+  Future<void> _discoverVk() async {
+    final term = _search.text.trim();
+    if (term.length < 2 || term.length > 80) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter 2–80 characters in search')),
+      );
+      return;
+    }
+    final dio = ProviderScope.containerOf(context, listen: false)
+        .read(apiClientProvider)
+        .dio;
+    final token = CancelToken();
+    Future<Response<List<dynamic>>>? pending;
+    final selected = await showModalBottomSheet<PreviewSong>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) {
+          void submit() {
+            update(() {
+              pending = dio.post<List<dynamic>>(
+                '/feed/music/vk/discover',
+                data: {'term': term},
+                cancelToken: token,
+              );
+            });
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(SpacingTokens.space16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('VK Music', style: _titleStyle),
+                  const SizedBox(height: SpacingTokens.space8),
+                  Text('“$term”', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: SpacingTokens.space8),
+                  if (pending == null) ...[
+                    const Text(
+                      'Search sends this text to @vkmusic_bot on Telegram. '
+                      'Only tracks available for posts can be selected.',
+                    ),
+                    TextButton(
+                      onPressed: submit,
+                      child: const Text('Search VK Music'),
+                    ),
+                  ] else
+                    Flexible(
+                      child: FutureBuilder<Response<List<dynamic>>>(
+                        future: pending,
+                        builder: (_, snap) {
+                          if (snap.connectionState != ConnectionState.done) {
+                            return const CircularProgressIndicator();
+                          }
+                          if (snap.hasError) {
+                            return TextButton(
+                              onPressed: submit,
+                              child: const Text('VK unavailable · Retry'),
+                            );
+                          }
+                          final rows = snap.data?.data ?? [];
+                          if (rows.isEmpty) {
+                            return const Text('No VK songs found');
+                          }
+                          return ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: rows.length,
+                            itemBuilder: (_, index) {
+                              final row = rows[index] as Map;
+                              final song = _serverSong(row);
+                              final ready = song?.provider == MusicProvider.vk;
+                              return ListTile(
+                                enabled: ready,
+                                title: Text(row['title'] as String),
+                                subtitle: Text(row['artist'] as String),
+                                trailing: ready
+                                    ? const Icon(Iconsax.add)
+                                    : const Text('Unavailable'),
+                                onTap: ready
+                                    ? () => Navigator.pop(sheet, song)
+                                    : null,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    token.cancel();
+    if (!mounted || selected == null) return;
+    unawaited(_history(selected.identity));
+    Navigator.pop(context, selected);
+  }
+
   Future<void> _history([String? selection]) async {
     final key = widget.historyKey;
     if (key == null) return;
@@ -360,6 +461,14 @@ class _MusicPickerState extends State<_MusicPicker> {
                       _lookup();
                     }),
                 const SizedBox(width: SpacingTokens.space8),
+                if (MusicClip.preview && MusicProvider.vk.host.isNotEmpty) ...[
+                  ListChip(
+                    label: 'VK Music',
+                    selected: false,
+                    onTap: _discoverVk,
+                  ),
+                  const SizedBox(width: SpacingTokens.space8),
+                ],
                 ListChip(
                     label: 'Recently used',
                     selected: _recent,

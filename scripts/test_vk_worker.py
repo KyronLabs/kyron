@@ -66,3 +66,12 @@ class WorkerTest(unittest.IsolatedAsyncioTestCase):
         req = opener.return_value.open.call_args.args[0]
         self.assertEqual(req.get_method(), 'PUT')
         self.assertFalse(req.has_header('Authorization'))
+
+    async def test_discovery_is_metadata_only(self):
+        doc = Obj(id=123, mime_type='audio/mpeg', attributes=[Obj(title='One', performer='Artist')])
+        self.client.inline_query.return_value = [
+            Obj(document=None),
+            Obj(document=doc, title='Fallback', description='Fallback')]
+        rows = await worker.search_metadata(self.client, self.bot, 'Artist')
+        self.assertEqual(rows, [dict(documentId='123', title='One', artist='Artist')])
+        self.client.download_media.assert_not_awaited()

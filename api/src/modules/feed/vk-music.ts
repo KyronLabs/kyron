@@ -33,7 +33,10 @@ const ready = new Map<
 const retry = new Map<number, number>();
 let priority: number | undefined;
 
-export function vkTracks(pending?: Job[]): HostedTrack[] {
+export function vkTracks(
+  pending?: Job[],
+  allowed?: Map<string, number>,
+): HostedTrack[] {
   if (!config()) return [];
   const disabled = (process.env.KYRON_DISABLED_TRACKS ?? '')
     .split(',')
@@ -113,6 +116,7 @@ export function vkTracks(pending?: Job[]): HostedTrack[] {
         bytes = cached.bytes;
       }
       if (typeof bytes !== 'number' || typeof sha256 !== 'string') continue;
+      allowed?.set(documentId, id);
       tracks.push({
         sha256,
         bytes,

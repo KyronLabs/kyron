@@ -63,7 +63,13 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
 
 The worker polls POST /internal/vk/poll. Searches prioritize pending approved
 matches. The worker also prepares the inventory in the background. Only catalogue
-titles and artists are queried. No listener terms are sent to Telegram.
+titles and artists are queried. For explicit Play Test VK discovery, the picker
+discloses that submitting a term sends it to @vkmusic_bot. The authenticated
+API queues just the term and a random request ID, never the Kyron account.
+One worker long polls /internal/vk/discover and returns metadata to
+/internal/vk/results. Search results are cached in process for 60 seconds.
+Search does not fetch audio. Only exact matches to currently available
+approved recordings can be selected. Discovery requires the updated worker.
 Inline results must expose the exact approved Telegram document. If inline mode
 is unavailable, only previously received unprotected audio from the pinned bot
 is eligible. No chat messages are sent or buttons clicked. Unsupported results
