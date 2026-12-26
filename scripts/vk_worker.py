@@ -8,22 +8,47 @@ import os
 from pathlib import Path
 import re
 import sys
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 from telethon import TelegramClient, errors
 from telethon.tl.types import InputMessagesFilterMusic
-from vk_music import BOT, NoRedirect, clip, publish, validate, validate_grant
+from vk_music import BOT, NoRedirect, clip, validate, validate_grant
 
 
-def poll(report):
+def request_api(route, report):
     origin = os.environ['KYRON_VK_API']
     token = os.environ['KYRON_VK_WORKER_TOKEN']
     if not re.fullmatch(r'https://[a-zA-Z0-9.-]+', origin) or len(token) < 32:
         raise ValueError('Invalid worker configuration')
-    req = Request(origin + '/internal/vk/poll', data=json.dumps(report).encode(),
+    req = Request(origin + '/internal/vk/' + route, data=json.dumps(report).encode(),
                   headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
-    with build_opener(NoRedirect()).open(req, timeout=15) as response:
-        return json.loads(response.read(16384))['job']
+    with build_opener(NoRedirect()).open(req, timeout=120) as response:
+        return json.loads(response.read(16384))
+
+
+def poll(report):
+    return request_api('poll', report)['job']
+
+
+def publish(row, audio):
+    url = request_api('upload', row)['url']
+    dest = urlsplit(url)
+    path = f"/storage/v1/object/upload/sign/kyron-vinyl/{row['id']}/{row['sha256']}.mp3"
+    if (dest.scheme != 'https' or dest.netloc != row['host'] or dest.path != path
+            or not dest.query.startswith('token=') or dest.fragment):
+        raise ValueError('Unexpected storage destination')
+    req = Request(url, data=audio, method='PUT',
+                  headers={'Content-Type': 'audio/mpeg', 'x-upsert': 'false'})
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=90) as response:
+            if response.status not in (200, 201):
+                raise ValueError('Upload failed')
+    except HTTPError as exc:
+        # The API checks the stored digest before accepting a duplicate.
+        if exc.code != 409:
+            raise
 
 
 async def find_document(client, bot, grant):
@@ -106,10 +131,17 @@ async def run(login):
             return
         if not pin.exists():
             raise RuntimeError('Missing pinned bot identity')
+        print('Telegram ready. Connecting to Kyron...', flush=True)
+        connected = False
         report = {}
         while True:
             try:
+                if not client.is_connected():
+                    await client.connect()
                 job = await asyncio.to_thread(poll, report)
+                if not connected:
+                    print('Kyron connected. Waiting for approved jobs.', flush=True)
+                    connected = True
                 report = {}
                 if job:
                     report = await asyncio.wait_for(prepare(client, bot, job, directory), 180)
@@ -120,7 +152,8 @@ async def run(login):
             except errors.UnauthorizedError:
                 raise RuntimeError('Renew local session') from None
             except Exception as exc:
-                print('Worker retry:', type(exc).__name__, flush=True)
+                connected = False
+                print('Worker retry:', type(exc).__name__, getattr(exc, 'code', ''), flush=True)
                 await asyncio.sleep(30)
     finally:
         await client.disconnect()

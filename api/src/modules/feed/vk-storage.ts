@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
-export async function prepareVinyl() {
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+export function previewKey() {
   const origin = 'https://pefbjatktmznwajqehtm.supabase.co';
   const env = process.env;
   if (
@@ -10,8 +13,14 @@ export async function prepareVinyl() {
     'https://' + env.KYRON_VK_HOST !== origin ||
     !env.SUPABASE_SERVICE_ROLE_KEY
   )
-    throw new Error('Unexpected preview project');
-  const { storage } = createClient(origin, env.SUPABASE_SERVICE_ROLE_KEY, {
+    return undefined;
+  return env.SUPABASE_SERVICE_ROLE_KEY;
+}
+export function vinylStorage() {
+  const origin = 'https://pefbjatktmznwajqehtm.supabase.co';
+  const key = previewKey();
+  if (!key) throw new Error('Unexpected preview project');
+  const { storage } = createClient(origin, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) =>
@@ -22,6 +31,10 @@ export async function prepareVinyl() {
         }),
     },
   });
+  return storage;
+}
+export async function prepareVinyl() {
+  const storage = vinylStorage();
   const name = 'kyron-vinyl';
   const list = await storage.listBuckets();
   if (list.error) throw list.error;
@@ -35,4 +48,52 @@ export async function prepareVinyl() {
   const { data, error } = await storage.getBucket(name);
   if (error || data?.public !== false || data.id !== name)
     throw new Error('Expected a private bucket');
+}
+
+export async function probeVinyl() {
+  const bucket = vinylStorage().from('kyron-vinyl');
+  const path = 'checks/' + randomUUID() + '.mp3';
+  const audio = execFileSync(
+    'ffmpeg',
+    [
+      '-nostdin',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'anullsrc=r=24000:cl=mono',
+      '-t',
+      '1',
+      '-f',
+      'mp3',
+      'pipe:1',
+    ],
+    { timeout: 5000 },
+  );
+  const upload = await bucket.createSignedUploadUrl(path);
+  if (!upload.data) throw new Error('upload signing');
+  const options = {
+    redirect: 'error' as const,
+    signal: AbortSignal.timeout(15000),
+  };
+  let cleanupFailed = false;
+  try {
+    const put = await fetch(upload.data.signedUrl, {
+      ...options,
+      method: 'PUT',
+      body: new Uint8Array(audio),
+      headers: { 'Content-Type': 'audio/mpeg', 'x-upsert': 'false' },
+    });
+    if (!put.ok) throw new Error('upload ' + put.status);
+    const read = await bucket.createSignedUrl(path, 90);
+    if (!read.data) throw new Error('read signing');
+    const res = await fetch(read.data.signedUrl, options);
+    if (!res.ok || !audio.equals(Buffer.from(await res.arrayBuffer())))
+      throw new Error('download mismatch');
+  } finally {
+    const removed = await bucket.remove([path]);
+    cleanupFailed = Boolean(removed.error);
+  }
+  if (cleanupFailed) throw new Error('cleanup');
 }

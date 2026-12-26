@@ -9,10 +9,10 @@ import {
   NotFoundException,
   Post,
 } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { remoteMusicEnabled } from './music';
-import { prepareVinyl } from './vk-storage';
-import { pollVk } from './vk-music';
+import { prepareVinyl, probeVinyl, vinylStorage } from './vk-storage';
+import { pollVk, vkTracks } from './vk-music';
 
 @Injectable()
 export class VkWorkerGuard implements CanActivate {
@@ -45,11 +45,77 @@ export class VkWorkerController {
       console.info('Private vinyl storage verified');
     } catch {
       console.error('Private vinyl storage unavailable');
+      return;
     }
+
+    if (process.env.KYRON_VK_PROBE === 'true') {
+      try {
+        await probeVinyl();
+        console.info('Vinyl signed round trip passed');
+      } catch {
+        console.error('Vinyl signed round trip failed');
+      }
+    }
+  }
+  @Post('upload')
+  @Header('Cache-Control', 'no-store')
+  async upload(@Body() row: Record<string, unknown>) {
+    const pending: NonNullable<Parameters<typeof vkTracks>[0]> = [];
+    vkTracks(pending);
+
+    const job = pending.find(
+      (j) => j.id === row?.id && j.documentId === row.documentId,
+    );
+    if (
+      !job ||
+      typeof row.sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(row.sha256) ||
+      row.host !== process.env.KYRON_VK_HOST
+    )
+      throw new NotFoundException();
+    await prepareVinyl();
+    const bucket = vinylStorage().from('kyron-vinyl');
+    const path = job.id + '/' + row.sha256 + '.mp3';
+    const signed = await bucket.createSignedUploadUrl(path);
+    if (!signed.data) throw new NotFoundException();
+    return { url: signed.data.signedUrl };
   }
   @Post('poll')
   @Header('Cache-Control', 'no-store')
-  poll(@Body() report: unknown) {
+  async poll(@Body() report: unknown) {
+    if (
+      process.env.KYRON_VK_SETUP === 'true' &&
+      report &&
+      typeof report === 'object' &&
+      'id' in report
+    ) {
+      const r = report as Record<string, unknown>;
+      const pending: NonNullable<Parameters<typeof vkTracks>[0]> = [];
+      vkTracks(pending);
+      const job = pending.find(
+        (j) => j.id === r.id && j.documentId === r.documentId,
+      );
+      if (job) {
+        if (
+          typeof r.sha256 !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(r.sha256) ||
+          r.host !== process.env.KYRON_VK_HOST
+        )
+          throw new NotFoundException();
+        const file = await vinylStorage()
+          .from('kyron-vinyl')
+          .download(job.id + '/' + r.sha256 + '.mp3');
+        if (
+          !file.data ||
+          file.data.size !== r.bytes ||
+          createHash('sha256')
+            .update(new Uint8Array(await file.data.arrayBuffer()))
+            .digest('hex') !== r.sha256
+        )
+          throw new NotFoundException();
+      } else return pollVk({});
+    }
+
     return pollVk(report);
   }
 }
