@@ -98,6 +98,53 @@ async def prepare(client, bot, grant, directory):
     return row
 
 
+async def search_metadata(client, bot, term):
+    if not isinstance(term, str) or not 2 <= len(term) <= 80:
+        raise ValueError('Invalid search')
+    results = await client.inline_query(bot, term)
+    hits = []
+    for result in results:
+        doc = result.document
+        if not doc or not getattr(doc, 'mime_type', '').startswith('audio/'):
+            continue
+        title = result.title or ''
+        artist = result.description or ''
+        for attr in getattr(doc, 'attributes', []):
+            title = getattr(attr, 'title', None) or title
+            artist = getattr(attr, 'performer', None) or artist
+        if title:
+            hits.append(dict(documentId=str(doc.id), title=title[:150], artist=artist[:150]))
+        if len(hits) >= 25:
+            break
+    return hits
+
+
+async def discovery_loop(client, bot):
+    print('VK metadata search enabled', flush=True)
+    while True:
+        try:
+            query = (await asyncio.to_thread(request_api, 'discover', {}))['query']
+            if not query:
+                continue
+            reply = dict(id=query['id'])
+            delay = 0
+            try:
+                reply['hits'] = await asyncio.wait_for(
+                    search_metadata(client, bot, query['term']), 7)
+            except errors.FloodWaitError as wait:
+                delay = wait.seconds + 1
+            except Exception:
+                pass
+            try:
+                await asyncio.to_thread(request_api, 'results', reply)
+            finally:
+                if delay:
+                    await asyncio.sleep(delay)
+        except Exception as exc:
+            print('VK search retry:', type(exc).__name__, flush=True)
+            await asyncio.sleep(10)
+
+
 async def run(login):
     os.umask(0o077)
     directory = Path.home() / '.kyron-vk'
@@ -106,6 +153,7 @@ async def run(login):
         raise PermissionError('Worker directory must be private')
     client = TelegramClient(str(directory / 'telegram'), int(os.environ['TG_API_ID']),
                             os.environ['TG_API_HASH'], flood_sleep_threshold=0)
+    discovery_task = None
     await client.connect()
     try:
         if login and not await client.is_user_authorized():
@@ -131,6 +179,7 @@ async def run(login):
             return
         if not pin.exists():
             raise RuntimeError('Missing pinned bot identity')
+        discovery_task = asyncio.create_task(discovery_loop(client, bot))
         print('Telegram ready. Connecting to Kyron...', flush=True)
         connected = False
         report = {}
@@ -156,6 +205,9 @@ async def run(login):
                 print('Worker retry:', type(exc).__name__, getattr(exc, 'code', ''), flush=True)
                 await asyncio.sleep(30)
     finally:
+        if discovery_task:
+            discovery_task.cancel()
+            await asyncio.gather(discovery_task, return_exceptions=True)
         await client.disconnect()
 
 
