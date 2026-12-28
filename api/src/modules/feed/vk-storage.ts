@@ -3,24 +3,46 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
+const KYRON_SUPABASE_ORIGIN = 'https://zgzvclssemsyctstwgod.supabase.co';
+const KYRON_SUPABASE_HOST = 'zgzvclssemsyctstwgod.supabase.co';
+
+function configuredOrigin() {
+  const value = process.env.SUPABASE_URL?.trim();
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash ||
+      url.username ||
+      url.password ||
+      url.host !== KYRON_SUPABASE_HOST
+    )
+      return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 export function previewKey() {
-  const origin = 'https://pefbjatktmznwajqehtm.supabase.co';
   const env = process.env;
   if (
     env.KYRON_MUSIC_PREVIEW !== 'true' ||
     env.KYRON_MUSIC_CATALOGUE === 'true' ||
-    env.SUPABASE_URL !== origin ||
-    'https://' + env.KYRON_VK_HOST !== origin ||
+    configuredOrigin() !== KYRON_SUPABASE_ORIGIN ||
+    env.KYRON_VK_HOST !== KYRON_SUPABASE_HOST ||
     !env.SUPABASE_SERVICE_ROLE_KEY
   )
     return undefined;
   return env.SUPABASE_SERVICE_ROLE_KEY;
 }
 export function vinylStorage() {
-  const origin = 'https://pefbjatktmznwajqehtm.supabase.co';
   const key = previewKey();
   if (!key) throw new Error('Unexpected preview project');
-  const { storage } = createClient(origin, key, {
+  const { storage } = createClient(KYRON_SUPABASE_ORIGIN, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) =>

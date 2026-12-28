@@ -74,6 +74,15 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # VK preview storage is pinned to the supplied kyron-dev project.
+      - key: KYRON_VK_HOST
+        value: zgzvclssemsyctstwgod.supabase.co
+      - key: KYRON_VK_ON_DEMAND
+        sync: false
+      - key: KYRON_VK_SUBLICENSE_ID
+        sync: false
+      - key: KYRON_VK_SUBLICENSE_EXPIRES_AT_MS
+        sync: false
       # Only needed while the Supabase project signs with its legacy shared
       # secret. Once it moves to JWT signing keys the API verifies via JWKS and
       # this can be removed. GET /health reports which of the two is in use.

@@ -37,8 +37,12 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    Keep ~/.kyron-vk private and persistent. Its Telegram session gives account access.
    Revoke it from Telegram Settings → Devices if the host is lost. Sign in again
    only if the session expires or is revoked.
-3. Use a dedicated private Supabase bucket kyron-vinyl. Set KYRON_VK_HOST to the
-   same project hostname on the worker, API and Flutter build (via --dart-define).
+3. Use the supplied kyron-dev Supabase project (`zgzvclssemsyctstwgod`) and its
+   dedicated private `kyron-vinyl` bucket. Set `SUPABASE_URL` to
+   `https://zgzvclssemsyctstwgod.supabase.co` and `KYRON_VK_HOST` to
+   `zgzvclssemsyctstwgod.supabase.co` on the API, worker and Flutter build (via
+   `--dart-define`). The API rejects mismatched project origins before it can
+   send the service-role key to storage.
    Set KYRON_VK_SETUP=true on the pinned Play Test API. The API uses its
    existing server credential for storage and signs one immutable upload path
    per approved pending clip. The worker needs no Supabase key. On a test
