@@ -2,6 +2,13 @@ import { createClient } from '@supabase/supabase-js';
 import { previewKey } from './vk-storage';
 import { licensedLyrics } from './lyrics-provider';
 import type { HostedTrack, MusicProvider } from './music-provider';
+import {
+  dynamicVkJob,
+  dynamicVkPending,
+  dynamicVkTrack,
+  dynamicVkTracks,
+  markDynamicVkReady,
+} from './vk-on-demand';
 
 function config() {
   const host = process.env.KYRON_VK_HOST;
@@ -131,6 +138,34 @@ export function vkTracks(
         lrc: licensedLyrics.resolve('v6:' + id),
       });
     }
+    for (const item of dynamicVkTracks()) {
+      if (
+        disabled.includes(String(item.id)) ||
+        disabled.includes('vk:' + item.id)
+      )
+        continue;
+      allowed?.set(item.documentId, item.id);
+      tracks.push({
+        sha256: item.sha256,
+        bytes: item.bytes,
+        id: item.id,
+        title: item.title,
+        artist: item.artist,
+        credit: item.credit,
+        limit: 30,
+        provider: 'vk',
+        url: '',
+        waveform: '',
+        lrc: licensedLyrics.resolve('v6:' + item.id),
+      });
+    }
+    for (const item of dynamicVkPending()) {
+      if (
+        !disabled.includes(String(item.id)) &&
+        !disabled.includes('vk:' + item.id)
+      )
+        pending?.push(item);
+    }
     return tracks;
   } catch {
     return [];
@@ -143,10 +178,15 @@ export function pollVk(report: unknown) {
   vkTracks(pending);
   if (report && typeof report === 'object') {
     const r = report as Record<string, unknown>;
+    const dynamicJob =
+      typeof r.id === 'number' && typeof r.documentId === 'string'
+        ? dynamicVkJob(r.id, r.documentId)
+        : undefined;
     const index = pending.findIndex(
       (j) => j.id === r.id && j.documentId === r.documentId,
     );
     if (
+      !dynamicJob &&
       index >= 0 &&
       typeof r.sha256 === 'string' &&
       /^[a-f0-9]{64}$/.test(r.sha256) &&
@@ -162,6 +202,21 @@ export function pollVk(report: unknown) {
         bytes: r.bytes,
       });
       retry.delete(j.id);
+    } else if (
+      typeof r.id === 'number' &&
+      typeof r.documentId === 'string' &&
+      typeof r.sha256 === 'string' &&
+      /^[a-f0-9]{64}$/.test(r.sha256) &&
+      typeof r.bytes === 'number' &&
+      Number.isInteger(r.bytes) &&
+      r.bytes > 0 &&
+      r.bytes <= 8388608 &&
+      markDynamicVkReady(r.id, r.documentId, {
+        sha256: r.sha256,
+        bytes: r.bytes,
+      })
+    ) {
+      retry.delete(r.id);
     }
   }
   const due = pending.filter((j) => (retry.get(j.id) ?? 0) <= Date.now());
@@ -192,7 +247,25 @@ export const vkProvider: MusicProvider = {
   },
   async resolve(id) {
     const settings = config();
-    const t = vkTracks().find((x) => String(x.id) === id);
+    const t =
+      vkTracks().find((x) => String(x.id) === id) ??
+      (() => {
+        const item = dynamicVkTrack(id);
+        if (!item?.ready) return undefined;
+        return {
+          sha256: item.ready.sha256,
+          bytes: item.ready.bytes,
+          id: item.hit.id,
+          title: item.hit.title,
+          artist: item.hit.artist,
+          credit: item.hit.credit,
+          limit: 30,
+          provider: 'vk',
+          url: '',
+          waveform: '',
+          lrc: licensedLyrics.resolve('v6:' + item.hit.id),
+        } satisfies HostedTrack;
+      })();
     if (!t || !settings) return null;
     const client = createClient('https://' + settings.host, settings.key, {
       auth: { persistSession: false, autoRefreshToken: false },

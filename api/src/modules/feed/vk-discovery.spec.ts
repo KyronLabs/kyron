@@ -1,4 +1,5 @@
 import { Discovery } from './vk-discovery';
+import { resetDynamicVkForTests } from './vk-on-demand';
 describe('VK metadata discovery', () => {
   const env = process.env;
   beforeEach(() => {
@@ -6,6 +7,7 @@ describe('VK metadata discovery', () => {
   });
   afterEach(() => {
     process.env = env;
+    resetDynamicVkForTests();
     jest.useRealTimers();
   });
   it('works without inventory, strips private identifiers and deduplicates searches', async () => {
@@ -39,5 +41,30 @@ describe('VK metadata discovery', () => {
   it('never dispatches in production', async () => {
     process.env.KYRON_MUSIC_CATALOGUE = 'true';
     await expect(new Discovery().search('user', 'track')).rejects.toThrow();
+  });
+
+  it('returns a selectable on-demand track without a static inventory row', async () => {
+    process.env.KYRON_VK_ON_DEMAND = 'true';
+    process.env.KYRON_VK_SUBLICENSE_ID = 'vk-test-sublicense';
+    process.env.KYRON_VK_SUBLICENSE_EXPIRES_AT_MS = String(
+      Date.now() + 3600000,
+    );
+    const d = new Discovery();
+    const result = d.search('user', 'artist');
+    const { query } = await d.take();
+    d.report({
+      id: query?.id,
+      hits: [{ documentId: '987654321', title: 'Track', artist: 'Artist' }],
+    });
+    const rows = await result;
+    expect(rows).toMatchObject([
+      {
+        provider: 'vk',
+        title: 'Track',
+        artist: 'Artist',
+        credit: 'VK Music · sublicense vk-test-sublicense',
+      },
+    ]);
+    expect(typeof rows[0]?.id).toBe('number');
   });
 });

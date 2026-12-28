@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { vkTracks } from './vk-music';
+import { dynamicVkDocument, registerDynamicVkHits } from './vk-on-demand';
 type Hit = { documentId: string; title: string; artist: string };
 type Request = { id: string; term: string };
 type Slot = {
@@ -89,11 +90,25 @@ export class Discovery {
       hits = await slot.promise;
     }
     checkEnabled();
+    registerDynamicVkHits(hits);
     const allowed = new Map<string, number>();
     const tracks = vkTracks(undefined, allowed);
     return hits.map(({ documentId, title, artist }) => {
       const track = tracks.find((t) => t.id === allowed.get(documentId));
-      if (!track) return { title, artist };
+      const dynamic = dynamicVkDocument(documentId);
+      if (!track) {
+        if (!dynamic) return { title, artist };
+        return {
+          title: dynamic.hit.title,
+          artist: dynamic.hit.artist,
+          id: dynamic.hit.id,
+          credit: dynamic.hit.credit,
+          waveform: '',
+          provider: 'vk',
+          lrc: '',
+          limit: 30,
+        };
+      }
       const { id, credit, waveform, provider, lrc, limit } = track;
       return {
         title: track.title,

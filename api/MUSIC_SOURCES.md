@@ -47,14 +47,27 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    Set KYRON_VK_API on the worker
    to the HTTPS API origin without a trailing slash. Supply a shared, randomly
    generated KYRON_VK_WORKER_TOKEN of at least 32 characters to worker and API.
-4. Set KYRON_VK_MUSIC=true and exactly one music mode on the API. Set
-   KYRON_VK_CATALOGUE to the JSON array from the approved rights inventory.
-   Each row needs immutable integer id (1000–99999999), Telegram documentId
-   (decimal string), title, artist, credit, licenseId, expiresAtMs and
-   worldwideInteractive=true. Only provision recordings cleared for copying,
-   hosting, synchronization with posts, editing, scratching and worldwide playback.
-   Existing prepared rows may include sha256 and bytes. Omit both to enqueue
-   automatic preparation. No messageId or per-track command is required.
+4. Set KYRON_VK_MUSIC=true and exactly one music mode on the API. The original
+   static mode remains supported: set KYRON_VK_CATALOGUE to the JSON array from
+   the approved rights inventory. Each row needs immutable integer id
+   (1000–99999999), Telegram documentId (decimal string), title, artist, credit,
+   licenseId, expiresAtMs and worldwideInteractive=true. Existing prepared rows
+   may include sha256 and bytes. Omit both to enqueue automatic preparation.
+
+   For Play Test discovery without a pre-populated catalogue, set
+   KYRON_VK_ON_DEMAND=true, KYRON_VK_SUBLICENSE_ID to the sublicense identifier,
+   and KYRON_VK_SUBLICENSE_EXPIRES_AT_MS to its Unix expiry in milliseconds.
+   Leave KYRON_VK_CATALOGUE empty. Search results from the pinned
+   @vkmusic_bot worker are registered for 30 minutes, assigned a stable VK ID,
+   and queued for preparation when selected. The worker fetches only the exact
+   Telegram document returned by discovery; after clipping and digest
+   verification, the API promotes it to a private signed playback object.
+
+   Only enable on-demand mode when the sublicense covers copying, hosting,
+   synchronization with posts, editing, scratching and worldwide playback.
+   The API does not infer rights from a title or Telegram result. Do not enable
+   this mode in the public catalogue build; it is limited to Play Test preview.
+
 5. Run python scripts/vk_worker.py under a supervisor using the same OS account
    and home directory as setup. Run tests with cd scripts and python -m unittest
    test_vk_worker. Never expose the worker directory or put it in source control.
@@ -62,24 +75,30 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
 ### Behavior and limits
 
 The worker polls POST /internal/vk/poll. Searches prioritize pending approved
-matches. The worker also prepares the inventory in the background. Only catalogue
-titles and artists are queried. For explicit Play Test VK discovery, the picker
-discloses that submitting a term sends it to @vkmusic_bot. The authenticated
+matches. In static mode the worker also prepares the inventory in the background;
+in on-demand mode a selected discovery result creates the pending job. Only
+catalogue or user-search terms and artists are queried. For explicit Play Test VK
+discovery, the picker discloses that submitting a term sends it to @vkmusic_bot. The authenticated
 API queues just the term and a random request ID, never the Kyron account.
 One worker long polls /internal/vk/discover and returns metadata to
 /internal/vk/results. Search results are cached in process for 60 seconds.
-Search does not fetch audio. Only exact matches to currently available
-approved recordings can be selected. Discovery requires the updated worker.
+Search does not fetch audio. Static mode returns only prepared inventory rows;
+on-demand mode returns metadata immediately and enables selection while the exact
+document is being prepared. Playback becomes available only after the worker has
+uploaded and the API has verified the private object. Discovery requires the
+updated worker.
 Inline results must expose the exact approved Telegram document. If inline mode
 is unavailable, only previously received unprotected audio from the pinned bot
 is eligible. No chat messages are sent or buttons clicked. Unsupported results
 remain unavailable and retry after five minutes. Telegram flood waits take priority.
 
-Only successfully uploaded clips become searchable. Repeat a search after a cold
-import. The API queue is in memory and repopulates from worker receipts after an
-API restart. Keep receipts with the storage project. A lost receipt after upload
-can require storage reconciliation because overwrites are disabled. This pilot
-supports 250 inventory entries and does not discover or grant licensing rights.
+Only successfully uploaded static clips become searchable in static mode. On-demand
+metadata is cached in memory for 30 minutes and is not a licensing database; repeat
+the search after an API restart. The API queue is in memory and repopulates static
+jobs from worker receipts after an API restart. Keep receipts with the storage
+project. A lost receipt after upload can require storage reconciliation because
+overwrites are disabled. On-demand discovery does not grant rights; its sublicense
+configuration is the controlling rights gate.
 
 The API issues 90-second signed links. v6:<id>:<offset>:<lyrics flag> is stored
 on the post. Independent lyric grants use v6:<id> in KYRON_SYNCED_LYRICS.
