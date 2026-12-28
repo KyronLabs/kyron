@@ -37,7 +37,7 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    Keep ~/.kyron-vk private and persistent. Its Telegram session gives account access.
    Revoke it from Telegram Settings → Devices if the host is lost. Sign in again
    only if the session expires or is revoked.
-3. Use the supplied kyron-dev Supabase project (`pefbjatktmznwajqehtm`) and its
+3. Use the supplied Play Test Supabase project (`pefbjatktmznwajqehtm`) and its
    dedicated private `kyron-vinyl` bucket. Set `SUPABASE_URL` to
    `https://pefbjatktmznwajqehtm.supabase.co` and `KYRON_VK_HOST` to
    `pefbjatktmznwajqehtm.supabase.co` on the API, worker and Flutter build (via
