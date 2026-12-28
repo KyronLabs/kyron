@@ -4,7 +4,6 @@ import { duruTrack } from './duru-music';
 import { recordings } from './recordings';
 import { commonsMusic } from './commons-music';
 import { BadRequestException } from '@nestjs/common';
-import { dynamicVkTrack } from './vk-on-demand';
 
 export const musicCatalog = [
   { id: 0, title: 'Last bus to Osu', artist: 'Kyron', lyrics: true },
@@ -66,8 +65,7 @@ export function checkMusic(value?: string): void | Promise<void> {
       m && remoteMusicEnabled()
         ? vkTracks().find((t) => String(t.id) === m[1])
         : undefined;
-    const dynamic = m && !track ? dynamicVkTrack(m[1]) : undefined;
-    if (!m || (!track && !dynamic) || (m[3] === '1' && !track?.lrc))
+    if (!m || !track || (m[3] === '1' && !track?.lrc))
       throw new BadRequestException('Invalid music attachment.');
     return;
   }
