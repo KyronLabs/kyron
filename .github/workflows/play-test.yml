@@ -284,3 +284,35 @@ jobs:
           path: debug-artifacts/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  internal-release:
+    name: Create internal Play Test release
+    needs: [version, android]
+    if: github.ref == 'refs/heads/kyron-play-test' && startsWith(github.event.head_commit.message, 'Release internal Play Test APKs')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+      BUILD: ${{ needs.version.outputs.build }}
+    steps:
+      - name: Release verified APKs individually
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name "kyron-play-test-$GITHUB_SHA" --dir apks
+          tag="play-test-$VERSION-$BUILD"
+          stem="kyron-$VERSION+$BUILD-dev"
+          files=()
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            file="apks/$stem-$abi.apk"
+            test -s "$file"
+            files+=("$file")
+          done
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft \
+            --title "Kyron Internal Play Test $VERSION (build $BUILD)" \
+            --notes "For Android testing, download **$stem-universal.apk**. The other APKs are architecture-specific alternatives. This development build connects to Play Test. Test VK metadata search with Termux stopped. Audio availability is separate from search." \
+            "${files[@]}"
+          gh release view "$tag" --json url,assets,isDraft,isPrerelease
