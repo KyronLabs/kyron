@@ -43,7 +43,7 @@ describe('VK metadata discovery', () => {
     await expect(new Discovery().search('user', 'track')).rejects.toThrow();
   });
 
-  it('returns a selectable on-demand track without a static inventory row', async () => {
+  it('keeps pending search results unselectable', async () => {
     process.env.KYRON_VK_ON_DEMAND = 'true';
     process.env.KYRON_VK_SUBLICENSE_ID = 'vk-test-sublicense';
     process.env.KYRON_VK_SUBLICENSE_EXPIRES_AT_MS = String(
@@ -57,14 +57,6 @@ describe('VK metadata discovery', () => {
       hits: [{ documentId: '987654321', title: 'Track', artist: 'Artist' }],
     });
     const rows = await result;
-    expect(rows).toMatchObject([
-      {
-        provider: 'vk',
-        title: 'Track',
-        artist: 'Artist',
-        credit: 'VK Music · sublicense vk-test-sublicense',
-      },
-    ]);
-    expect(typeof rows[0]?.id).toBe('number');
+    expect(rows).toEqual([{ title: 'Track', artist: 'Artist' }]);
   });
 });

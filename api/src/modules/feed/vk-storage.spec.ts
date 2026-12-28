@@ -11,7 +11,7 @@ describe('play test vinyl storage', () => {
   };
   beforeEach(() => {
     jest.resetAllMocks();
-    const host = 'zgzvclssemsyctstwgod.supabase.co';
+    const host = 'pefbjatktmznwajqehtm.supabase.co';
     process.env = {
       KYRON_MUSIC_PREVIEW: 'true',
       SUPABASE_URL: 'https://' + host,

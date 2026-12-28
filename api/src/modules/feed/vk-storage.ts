@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
-const KYRON_SUPABASE_ORIGIN = 'https://zgzvclssemsyctstwgod.supabase.co';
-const KYRON_SUPABASE_HOST = 'zgzvclssemsyctstwgod.supabase.co';
+const KYRON_SUPABASE_ORIGIN = 'https://pefbjatktmznwajqehtm.supabase.co';
+const KYRON_SUPABASE_HOST = 'pefbjatktmznwajqehtm.supabase.co';
 
 function configuredOrigin() {
   const value = process.env.SUPABASE_URL?.trim();

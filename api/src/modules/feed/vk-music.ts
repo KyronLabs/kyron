@@ -49,7 +49,9 @@ export function vkTracks(
     .split(',')
     .map((x) => x.trim());
   try {
-    const rows: unknown = JSON.parse(process.env.KYRON_VK_CATALOGUE ?? '[]');
+    const rows: unknown = JSON.parse(
+      process.env.KYRON_VK_CATALOGUE?.trim() || '[]',
+    );
     if (!Array.isArray(rows) || rows.length > 250) return [];
     const tracks: HostedTrack[] = [];
     const seen = new Set<number>();
