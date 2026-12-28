@@ -283,3 +283,12 @@ export const vkProvider: MusicProvider = {
     return { ...t, url: data.signedUrl };
   },
 };
+
+export function restoreReceipt(
+  id: number,
+  documentId: string,
+  sha256: string,
+  bytes: number,
+) {
+  ready.set(id, { documentId, sha256, bytes });
+}

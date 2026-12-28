@@ -1,3 +1,7 @@
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { remember, restore } from './vk-references';
+import { dynamicVkJob } from './vk-on-demand';
+import { hostedSearchEnabled } from './vk-hosted';
 import { discovery } from './vk-discovery';
 import {
   Body,
@@ -39,11 +43,27 @@ export class VkWorkerGuard implements CanActivate {
 @Controller('internal/vk')
 @UseGuards(VkWorkerGuard)
 export class VkWorkerController {
+  constructor(private readonly db?: PrismaService) {}
   async onModuleInit() {
     if (process.env.KYRON_VK_SETUP !== 'true') return;
     try {
       await prepareVinyl();
       console.info('Private vinyl storage verified');
+      console.info(
+        hostedSearchEnabled()
+          ? 'Hosted metadata configured'
+          : 'Hosted metadata awaiting login',
+      );
+      if (this.db && process.env.KYRON_VK_HOST) {
+        try {
+          console.info(
+            'Restored VK references',
+            await restore(this.db, process.env.KYRON_VK_HOST),
+          );
+        } catch {
+          console.error('VK reference recovery failed');
+        }
+      }
     } catch {
       console.error('Private vinyl storage unavailable');
       return;
@@ -124,6 +144,12 @@ export class VkWorkerController {
             .digest('hex') !== r.sha256
         )
           throw new NotFoundException();
+        if (this.db && process.env.KYRON_VK_HOST)
+          await remember(this.db, process.env.KYRON_VK_HOST, {
+            hit: job,
+            ready: { sha256: r.sha256, bytes: file.data.size },
+            dynamic: Boolean(dynamicVkJob(job.id, job.documentId)),
+          });
       } else return pollVk({});
     }
 

@@ -1,3 +1,4 @@
+import { hostedSearchEnabled, hostedSearch } from './vk-hosted';
 import {
   BadRequestException,
   HttpException,
@@ -85,7 +86,17 @@ export class Discovery {
           sent: false,
         };
         this.slots.set(key, slot);
-        this.wake?.();
+        if (hostedSearchEnabled()) {
+          slot.sent = true;
+          const id = slot.request.id;
+          void hostedSearch(term)
+            .then((hits) => this.report({ id, hits }))
+            .catch(
+              () =>
+                this.slots.get(key)?.request.id === id &&
+                this.slots.get(key)?.finish(),
+            );
+        } else this.wake?.();
       }
       hits = await slot.promise;
     }
