@@ -33,3 +33,11 @@ The app currently supports English, Spanish, and Simplified Chinese catalogs. Wh
 ## Getting started
 
 Install the Flutter stable channel, run `flutter pub get` from this directory, and provide the required Supabase values through the project’s documented `--dart-define` configuration. Do not commit secrets or local environment files.
+
+## Play Test · 28 December 2026
+
+Test hosted metadata search with the Termux worker stopped. In Add music,
+enter an artist, select VK Music and confirm the search. Verify that a
+second search works and that unavailable recordings cannot be attached.
+A successful search confirms metadata discovery only. Check playback
+separately using a prepared, cleared clip.
