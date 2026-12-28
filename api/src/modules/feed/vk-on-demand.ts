@@ -56,10 +56,16 @@ function idFor(documentId: string) {
 function prune() {
   const now = Date.now();
   for (const [documentId, entry] of entries)
-    if (entry.until <= now || entry.hit.expiresAtMs <= now + 120000)
+    if (
+      (!entry.ready && entry.until <= now) ||
+      entry.hit.expiresAtMs <= now + 120000
+    )
       entries.delete(documentId);
-  while (entries.size > MAX_ENTRIES)
-    entries.delete(entries.keys().next().value as string);
+  while (entries.size > MAX_ENTRIES) {
+    const victim = Array.from(entries).find(([, v]) => !v.ready);
+    if (!victim) break;
+    entries.delete(victim[0]);
+  }
 }
 
 export function onDemandVkEnabled() {
@@ -82,7 +88,7 @@ export function registerDynamicVkHits(
     if (!/^\d{1,20}$/.test(row.documentId) || !row.title || !row.artist)
       continue;
     const hit: DynamicVkHit = {
-      id: idFor(row.documentId),
+      id: entries.get(row.documentId)?.hit.id ?? idFor(row.documentId),
       documentId: row.documentId,
       title: row.title,
       artist: row.artist,
@@ -170,4 +176,19 @@ export function dynamicVkDocument(documentId: string) {
 
 export function resetDynamicVkForTests() {
   entries.clear();
+}
+
+export function restoreDynamic(hit: DynamicVkHit, ready: DynamicVkReady) {
+  const grant = rights();
+  if (
+    !onDemandVkEnabled() ||
+    grant?.licenseId !== hit.licenseId ||
+    hit.expiresAtMs <= Date.now() + 120000
+  )
+    return;
+  entries.set(hit.documentId, {
+    hit: { ...hit, expiresAtMs: Math.min(hit.expiresAtMs, grant.expiresAtMs) },
+    ready,
+    until: hit.expiresAtMs,
+  });
 }

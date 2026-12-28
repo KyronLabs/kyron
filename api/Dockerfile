@@ -46,7 +46,9 @@ RUN apt-get update -qq && \
     # ffmpeg normalises uploaded clips and cuts their posters. Without
     # it the API still runs and clips are stored exactly as they
     # arrive -- TranscodeService says so at boot rather than failing.
-    apt-get install --no-install-recommends -y openssl ffmpeg && \
+    apt-get install --no-install-recommends -y openssl ffmpeg python3-venv && \
+    python3 -m venv /opt/vk && \
+    /opt/vk/bin/pip install --no-cache-dir Telethon==1.45.0 && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Only what runs: the compiled server, its dependencies, the schema and
