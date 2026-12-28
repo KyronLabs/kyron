@@ -1,3 +1,4 @@
+import { previewId, previewTrack } from './vk-preview';
 import { createClient } from '@supabase/supabase-js';
 import { previewKey } from './vk-storage';
 import { licensedLyrics } from './lyrics-provider';
@@ -55,6 +56,8 @@ export function vkTracks(
     if (!Array.isArray(rows) || rows.length > 250) return [];
     const tracks: HostedTrack[] = [];
     const seen = new Set<number>();
+    const sample = previewTrack();
+    if (sample) tracks.push(sample);
     for (const item of rows as unknown[]) {
       if (!item || typeof item !== 'object') continue;
       let { sha256, bytes } = item as Record<string, unknown>;
@@ -72,6 +75,7 @@ export function vkTracks(
         typeof id !== 'number' ||
         !Number.isInteger(id) ||
         id < 1000 ||
+        id === previewId ||
         id > 99999999 ||
         typeof documentId !== 'string' ||
         !/^\d{1,20}$/.test(documentId) ||

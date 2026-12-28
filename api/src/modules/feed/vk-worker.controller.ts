@@ -1,3 +1,4 @@
+import { preparePreview, previewTrack } from './vk-preview';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { remember, restore } from './vk-references';
 import { dynamicVkJob } from './vk-on-demand';
@@ -69,6 +70,13 @@ export class VkWorkerController {
       return;
     }
 
+    try {
+      await preparePreview();
+      if (previewTrack())
+        console.info('Vinyl test recording signed playback verified');
+    } catch {
+      console.error('Vinyl test recording unavailable');
+    }
     if (process.env.KYRON_VK_PROBE === 'true') {
       try {
         await probeVinyl();
