@@ -335,9 +335,8 @@ class _MusicPickerState extends State<_MusicPicker> {
       if (!mounted || token.isCancelled) return;
       _nextSearch = DateTime.now().millisecondsSinceEpoch + 3300;
       try {
-        final dio = ProviderScope.containerOf(context, listen: false)
-            .read(apiClientProvider)
-            .dio;
+        final scope = ProviderScope.containerOf(context, listen: false);
+        final dio = scope.read(apiClientProvider).dio;
         final response = await dio.post<List<dynamic>>(
           '/feed/music/vk/discover',
           data: {'term': term},
@@ -386,7 +385,9 @@ class _MusicPickerState extends State<_MusicPicker> {
     if (length < 2 || length > 80) {
       return const Center(child: Text('Enter 2–80 characters to search VK'));
     }
-    if (_matches.isEmpty) return const Center(child: Text('No VK songs found'));
+    if (_matches.isEmpty) {
+      return const Center(child: Text('No VK songs found'));
+    }
     return ListView.builder(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: _matches.length,
@@ -512,7 +513,10 @@ class _MusicPickerState extends State<_MusicPicker> {
               const SizedBox(height: SpacingTokens.space8),
               const RuleLine(),
               if (_vk)
-                const Text('VK searches go to @vkmusic_bot on Telegram'),
+                const Padding(
+                  padding: EdgeInsets.all(SpacingTokens.space8),
+                  child: Text('VK searches go to @vkmusic_bot on Telegram'),
+                ),
               Expanded(
                   child: FutureBuilder<List<PreviewSong>>(
                       future: _songs,
