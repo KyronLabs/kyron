@@ -256,11 +256,10 @@ export class VkEmbeddedWorker implements OnModuleInit, OnModuleDestroy {
       if (this.stopped) break;
       if (state.unauthorized) continue;
       state.restarts += 1;
-      console.error(`[vk-worker] restarting in ${this.backoffMs}ms`);
-      await Promise.race([
-        exited,
-        this.sleep(Math.min(this.backoffMs, BACKOFF_CAP_MS)),
-      ]);
+      const wait = Math.min(this.backoffMs, BACKOFF_CAP_MS);
+      console.error(`[vk-worker] restarting in ${wait}ms`);
+      void exited;
+      await this.sleep(wait);
       this.backoffMs = Math.min(this.backoffMs * 2, BACKOFF_CAP_MS);
     }
   }

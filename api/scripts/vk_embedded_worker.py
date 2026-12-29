@@ -28,14 +28,48 @@ import asyncio
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from telethon import TelegramClient, errors
 from telethon.sessions import StringSession
 from telethon.tl.types import InputMessagesFilterMusic
-from vk_music import BOT, clip, validate, validate_grant
+
+# Vendored from scripts/vk_music.py (the API image ships only api/scripts/):
+# exact-document validation and the 60-second mono 24 kHz clip. Keep in sync.
+BOT = 'vkmusic_bot'
+
+
+def validate_grant(grant):
+    if not (grant.get('worldwideInteractive') is True and
+            isinstance(grant.get('licenseId'), str) and grant['licenseId'].strip() and
+            type(grant.get('expiresAtMs')) is int and grant['expiresAtMs'] > time.time()*1000+120000 and
+            type(grant.get('id')) is int and 1000 <= grant['id'] <= 99999999 and
+            isinstance(grant.get('documentId'), str) and re.fullmatch(r'[0-9]{1,20}', grant['documentId']) and
+            all(isinstance(grant.get(k), str) and 0 < len(grant[k].strip()) <= n
+                for k, n in [('title', 150), ('artist', 150), ('credit', 500)])):
+        raise ValueError('Missing rights, mismatched document or unsupported recording')
+
+
+def validate(grant, document):
+    validate_grant(grant)
+    if (grant['documentId'] != str(document.id) or document.mime_type != 'audio/mpeg'
+            or not 0 < document.size <= 32*1024*1024):
+        raise ValueError('Mismatched or unsupported recording')
+
+
+def clip(audio):
+    args = ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'pipe']
+    pcm = subprocess.run(args + ['-f','mp3','-i','pipe:0','-t','60','-ac','1','-ar','24000',
+                                '-f','s16le','pipe:1'], input=audio, stdout=subprocess.PIPE,
+                         check=True, timeout=30).stdout
+    if len(pcm) != 2880000:
+        raise ValueError('Need at least 60 seconds')
+    return subprocess.run(args + ['-f','s16le','-ar','24000','-ac','1','-i','pipe:0',
+                                  '-b:a','96k','-f','mp3','pipe:1'], input=pcm,
+                          stdout=subprocess.PIPE, check=True, timeout=30).stdout
 
 
 def log(message):
