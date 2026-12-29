@@ -526,11 +526,11 @@ class _MusicPickerState extends State<_MusicPicker> {
         final row = _matches[index];
         final song = _serverSong(row);
         if (song == null || song.provider != MusicProvider.vk) {
-          final pendingId = row['pending'] == true && row['id'] is int
+          final id = row['pending'] == true && row['id'] is int
               ? row['id'] as int
               : null;
-          final preparing = pendingId != null && _preparing.contains(pendingId);
-          final failed = pendingId != null && _prepareFailed.contains(pendingId);
+          final preparing = id != null && _preparing.contains(id);
+          final failed = id != null && _prepareFailed.contains(id);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -539,7 +539,7 @@ class _MusicPickerState extends State<_MusicPicker> {
                   padding: EdgeInsets.all(SpacingTokens.space16),
                   child: Text('More search results'),
                 ),
-              if (pendingId == null)
+              if (id == null)
                 ExpansionTile(
                   key: ObjectKey(row),
                   title: Text(row['title'] as String),
@@ -557,9 +557,7 @@ class _MusicPickerState extends State<_MusicPicker> {
               else
                 ListTile(
                   enabled: !preparing,
-                  onTap: preparing
-                      ? null
-                      : () => unawaited(_prepareVk(pendingId)),
+                  onTap: preparing ? null : () => unawaited(_prepareVk(id)),
                   title: Text(row['title'] as String),
                   subtitle: Text(row['artist'] as String),
                   trailing: preparing
@@ -569,7 +567,7 @@ class _MusicPickerState extends State<_MusicPicker> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : TextButton(
-                          onPressed: () => unawaited(_prepareVk(pendingId)),
+                          onPressed: () => unawaited(_prepareVk(id)),
                           child: Text(failed ? 'Retry' : 'Prepare'),
                         ),
                 ),
