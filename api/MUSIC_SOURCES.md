@@ -20,37 +20,49 @@ synchronizedDisplay (true) and lrc (ordered [00:ss.cc] lines). Only provision
 verified worldwide display rights. Missing or expired entries grant no new lyrics.
 This local adapter does not connect to an external lyrics vendor.
 
-## Automatic VK Music Bot worker
+## Automatic VK Music Bot worker (embedded in the Play Test backend)
 
-Use one Play Test API process and one trusted always-on worker. The worker connects
-outbound over HTTPS. Its Telegram account is separate from Kyron users. No Telegram
-login, password, code or session belongs in chat, the API, CI, or the APK.
+The delivery worker runs **inside the existing Play Test API service** as a
+supervised Python child process (`src/modules/feed/vk-embedded-worker.ts` +
+`scripts/vk_embedded_worker.py`, shipped in the API Docker image alongside
+Python, Telethon and ffmpeg). There is no separate worker service and no cron
+job; additional hosting cost is $0. The API process stays authoritative: jobs
+come only from its rights-gated queues, the child returns clipped bytes over
+IPC, and the API signs the upload, downloads the object back and verifies
+size + SHA-256 before anything becomes playable. Receipts persist in the
+`KyronVkReference` table, so readiness survives restarts and pending jobs are
+re-served automatically after an interruption. The child restarts itself with
+capped backoff; an unauthorized Telegram session fails fast with one clear log
+line. Set `KYRON_VK_EMBEDDED_WORKER=false` to disable it without a code change.
+Its Telegram account is separate from Kyron users. No Telegram login,
+password, code or session belongs in chat, CI, or the APK.
 
 ### Private setup
 
 1. Use a dedicated Telegram account. Obtain application credentials through
    https://my.telegram.org/apps and set TG_API_ID and TG_API_HASH privately on
-   the worker. Install Python 3.11+, FFmpeg and Telethon==1.45.0.
-2. In a private local terminal run python scripts/vk_worker.py --login. Enter the
-   phone number, code and optional two-step password at the hidden prompts.
-   The worker pins the bot identity and reports whether inline search is advertised.
-   Keep ~/.kyron-vk private and persistent. Its Telegram session gives account access.
-   Revoke it from Telegram Settings → Devices if the host is lost. Sign in again
-   only if the session expires or is revoked.
+   the Play Test API service. The embedded worker and the hosted metadata
+   search share one StringSession, `TG_SEARCH_SESSION`, plus the pinned
+   `TG_SEARCH_BOT_ID`. On the Play Test service all five variables are already
+   present, so no new secret is needed to activate catalogue retrieval.
+2. If the session ever needs minting or refreshing, do it once in a private
+   local terminal (see `scripts/vk_session.py`) and paste only the resulting
+   StringSession into the service's `TG_SEARCH_SESSION`. Revoke it from
+   Telegram Settings → Devices if it leaks. The worker pins the bot identity
+   to `TG_SEARCH_BOT_ID` and refuses to run against any other bot.
 3. Use the supplied Play Test Supabase project (`pefbjatktmznwajqehtm`) and its
    dedicated private `kyron-vinyl` bucket. Set `SUPABASE_URL` to
    `https://pefbjatktmznwajqehtm.supabase.co` and `KYRON_VK_HOST` to
-   `pefbjatktmznwajqehtm.supabase.co` on the API, worker and Flutter build (via
+   `pefbjatktmznwajqehtm.supabase.co` on the API and the Flutter build (via
    `--dart-define`). The API rejects mismatched project origins before it can
    send the service-role key to storage.
    Set KYRON_VK_SETUP=true on the pinned Play Test API. The API uses its
    existing server credential for storage and signs one immutable upload path
-   per approved pending clip. The worker needs no Supabase key. On a test
+   per approved pending clip. The embedded child needs no Supabase key. On a test
    deployment set KYRON_VK_PROBE=true to upload one second of silence,
    sign a read, compare bytes and delete it. Disable the probe after verification.
-   Set KYRON_VK_API on the worker
-   to the HTTPS API origin without a trailing slash. Supply a shared, randomly
-   generated KYRON_VK_WORKER_TOKEN of at least 32 characters to worker and API.
+   Keep KYRON_VK_WORKER_TOKEN (>= 32 chars) on the API for the authenticated
+   `/internal/vk/*` endpoints, which an external worker can still use.
 4. Set KYRON_VK_MUSIC=true and exactly one music mode on the API. The original
    static mode remains supported: set KYRON_VK_CATALOGUE to the JSON array from
    the approved rights inventory. Each row needs immutable integer id
@@ -62,9 +74,9 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    KYRON_VK_ON_DEMAND=true, KYRON_VK_SUBLICENSE_ID to the sublicense identifier,
    and KYRON_VK_SUBLICENSE_EXPIRES_AT_MS to its Unix expiry in milliseconds.
    Leave KYRON_VK_CATALOGUE empty. Search results from the pinned
-   @vkmusic_bot worker are registered for 30 minutes, assigned a stable VK ID,
-   and queued for preparation when selected. The worker fetches only the exact
-   Telegram document returned by discovery; after clipping and digest
+   @vkmusic_bot are registered for 30 minutes, assigned a stable VK ID, and
+   queued for preparation when selected. The embedded worker fetches only the
+   exact Telegram document returned by discovery; after clipping and digest
    verification, the API promotes it to a private signed playback object.
 
    Only enable on-demand mode when the sublicense covers copying, hosting,
@@ -72,25 +84,26 @@ login, password, code or session belongs in chat, the API, CI, or the APK.
    The API does not infer rights from a title or Telegram result. Do not enable
    this mode in the public catalogue build; it is limited to Play Test preview.
 
-5. Run python scripts/vk_worker.py under a supervisor using the same OS account
-   and home directory as setup. Run tests with cd scripts and python -m unittest
-   test_vk_worker. Never expose the worker directory or put it in source control.
+5. Nothing else to run: the API starts and supervises the embedded worker at
+   boot. Run tests with `cd api && npx jest src/modules/feed/vk-embedded-worker.spec.ts`
+   and `cd scripts && python -m unittest test_vk_worker`.
 
 ### Behavior and limits
 
-The worker polls POST /internal/vk/poll. Searches prioritize pending approved
-matches. In static mode the worker also prepares the inventory in the background;
-in on-demand mode a selected discovery result creates the pending job. Only
-catalogue or user-search terms and artists are queried. For explicit Play Test VK
-discovery, the picker discloses that submitting a term sends it to @vkmusic_bot. The authenticated
-API queues just the term and a random request ID, never the Kyron account.
-One worker long polls /internal/vk/discover and returns metadata to
-/internal/vk/results. Search results are cached in process for 60 seconds.
-Search does not fetch audio. Static mode returns only prepared inventory rows;
-on-demand mode returns metadata immediately and enables selection while the exact
-document is being prepared. Playback becomes available only after the worker has
-uploaded and the API has verified the private object. Discovery requires the
-updated worker.
+The embedded worker takes jobs from the same in-process queue the external
+worker used to poll (`pollVk`). Searches prioritize pending approved matches.
+In static mode it also prepares the inventory in the background; in on-demand
+mode a selected discovery result creates the pending job. Only catalogue or
+user-search terms and artists are queried. For explicit Play Test VK
+discovery, the picker discloses that submitting a term sends it to @vkmusic_bot.
+The API queues just the term and a random request ID, never the Kyron account.
+Metadata search runs through the hosted one-shot helper (`vk_search.py`) and
+results are cached in process for 60 seconds. Search does not fetch audio.
+Static mode returns only prepared inventory rows; on-demand mode returns
+metadata immediately and enables selection while the exact document is being
+prepared. Playback becomes available only after the upload and the API's
+digest verification. The authenticated `/internal/vk/poll|discover|results|upload`
+endpoints remain for an optional external worker, but none is required.
 Inline results must expose the exact approved Telegram document. If inline mode
 is unavailable, only previously received unprotected audio from the pinned bot
 is eligible. No chat messages are sent or buttons clicked. Unsupported results
@@ -98,11 +111,10 @@ remain unavailable and retry after five minutes. Telegram flood waits take prior
 
 Only successfully uploaded static clips become searchable in static mode. On-demand
 metadata is cached in memory for 30 minutes and is not a licensing database; repeat
-the search after an API restart. The API queue is in memory and repopulates static
-jobs from worker receipts after an API restart. Keep receipts with the storage
-project. A lost receipt after upload can require storage reconciliation because
-overwrites are disabled. On-demand discovery does not grant rights; its sublicense
-configuration is the controlling rights gate.
+the search after an API restart. Prepared objects persist in the private bucket
+and their receipts in the database, so they survive restarts; only unprepared
+discovery hits need a repeat search. On-demand discovery does not grant rights;
+its sublicense configuration is the controlling rights gate.
 
 The API issues 90-second signed links. v6:<id>:<offset>:<lyrics flag> is stored
 on the post. Independent lyric grants use v6:<id> in KYRON_SYNCED_LYRICS.
@@ -122,51 +134,29 @@ ready. Playback and posting remain gated: `resolve` signs only verified ready
 objects, and post validation (`checkMusic`) rejects `v6:` ids that are not
 ready. Rights stay environment-driven (`KYRON_VK_SUBLICENSE_ID`,
 `KYRON_VK_SUBLICENSE_EXPIRES_AT_MS`); nothing is hardcoded in the client.
-Static-catalogue rows follow the same path once their worker upload is
+Static-catalogue rows follow the same path once their upload is
 verified and persisted as a reference.
 
-### Authenticated delivery worker on Render (unattended)
+### Verifying the embedded worker on Render
 
-The file-session login flow (`vk_worker.py --login`) cannot run unattended:
-Render has no interactive terminal, so the old container idled forever
-waiting for `bot-id`. The worker now bootstraps from a StringSession:
+Boot logs show `VK delivery worker connected (embedded)` once Telegram
+authorization and the bot pin pass. Verify from the API side with the worker
+token: `POST /internal/vk/status {}` -> `{polling, embedded:{ready, ...}}`.
+`polling` is true when the embedded worker is connected. Then smoke-test
+catalogue playback: VK search -> Prepare -> playable -> attach to a post.
 
-1. Once, locally in a private terminal, mint a session with a dedicated
-   Telegram account: `TG_API_ID=... TG_API_HASH=... python scripts/vk_session.py`.
-   It prints `BOT_ID` and `TG_WORKER_SESSION`. Never paste codes/passwords
-   into chat, CI, or git.
-2. Create/apply the `kyron-play-test-music` worker from
-   `infra/render-vk.yaml` (Docker, `scripts/Dockerfile.vk`, branch
-   `kyron-play-test`, persistent `/data` disk, health check `/healthz`).
-   Set `KYRON_VK_WORKER_TOKEN` (same value as the API, >= 32 chars),
-   `KYRON_VK_HOST`, `TG_API_ID`, `TG_API_HASH`, `TG_WORKER_SESSION`, and
-   `TG_SEARCH_BOT_ID` (the printed BOT_ID) in the dashboard.
-3. The container verifies Telegram authorization (`vk_worker.py --check`)
-   before entering its loops, runs discovery + preparation as supervised
-   tasks with capped-backoff reconnects and flood-wait handling, writes
-   heartbeats to `/data/health.jsonl`, and serves `/healthz` (200 fresh,
-   503 stale) via `scripts/vk_health.py`.
-4. Verify from the API side with the worker token:
-   `POST /internal/vk/status {}` -> `{polling, discovering, last*At}`.
-   `polling`/`discovering` turn true within ~2 minutes of a healthy worker.
-   Then smoke-test catalogue playback: VK search -> Prepare -> playable ->
-   attach to a post.
+If the session is revoked or expires, the worker logs `unauthorized` once and
+stops asking Telegram; mint a fresh StringSession (step 2 above), update
+`TG_SEARCH_SESSION` on the Play Test API service, and redeploy. Revoke lost
+sessions in Telegram Settings -> Devices.
 
-If the session is revoked or expires, the worker logs `unauthorized` and
-exits; mint a fresh StringSession (step 1), update `TG_WORKER_SESSION` in
-Render, and redeploy. Revoke lost sessions in Telegram Settings -> Devices.
+### Superseded: separate Render worker service
 
-### Optional Render pilot
-
-After this PR lands on kyron-play-test, deploy infra/render-vk.yaml separately.
-It provisions paid compute and a 1 GB persistent disk. Auto-deploy is off.
-Configure the API and private bucket first. Provide the worker settings through
-Render's secret fields. Never upload or copy the phone session. The process
-waits for an independent login. In a private interactive worker shell run
-`cd /worker && gosu worker env HOME=/data python vk_worker.py --login`
-as root, or omit gosu worker if already logged in as worker. Use a dedicated
-Telegram account and hidden prompts only. Do not enter credentials in build
-commands, logs, or chat. After login confirm the API accepts authenticated
-polls and test with a cleared recording before enabling the client.
+`infra/render-vk.yaml`, `scripts/Dockerfile.vk`, `scripts/vk_start.sh` and
+`scripts/vk_health.py` describe the earlier standalone-worker deployment. It
+is **deprecated and must not be applied**: the chosen architecture is the
+embedded worker above, on the existing free web service, at $0 additional
+hosting cost. The standalone `scripts/vk_worker.py` remains only as a local
+debugging/login helper; production preparation runs in-process.
 For shutdown, disable the provider, revoke the worker session in Telegram
-Devices, rotate the worker token, and deprovision unused paid resources.
+Devices, and rotate the worker token.

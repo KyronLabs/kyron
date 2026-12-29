@@ -25,7 +25,7 @@ function config() {
   return { host, key };
 }
 
-type Job = {
+export type VkJob = {
   id: number;
   title: string;
   artist: string;
@@ -35,6 +35,7 @@ type Job = {
   expiresAtMs: number;
   worldwideInteractive: true;
 };
+type Job = VkJob;
 const ready = new Map<
   number,
   { documentId: string; sha256: string; bytes: number }

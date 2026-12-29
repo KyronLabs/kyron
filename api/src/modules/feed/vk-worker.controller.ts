@@ -19,6 +19,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { remoteMusicEnabled } from './music';
 import { prepareVinyl, probeVinyl, vinylStorage } from './vk-storage';
 import { pollVk, vkTracks } from './vk-music';
+import { embeddedWorkerState } from './vk-embedded-worker';
 
 // Worker liveness: the delivery worker polls /discover (long-poll) and
 // /poll continuously. Recording last-seen here lets the API report whether
@@ -187,9 +188,22 @@ export class VkWorkerController {
   status() {
     const now = Date.now();
     const fresh = (at: number) => at > 0 && now - at <= FRESH_MS;
+    // The delivery worker now runs embedded in this process (see
+    // vk-embedded-worker.ts). Report it as polling/preparing so existing
+    // ops checks stay truthful without a separate service.
+    const embedded = embeddedWorkerState();
     return {
-      polling: fresh(workerSeen.pollAt),
+      polling: fresh(workerSeen.pollAt) || (embedded.enabled && embedded.ready),
       discovering: fresh(workerSeen.discoverAt),
+      embedded: {
+        enabled: embedded.enabled,
+        running: embedded.running,
+        ready: embedded.ready,
+        unauthorized: embedded.unauthorized,
+        restarts: embedded.restarts,
+        lastPreparedAt: embedded.lastPreparedAt,
+        lastError: embedded.lastError,
+      },
       lastPollAt: workerSeen.pollAt || null,
       lastDiscoverAt: workerSeen.discoverAt || null,
       lastResultsAt: workerSeen.resultsAt || null,

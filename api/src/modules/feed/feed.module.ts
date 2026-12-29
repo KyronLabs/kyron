@@ -1,4 +1,5 @@
 import { VkWorkerController } from './vk-worker.controller';
+import { VkEmbeddedWorker } from './vk-embedded-worker';
 import { TranslationController } from './translation.controller';
 import { Module } from '@nestjs/common';
 import { FeedService } from './feed.service';
@@ -15,7 +16,12 @@ import { DeletedMediaService } from './deleted-media.service';
   // posts and comments are queued into.
   imports: [SupabaseTokenModule, SupabaseModule, MediaModule],
   controllers: [FeedController, TranslationController, VkWorkerController],
-  providers: [FeedService, RankingService, DeletedMediaService],
+  providers: [
+    FeedService,
+    RankingService,
+    DeletedMediaService,
+    VkEmbeddedWorker,
+  ],
   exports: [FeedService],
 })
 export class FeedModule {}
