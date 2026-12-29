@@ -644,6 +644,10 @@ class _Sleeve extends StatelessWidget {
 // Share rasterized grain and grooves across posts. Bound memory independently
 // of the length of the feed and dispose evicted GPU resources.
 final _textures = <String, ui.Image>{};
+// Bound retained RGBA pixels across feed cards and display sizes.
+const _textureBudget = 4 * 1024 * 1024;
+int _textureBytes = 0;
+
 void _cached(
     Canvas canvas, Size size, String key, void Function(Canvas, Size) draw) {
   final id = '$key-${size.width.round()}';
@@ -654,10 +658,15 @@ void _cached(
     final surface = Canvas(recorder)..scale(pixels / size.width);
     draw(surface, size);
     final picture = recorder.endRecording();
+    final bytes = pixels * pixels * 4;
+    while (_textures.length >= 16 || _textureBytes + bytes > _textureBudget) {
+      final oldest = _textures.remove(_textures.keys.first)!;
+      _textureBytes -= oldest.width * oldest.height * 4;
+      oldest.dispose();
+    }
     image = picture.toImageSync(pixels, pixels);
     picture.dispose();
-    if (_textures.length >= 16)
-      _textures.remove(_textures.keys.first)?.dispose();
+    _textureBytes += bytes;
   }
   _textures[id] = image;
   canvas.drawImageRect(
@@ -791,6 +800,7 @@ class _VinylPreviewState extends State<VinylPreview>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
   final _frame = ValueNotifier<int>(0);
+  final _slide = ValueNotifier<int>(0);
   Duration _last = Duration.zero;
   double _extension = 0;
   bool _loading = false;
@@ -837,6 +847,7 @@ class _VinylPreviewState extends State<VinylPreview>
   void _tick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1000000;
     _last = elapsed;
+    final previous = _extension;
     if (angle == null) {
       _travel += dt;
       if (!_opening) {
@@ -856,7 +867,8 @@ class _VinylPreviewState extends State<VinylPreview>
       _speed += (target - _speed).clamp(-dt * 5, dt * 6);
       _rotation = (_rotation + dt * _speed * 2 * math.pi / 1.8) % (2 * math.pi);
     }
-    _frame.value++;
+    if (previous != _extension) _slide.value++;
+    if (angle == null && _speed != 0) _frame.value++;
     if (!_opening && _extension == 0 && _speed == 0) _ticker.stop();
   }
 
@@ -1172,6 +1184,7 @@ class _VinylPreviewState extends State<VinylPreview>
     stop();
     _position.dispose();
     if (!widget.listenOnly) _ticker.dispose();
+    _slide.dispose();
     _frame.dispose();
     super.dispose();
   }
@@ -1312,7 +1325,7 @@ class _VinylPreviewState extends State<VinylPreview>
                         height: size,
                         child: Stack(clipBehavior: Clip.none, children: [
                           AnimatedBuilder(
-                            animation: _frame,
+                            animation: _slide,
                             child: disc,
                             builder: (context, child) {
                               final amount = _extension;
@@ -1645,14 +1658,15 @@ class _Wave extends CustomPainter {
     final p = Paint()
       ..strokeCap = StrokeCap.round
       ..strokeWidth = size.width / 160;
+    final faded = color.withValues(alpha: .24);
     for (int i = 0; i < bars.length; i++) {
       final t = (i + .5) / bars.length;
       final time = t * (song.limit + 30);
       final x = t * size.width;
-      final h = int.parse(bars[i], radix: 16) * size.height / 32;
-      p.color = time >= offset && time < offset + 30
-          ? color
-          : color.withValues(alpha: .24);
+      final digit = bars.codeUnitAt(i);
+      final level = digit <= 57 ? digit - 48 : (digit | 32) - 87;
+      final h = level * size.height / 32;
+      p.color = time >= offset && time < offset + 30 ? color : faded;
       canvas.drawLine(
           Offset(x, size.height / 2 - h), Offset(x, size.height / 2 + h), p);
     }
