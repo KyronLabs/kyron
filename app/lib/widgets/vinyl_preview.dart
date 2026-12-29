@@ -526,37 +526,51 @@ class _MusicPickerState extends State<_MusicPicker> {
         final row = _matches[index];
         final song = _serverSong(row);
         if (song == null || song.provider != MusicProvider.vk) {
-          final pendingId = row['pending'] == true && row['id'] is int
+          final id = row['pending'] == true && row['id'] is int
               ? row['id'] as int
               : null;
-          final preparing = pendingId != null && _preparing.contains(pendingId);
-          final failed = pendingId != null && _prepareFailed.contains(pendingId);
+          final preparing = id != null && _preparing.contains(id);
+          final failed = id != null && _prepareFailed.contains(id);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (index == 0 || _serverSong(_matches[index - 1]) != null)
                 const Padding(
                   padding: EdgeInsets.all(SpacingTokens.space16),
-                  child: Text(
-                      'Search only · Tap Prepare — audio unlocks once verified'),
+                  child: Text('More search results'),
                 ),
-              ListTile(
-                enabled: pendingId != null && !preparing,
-                title: Text(row['title'] as String),
-                subtitle: Text(row['artist'] as String),
-                trailing: pendingId == null
-                    ? null
-                    : preparing
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : TextButton(
-                            onPressed: () => unawaited(_prepareVk(pendingId)),
-                            child: Text(failed ? 'Retry' : 'Prepare'),
-                          ),
-              ),
+              if (id == null)
+                ExpansionTile(
+                  key: ObjectKey(row),
+                  title: Text(row['title'] as String),
+                  subtitle: Text(row['artist'] as String),
+                  children: const [
+                    Padding(
+                      padding: EdgeInsets.all(SpacingTokens.space16),
+                      child: Text(
+                        'Search only. This recording has no playable audio '
+                        'in Kyron and cannot be added to a post.',
+                      ),
+                    ),
+                  ],
+                )
+              else
+                ListTile(
+                  enabled: !preparing,
+                  onTap: preparing ? null : () => unawaited(_prepareVk(id)),
+                  title: Text(row['title'] as String),
+                  subtitle: Text(row['artist'] as String),
+                  trailing: preparing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : TextButton(
+                          onPressed: () => unawaited(_prepareVk(id)),
+                          child: Text(failed ? 'Retry' : 'Prepare'),
+                        ),
+                ),
             ],
           );
         }
