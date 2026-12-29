@@ -125,6 +125,37 @@ ready. Rights stay environment-driven (`KYRON_VK_SUBLICENSE_ID`,
 Static-catalogue rows follow the same path once their worker upload is
 verified and persisted as a reference.
 
+### Authenticated delivery worker on Render (unattended)
+
+The file-session login flow (`vk_worker.py --login`) cannot run unattended:
+Render has no interactive terminal, so the old container idled forever
+waiting for `bot-id`. The worker now bootstraps from a StringSession:
+
+1. Once, locally in a private terminal, mint a session with a dedicated
+   Telegram account: `TG_API_ID=... TG_API_HASH=... python scripts/vk_session.py`.
+   It prints `BOT_ID` and `TG_WORKER_SESSION`. Never paste codes/passwords
+   into chat, CI, or git.
+2. Create/apply the `kyron-play-test-music` worker from
+   `infra/render-vk.yaml` (Docker, `scripts/Dockerfile.vk`, branch
+   `kyron-play-test`, persistent `/data` disk, health check `/healthz`).
+   Set `KYRON_VK_WORKER_TOKEN` (same value as the API, >= 32 chars),
+   `KYRON_VK_HOST`, `TG_API_ID`, `TG_API_HASH`, `TG_WORKER_SESSION`, and
+   `TG_SEARCH_BOT_ID` (the printed BOT_ID) in the dashboard.
+3. The container verifies Telegram authorization (`vk_worker.py --check`)
+   before entering its loops, runs discovery + preparation as supervised
+   tasks with capped-backoff reconnects and flood-wait handling, writes
+   heartbeats to `/data/health.jsonl`, and serves `/healthz` (200 fresh,
+   503 stale) via `scripts/vk_health.py`.
+4. Verify from the API side with the worker token:
+   `POST /internal/vk/status {}` -> `{polling, discovering, last*At}`.
+   `polling`/`discovering` turn true within ~2 minutes of a healthy worker.
+   Then smoke-test catalogue playback: VK search -> Prepare -> playable ->
+   attach to a post.
+
+If the session is revoked or expires, the worker logs `unauthorized` and
+exits; mint a fresh StringSession (step 1), update `TG_WORKER_SESSION` in
+Render, and redeploy. Revoke lost sessions in Telegram Settings -> Devices.
+
 ### Optional Render pilot
 
 After this PR lands on kyron-play-test, deploy infra/render-vk.yaml separately.

@@ -1,13 +1,28 @@
+# Authenticated VK delivery worker (kyron-play-test-music).
+#
+# Deploy: Render dashboard -> New -> Blueprint -> select this repo/branch,
+# or create the worker service manually with the settings below. A background
+# worker has no public port; the tiny health server binds $PORT internally
+# for Render's health check (add the worker URL if Render requires one).
+#
+# REQUIRED env (set in dashboard, never in git):
+#   KYRON_VK_WORKER_TOKEN  shared secret >= 32 chars (same value on the API)
+#   KYRON_VK_HOST          pefbjatktmznwajqehtm.supabase.co
+#   TG_API_ID / TG_API_HASH
+#   TG_WORKER_SESSION      StringSession minted by scripts/vk_session.py
+#   TG_SEARCH_BOT_ID       pinned @vkmusic_bot id (digits)
+# KYRON_VK_API is pinned to the Play Test API origin below.
 services:
   - type: worker
     name: kyron-play-test-music
     runtime: docker
     region: oregon
-    plan: 0.5c-512mb
+    plan: standard
     branch: kyron-play-test
     autoDeployTrigger: "off"
     dockerfilePath: ./scripts/Dockerfile.vk
     dockerContext: ./scripts
+    healthCheckPath: /healthz
     disk:
       name: telegram-state
       mountPath: /data
@@ -23,3 +38,9 @@ services:
         sync: false
       - key: TG_API_HASH
         sync: false
+      - key: TG_WORKER_SESSION
+        sync: false
+      - key: TG_SEARCH_BOT_ID
+        sync: false
+      - key: KYRON_VK_HEALTH_FILE
+        value: /data/health.jsonl

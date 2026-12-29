@@ -4,5 +4,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
  && pip install --no-cache-dir Telethon==1.45.0
 ENV HOME=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /worker
-COPY vk_worker.py vk_music.py vk_start.sh ./
+COPY vk_worker.py vk_music.py vk_health.py vk_start.sh ./
 ENTRYPOINT ["/bin/sh","/worker/vk_start.sh"]

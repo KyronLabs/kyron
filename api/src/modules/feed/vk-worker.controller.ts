@@ -20,6 +20,19 @@ import { remoteMusicEnabled } from './music';
 import { prepareVinyl, probeVinyl, vinylStorage } from './vk-storage';
 import { pollVk, vkTracks } from './vk-music';
 
+// Worker liveness: the delivery worker polls /discover (long-poll) and
+// /poll continuously. Recording last-seen here lets the API report whether
+// an authenticated worker is actually running — the gap that previously
+// left catalogue playback unverified with no signal.
+const workerSeen = {
+  pollAt: 0,
+  discoverAt: 0,
+  resultsAt: 0,
+  uploadAt: 0,
+  preparedAt: 0,
+};
+const FRESH_MS = 120_000;
+
 @Injectable()
 export class VkWorkerGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
@@ -89,16 +102,19 @@ export class VkWorkerController {
   @Post('discover')
   @Header('Cache-Control', 'no-store')
   discover() {
+    workerSeen.discoverAt = Date.now();
     return discovery.take();
   }
   @Post('results')
   @Header('Cache-Control', 'no-store')
   results(@Body() row: Record<string, unknown>) {
+    workerSeen.resultsAt = Date.now();
     return discovery.report(row);
   }
   @Post('upload')
   @Header('Cache-Control', 'no-store')
   async upload(@Body() row: Record<string, unknown>) {
+    workerSeen.uploadAt = Date.now();
     const pending: NonNullable<Parameters<typeof vkTracks>[0]> = [];
     vkTracks(pending);
 
@@ -122,6 +138,7 @@ export class VkWorkerController {
   @Post('poll')
   @Header('Cache-Control', 'no-store')
   async poll(@Body() report: unknown) {
+    workerSeen.pollAt = Date.now();
     if (
       process.env.KYRON_VK_SETUP === 'true' &&
       report &&
@@ -158,9 +175,26 @@ export class VkWorkerController {
             ready: { sha256: r.sha256, bytes: file.data.size },
             dynamic: Boolean(dynamicVkJob(job.id, job.documentId)),
           });
+        workerSeen.preparedAt = Date.now();
       } else return pollVk({});
     }
 
     return pollVk(report);
+  }
+  // Authenticated liveness snapshot for ops checks (same worker guard).
+  @Post('status')
+  @Header('Cache-Control', 'no-store')
+  status() {
+    const now = Date.now();
+    const fresh = (at: number) => at > 0 && now - at <= FRESH_MS;
+    return {
+      polling: fresh(workerSeen.pollAt),
+      discovering: fresh(workerSeen.discoverAt),
+      lastPollAt: workerSeen.pollAt || null,
+      lastDiscoverAt: workerSeen.discoverAt || null,
+      lastResultsAt: workerSeen.resultsAt || null,
+      lastUploadAt: workerSeen.uploadAt || null,
+      lastPreparedAt: workerSeen.preparedAt || null,
+    };
   }
 }
