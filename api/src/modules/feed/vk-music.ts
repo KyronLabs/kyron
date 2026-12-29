@@ -9,6 +9,7 @@ import {
   dynamicVkTrack,
   dynamicVkTracks,
   markDynamicVkReady,
+  dynamicVkPrepareState,
 } from './vk-on-demand';
 
 function config() {
@@ -295,4 +296,24 @@ export function restoreReceipt(
   bytes: number,
 ) {
   ready.set(id, { documentId, sha256, bytes });
+}
+
+// Authenticated prepare-request: the user has tapped a search-only hit, so
+// prepare that exact document next. Readiness is still proven by the worker
+// upload + API digest verification; this only reorders the queue. Static
+// catalogue rows already queued via `priority` on search keep working.
+export function requestVkPrepare(id: string) {
+  const state = dynamicVkPrepareState(id);
+  if (state === 'ready') return { state: 'ready' as const };
+  if (state === 'pending') {
+    const numeric = Number(id);
+    if (Number.isInteger(numeric)) priority = numeric;
+    return { state: 'pending' as const };
+  }
+  // Static catalogue: known only once prepared (search returns ready rows).
+  // Prioritize by numeric id so pollVk serves it first when it is pending.
+  const numeric = Number(id);
+  if (Number.isInteger(numeric) && vkTracks().some((t) => t.id === numeric))
+    return { state: 'ready' as const };
+  return { state: 'unknown' as const };
 }

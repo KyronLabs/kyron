@@ -57,6 +57,17 @@ describe('VK metadata discovery', () => {
       hits: [{ documentId: '987654321', title: 'Track', artist: 'Artist' }],
     });
     const rows = await result;
-    expect(rows).toEqual([{ title: 'Track', artist: 'Artist' }]);
+    // Pending hits expose only the stable VK id (never the documentId) so the
+    // picker can request preparation; they carry no playable fields.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      title: 'Track',
+      artist: 'Artist',
+      provider: 'vk',
+      pending: true,
+    });
+    expect(typeof rows[0].id).toBe('number');
+    expect(rows[0]).not.toHaveProperty('documentId');
+    expect(rows[0]).not.toHaveProperty('url');
   });
 });

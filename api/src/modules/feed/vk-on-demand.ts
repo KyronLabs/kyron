@@ -174,6 +174,38 @@ export function dynamicVkDocument(documentId: string) {
   return entries.get(documentId);
 }
 
+export type DynamicVkPrepareState = 'ready' | 'pending' | 'unknown';
+
+// A search hit is already registered (and queued via dynamicVkPending) when
+// discovery returns it. This lookup lets an authenticated user ask for the
+// exact document to be prepared first, and lets the picker poll for readiness
+// without ever seeing the Telegram documentId.
+export function dynamicVkPrepareState(
+  id: string,
+): DynamicVkPrepareState {
+  if (!onDemandVkEnabled()) return 'unknown';
+  prune();
+  const entry = Array.from(entries.values()).find(
+    (item) => String(item.hit.id) === id,
+  );
+  if (!entry) return 'unknown';
+  return entry.ready ? 'ready' : 'pending';
+}
+
+export function dynamicVkById(id: string) {
+  if (!onDemandVkEnabled()) return undefined;
+  prune();
+  return Array.from(entries.values()).find(
+    (item) => String(item.hit.id) === id,
+  );
+}
+
+export function dynamicVkByDocumentId(documentId: string) {
+  if (!onDemandVkEnabled()) return undefined;
+  prune();
+  return entries.get(documentId);
+}
+
 export function resetDynamicVkForTests() {
   entries.clear();
 }

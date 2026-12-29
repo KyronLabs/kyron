@@ -1,5 +1,5 @@
 import { discovery } from './vk-discovery';
-import { vkProvider } from './vk-music';
+import { requestVkPrepare, vkProvider } from './vk-music';
 import { duruProvider } from './duru-music';
 import { createReadStream } from 'node:fs';
 import {
@@ -59,6 +59,20 @@ export class FeedController {
   @Header('Cache-Control', 'private, no-store')
   discoverVk(@Req() req: AuthRequest, @Body('term') term: unknown) {
     return discovery.search(req.user.id, term);
+  }
+
+  // Prepare-request flow: a search-only hit has a stable VK id but no audio
+  // until the worker prepares that exact document. This only prioritizes the
+  // queue; playback/posting still require the verified ready track.
+  @Post('music/vk/prepare')
+  @Header('Cache-Control', 'private, no-store')
+  prepareVk(@Body('id') id: unknown) {
+    if (!remoteMusicEnabled()) throw new NotFoundException();
+    const key = typeof id === 'string' ? id.trim() : String(id ?? '');
+    if (!/^[1-9][0-9]{3,7}$/.test(key)) throw new NotFoundException();
+    const result = requestVkPrepare(key);
+    if (result.state === 'unknown') throw new NotFoundException();
+    return result;
   }
   @Get('music/providers/:provider')
   @Header('Cache-Control', 'private, no-store')

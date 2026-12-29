@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { vkTracks } from './vk-music';
-import { registerDynamicVkHits } from './vk-on-demand';
+import {
+  dynamicVkByDocumentId,
+  onDemandVkEnabled,
+  registerDynamicVkHits,
+} from './vk-on-demand';
 type Hit = { documentId: string; title: string; artist: string };
 type Request = { id: string; term: string };
 type Slot = {
@@ -106,7 +110,23 @@ export class Discovery {
     const tracks = vkTracks(undefined, allowed);
     return hits.map(({ documentId, title, artist }) => {
       const track = tracks.find((t) => t.id === allowed.get(documentId));
-      if (!track) return { title, artist };
+      if (!track) {
+        // Search-only hit: expose the stable VK id (never the documentId) so
+        // the picker can request preparation and poll for readiness. Playback
+        // and posting stay gated until the worker upload is verified.
+        if (onDemandVkEnabled()) {
+          const entry = dynamicVkByDocumentId(documentId);
+          if (entry)
+            return {
+              title,
+              artist,
+              id: entry.hit.id,
+              provider: 'vk',
+              pending: true,
+            };
+        }
+        return { title, artist };
+      }
       const { id, credit, waveform, provider, lrc, limit } = track;
       return {
         title: track.title,

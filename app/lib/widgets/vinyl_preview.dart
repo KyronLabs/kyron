@@ -248,11 +248,19 @@ class _MusicPickerState extends State<_MusicPicker> {
   bool _vk = false;
   int _nextSearch = 0;
   List<Map> _matches = const [];
+  // VK prepare-request flow: VK ids the user asked to prepare, and the poll
+  // timer that watches for readiness without re-searching.
+  final Set<int> _preparing = {};
+  final Set<int> _prepareFailed = {};
+  Timer? _preparePoll;
+  int _preparePolls = 0;
 
   void _tab({bool vk = false, bool recent = false}) {
     if (_vk == vk && _recent == recent) return;
     _delay?.cancel();
     _request?.cancel();
+    _preparePoll?.cancel();
+    _preparePoll = null;
     setState(() {
       _vk = vk;
       _recent = recent;
@@ -368,6 +376,129 @@ class _MusicPickerState extends State<_MusicPicker> {
     });
   }
 
+  // Ask the API to prepare one search-only VK hit (prioritized queue), then
+  // poll readiness. Playback still requires the verified signed delivery.
+  Future<void> _refreshVkReady() async {
+    // Provider search returns only verified-ready rows, without the discover
+    // rate limit or 60s metadata cache. Promote any now-ready match to the
+    // top of the list; remaining rows stay search-only.
+    try {
+      final scope = ProviderScope.containerOf(context, listen: false);
+      final dio = scope.read(apiClientProvider).dio;
+      final term = _search.text.trim().toLowerCase();
+      final res = await dio.get<List<dynamic>>(
+        MusicProvider.vk.endpoint,
+        queryParameters: {'q': term},
+      );
+      if (!mounted) return;
+      final readyIds = <int>{
+        for (final row in (res.data ?? []).whereType<Map>())
+          if (row['id'] is int) row['id'] as int,
+      };
+      if (readyIds.isEmpty) return;
+      final ready = (res.data ?? [])
+          .whereType<Map>()
+          .where((r) => _serverSong(r)?.provider == MusicProvider.vk)
+          .toList();
+      setState(() {
+        final rest = _matches
+            .where((r) => r['id'] is! int || !readyIds.contains(r['id']))
+            .toList();
+        _matches = [...ready, ...rest];
+      });
+    } catch (_) {
+      // Keep the search-only rows; the user can re-search.
+    }
+  }
+
+  Future<void> _prepareVk(int id) async {
+    if (_preparing.contains(id)) return;
+    setState(() {
+      _preparing.add(id);
+      _prepareFailed.remove(id);
+    });
+    try {
+      final scope = ProviderScope.containerOf(context, listen: false);
+      final dio = scope.read(apiClientProvider).dio;
+      final res = await dio.post<Map<String, dynamic>>(
+        '/feed/music/vk/prepare',
+        data: {'id': '$id'},
+      );
+      final state = res.data?['state'];
+      if (!mounted) return;
+      if (state == 'ready') {
+        _preparing.remove(id);
+        unawaited(_refreshVkReady());
+      } else if (state == 'pending') {
+        _schedulePreparePoll();
+      } else {
+        _preparing.remove(id);
+        _prepareFailed.add(id);
+        setState(() {});
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _preparing.remove(id);
+        _prepareFailed.add(id);
+      });
+    }
+  }
+
+  void _schedulePreparePoll() {
+    _preparePoll?.cancel();
+    if (_preparing.isEmpty) return;
+    _preparePolls = 0;
+    _preparePoll = Timer.periodic(const Duration(seconds: 4), (_) {
+      unawaited(_pollPrepare());
+    });
+  }
+
+  Future<void> _pollPrepare() async {
+    if (!mounted || _preparing.isEmpty) {
+      _preparePoll?.cancel();
+      _preparePoll = null;
+      return;
+    }
+    // Bound polling (~2 minutes). The user can tap again to resume.
+    if (++_preparePolls > 30) {
+      _preparePoll?.cancel();
+      _preparePoll = null;
+      setState(() {
+        _prepareFailed.addAll(_preparing);
+        _preparing.clear();
+      });
+      return;
+    }
+    try {
+      final scope = ProviderScope.containerOf(context, listen: false);
+      final dio = scope.read(apiClientProvider).dio;
+      final ids = _preparing.toList();
+      var anyReady = false;
+      for (final id in ids) {
+        final res = await dio.post<Map<String, dynamic>>(
+          '/feed/music/vk/prepare',
+          data: {'id': '$id'},
+        );
+        if (res.data?['state'] == 'ready') {
+          _preparing.remove(id);
+          anyReady = true;
+        }
+      }
+      if (!mounted) return;
+      if (anyReady) {
+        unawaited(_refreshVkReady());
+      }
+      if (_preparing.isEmpty) {
+        _preparePoll?.cancel();
+        _preparePoll = null;
+      }
+      setState(() {});
+    } catch (_) {
+      // Transient network failure: keep polling until the bound.
+    }
+  }
+
   Widget _vkResults() {
     if (_busy) return const Center(child: CircularProgressIndicator());
     if (_unavailable) {
@@ -395,18 +526,36 @@ class _MusicPickerState extends State<_MusicPicker> {
         final row = _matches[index];
         final song = _serverSong(row);
         if (song == null || song.provider != MusicProvider.vk) {
+          final pendingId = row['pending'] == true && row['id'] is int
+              ? row['id'] as int
+              : null;
+          final preparing = pendingId != null && _preparing.contains(pendingId);
+          final failed = pendingId != null && _prepareFailed.contains(pendingId);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (index == 0 || _serverSong(_matches[index - 1]) != null)
                 const Padding(
                   padding: EdgeInsets.all(SpacingTokens.space16),
-                  child: Text('Search only · Audio unavailable for posts'),
+                  child: Text(
+                      'Search only · Tap Prepare — audio unlocks once verified'),
                 ),
               ListTile(
-                enabled: false,
+                enabled: pendingId != null && !preparing,
                 title: Text(row['title'] as String),
                 subtitle: Text(row['artist'] as String),
+                trailing: pendingId == null
+                    ? null
+                    : preparing
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : TextButton(
+                            onPressed: () => unawaited(_prepareVk(pendingId)),
+                            child: Text(failed ? 'Retry' : 'Prepare'),
+                          ),
               ),
             ],
           );
@@ -472,6 +621,7 @@ class _MusicPickerState extends State<_MusicPicker> {
   void dispose() {
     _delay?.cancel();
     _request?.cancel();
+    _preparePoll?.cancel();
     _search.dispose();
     super.dispose();
   }

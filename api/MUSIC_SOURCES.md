@@ -109,6 +109,22 @@ on the post. Independent lyric grants use v6:<id> in KYRON_SYNCED_LYRICS.
 Revoke via KYRON_DISABLED_TRACKS=vk:1001 or disable the provider. Delete objects
 for urgent takedowns. Already buffered playback cannot be recalled.
 
+### Prepare-request flow (Play Test)
+
+Discovery returns metadata only. In on-demand mode a hit that is not yet
+prepared is returned as search-only with its stable VK `id` and
+`pending: true` (never the Telegram `documentId`). Tapping **Prepare** in the
+picker calls authenticated `POST /feed/music/vk/prepare {id}`, which
+prioritizes that exact document in the worker queue and reports
+`{state: "pending"}` or `{state: "ready"}`. The picker polls the same endpoint
+(bounded, ~2 minutes) and promotes the row via the VK provider search once
+ready. Playback and posting remain gated: `resolve` signs only verified ready
+objects, and post validation (`checkMusic`) rejects `v6:` ids that are not
+ready. Rights stay environment-driven (`KYRON_VK_SUBLICENSE_ID`,
+`KYRON_VK_SUBLICENSE_EXPIRES_AT_MS`); nothing is hardcoded in the client.
+Static-catalogue rows follow the same path once their worker upload is
+verified and persisted as a reference.
+
 ### Optional Render pilot
 
 After this PR lands on kyron-play-test, deploy infra/render-vk.yaml separately.
