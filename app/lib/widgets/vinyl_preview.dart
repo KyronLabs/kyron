@@ -1085,6 +1085,7 @@ class _VinylPreviewState extends State<VinylPreview>
   Future<void> poll() async {
     if (polling || angle != null || _seeking || failed) return;
     final requested = widget.song;
+    final requestedOffset = offset;
     final session = timer;
     polling = true;
     try {
@@ -1092,6 +1093,7 @@ class _VinylPreviewState extends State<VinylPreview>
       if (!mounted ||
           owner != this ||
           requested != widget.song ||
+          requestedOffset != offset ||
           session != timer ||
           _seeking ||
           state == null ||
@@ -1560,6 +1562,10 @@ class _WordsState extends State<_Words> {
   @override
   void didUpdateWidget(_Words old) {
     super.didUpdateWidget(old);
+    if (old.position != widget.position) {
+      old.position.removeListener(update);
+      widget.position.addListener(update);
+    }
     active = cue;
   }
 
