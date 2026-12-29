@@ -44,6 +44,12 @@ describe('private preview recording', () => {
     expect(previewTrack()).toBeUndefined();
     await preparePreview();
     expect(await vkProvider.search('vinyl test')).toHaveLength(1);
+    const lines = previewTrack()?.lrc.split('\n');
+    expect(lines).toHaveLength(15);
+    expect(lines?.[7]).toContain('<00:30.00>roll');
+    expect(lines?.[14]).toContain('<00:59.00>laughing');
+    await checkMusic('v6:9999:0:1');
+    await checkMusic('v6:9999:30:1');
     await checkMusic('v6:9999:30:0');
     expect(() => checkMusic('v6:9999:31:0')).toThrow();
     process.env.KYRON_DISABLED_TRACKS = '100';

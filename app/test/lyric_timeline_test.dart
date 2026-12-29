@@ -3,6 +3,23 @@ import 'package:kyron_app/models/lyric_timeline.dart';
 import 'package:kyron_app/widgets/vinyl_preview.dart';
 
 void main() {
+  test('vinyl verse follows the trimmed start and reverse scratches', () {
+    final t = LyricTimeline.lrc(
+      '[00:28.00]<00:28.00>As <00:29.00>we <00:30.00>roll <00:31.00>past\n'
+      '[00:32.00]<00:32.00>One <00:33.00>more <00:34.00>stop',
+      60000,
+    );
+    String word(int samples) {
+      final frame = t.at(30000 + samples ~/ 24);
+      return frame.text.substring(frame.start, frame.end);
+    }
+
+    expect(word(0), 'roll');
+    expect(word(24000), 'past');
+    expect(word(48000), 'One');
+    expect(word(23999), 'roll');
+  });
+
   test(
       'actual vocal track handles silent sections, clip offsets and reverse travel',
       () {
