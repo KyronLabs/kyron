@@ -537,26 +537,42 @@ class _MusicPickerState extends State<_MusicPicker> {
               if (index == 0 || _serverSong(_matches[index - 1]) != null)
                 const Padding(
                   padding: EdgeInsets.all(SpacingTokens.space16),
-                  child: Text(
-                      'Search only · Tap Prepare — audio unlocks once verified'),
+                  child: Text('More search results'),
                 ),
-              ListTile(
-                enabled: pendingId != null && !preparing,
-                title: Text(row['title'] as String),
-                subtitle: Text(row['artist'] as String),
-                trailing: pendingId == null
-                    ? null
-                    : preparing
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : TextButton(
-                            onPressed: () => unawaited(_prepareVk(pendingId)),
-                            child: Text(failed ? 'Retry' : 'Prepare'),
-                          ),
-              ),
+              if (pendingId == null)
+                ExpansionTile(
+                  key: ObjectKey(row),
+                  title: Text(row['title'] as String),
+                  subtitle: Text(row['artist'] as String),
+                  children: const [
+                    Padding(
+                      padding: EdgeInsets.all(SpacingTokens.space16),
+                      child: Text(
+                        'Search only. This recording has no playable audio '
+                        'in Kyron and cannot be added to a post.',
+                      ),
+                    ),
+                  ],
+                )
+              else
+                ListTile(
+                  enabled: !preparing,
+                  onTap: preparing
+                      ? null
+                      : () => unawaited(_prepareVk(pendingId)),
+                  title: Text(row['title'] as String),
+                  subtitle: Text(row['artist'] as String),
+                  trailing: preparing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : TextButton(
+                          onPressed: () => unawaited(_prepareVk(pendingId)),
+                          child: Text(failed ? 'Retry' : 'Prepare'),
+                        ),
+                ),
             ],
           );
         }
