@@ -57,6 +57,44 @@ run('editing a post, against a real database', () => {
     await prisma?.$disconnect();
   });
 
+  it('preserves a signed clip across retries, edits and viewers', async () => {
+    const original = process.env;
+    const music = 'v6:76543:30:0';
+    process.env = {
+      ...original,
+      KYRON_MUSIC_PREVIEW: 'true',
+      KYRON_MUSIC_CATALOGUE: 'false',
+      KYRON_VK_MUSIC: 'true',
+      KYRON_VK_HOST: 'abcdefghijklmnopqrst.supabase.co',
+      KYRON_VK_STORAGE_KEY: 'fixture',
+      KYRON_VK_CATALOGUE: JSON.stringify([
+        {
+          id: 76543,
+          documentId: '123',
+          title: 'Fixture',
+          artist: 'Test',
+          credit: 'Test',
+          worldwideInteractive: true,
+          licenseId: 'test-only',
+          expiresAtMs: Date.now() + 3600000,
+          bytes: 720000,
+          sha256: 'b'.repeat(64),
+        },
+      ]),
+    };
+    try {
+      const input = { content: '', music, clientRequestId: randomUUID() };
+      const post = await feed.createPost(ada, input);
+      expect((await feed.createPost(ada, input)).id).toBe(post.id);
+      expect((await feed.getPost(post.id, ben)).music).toBe(music);
+      await feed.editPost(ada, post.id, { content: 'Listen' });
+      await feed.editPost(ada, post.id, { content: '' });
+      expect((await feed.getPost(post.id, cy)).music).toBe(music);
+    } finally {
+      process.env = original;
+    }
+  });
+
   it('keeps a note through a caption edit and a retried send', async () => {
     const note = {
       title: 'A day',

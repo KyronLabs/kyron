@@ -126,6 +126,13 @@ class _DraftsScreenState extends ConsumerState<DraftsScreen> {
     final text = draft.content.trim();
     if (text.isNotEmpty) return text;
     if (draft.note != null) return draft.note!.summary;
+    final music = draft.music;
+    if (music != null) {
+      final label = music.lyrics ? 'Music with lyrics' : 'Music';
+      final minutes = music.offset ~/ 60;
+      final seconds = (music.offset % 60).toString().padLeft(2, '0');
+      return '$label · $minutes:$seconds';
+    }
     if (draft.poll != null) {
       return AppLocalizations.of(context)
           .ui('draft_poll_empty', 'A poll, with no question yet');
