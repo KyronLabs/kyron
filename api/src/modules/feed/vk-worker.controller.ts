@@ -17,7 +17,13 @@ import {
 } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { remoteMusicEnabled } from './music';
-import { prepareVinyl, probeVinyl, vinylStorage } from './vk-storage';
+import {
+  previewKey,
+  prepareVinyl,
+  probeVinyl,
+  vinylStorage,
+} from './vk-storage';
+import { approved } from './vinyl-delivery';
 import { pollVk, vkTracks } from './vk-music';
 
 @Injectable()
@@ -45,7 +51,68 @@ export class VkWorkerGuard implements CanActivate {
 @UseGuards(VkWorkerGuard)
 export class VkWorkerController {
   constructor(private readonly db?: PrismaService) {}
+  private timer?: NodeJS.Timeout;
+  private stopped = false;
+  private failures = 0;
+
+  onModuleDestroy() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+  }
+
   async onModuleInit() {
+    if (process.env.KYRON_VK_SETUP !== 'true') return;
+    await this.initialize();
+    if (previewKey() && this.db) void this.deliver();
+  }
+
+  private async deliver() {
+    if (this.stopped || !previewKey()) return;
+    let failed = false;
+    try {
+      if (!previewTrack() && process.env.KYRON_VINYL_TEST === 'true') {
+        await prepareVinyl();
+        await preparePreview();
+      }
+      const files = approved(process.env.KYRON_APPROVED_RECORDINGS);
+      let count = 0;
+      if (files.size) {
+        const queue: NonNullable<Parameters<typeof vkTracks>[0]> = [];
+        vkTracks(queue);
+        for (const job of queue) {
+          if (this.stopped) return;
+          const file = files.get(job.documentId);
+          if (!file || file.licenseId !== job.licenseId || file.id !== job.id)
+            continue;
+          try {
+            await this.accept({
+              ...file,
+              host: process.env.KYRON_VK_HOST,
+            });
+            count++;
+          } catch {
+            failed = true;
+          }
+        }
+      }
+      if (!this.timer || count || this.failures)
+        console.info('Private delivery worker', {
+          approved: files.size,
+          processed: count,
+          preview: !!previewTrack(),
+        });
+    } catch {
+      failed = true;
+    }
+    if (this.stopped) return;
+    this.failures = failed ? Math.min(6, this.failures + 1) : 0;
+    if (failed) console.warn('Private delivery retry scheduled');
+    const delay = Math.min(300000, 5000 * 2 ** this.failures);
+    this.timer = setTimeout(() => void this.deliver(), delay);
+    this.timer.unref();
+  }
+
+  private async initialize() {
     if (process.env.KYRON_VK_SETUP !== 'true') return;
     try {
       await prepareVinyl();
@@ -122,6 +189,10 @@ export class VkWorkerController {
   @Post('poll')
   @Header('Cache-Control', 'no-store')
   async poll(@Body() report: unknown) {
+    return this.accept(report, true);
+  }
+
+  private async accept(report: unknown, dispatch = false) {
     if (
       process.env.KYRON_VK_SETUP === 'true' &&
       report &&
@@ -158,9 +229,9 @@ export class VkWorkerController {
             ready: { sha256: r.sha256, bytes: file.data.size },
             dynamic: Boolean(dynamicVkJob(job.id, job.documentId)),
           });
-      } else return pollVk({});
+      } else return pollVk({}, dispatch);
     }
 
-    return pollVk(report);
+    return pollVk(report, dispatch);
   }
 }

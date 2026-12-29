@@ -180,7 +180,7 @@ export function vkTracks(
 }
 
 // One single-process API and one worker. The worker replays persistent receipts after restart.
-export function pollVk(report: unknown) {
+export function pollVk(report: unknown, dispatch = true) {
   const pending: Job[] = [];
   vkTracks(pending);
   if (report && typeof report === 'object') {
@@ -226,6 +226,7 @@ export function pollVk(report: unknown) {
       retry.delete(r.id);
     }
   }
+  if (!dispatch) return { job: null };
   const due = pending.filter((j) => (retry.get(j.id) ?? 0) <= Date.now());
   const job = due.find((j) => j.id === priority) ?? due[0];
   if (job) {
