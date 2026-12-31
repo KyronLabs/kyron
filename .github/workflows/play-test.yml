@@ -313,6 +313,13 @@ jobs:
           done
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --draft \
             --title "Kyron Internal Play Test $VERSION (build $BUILD)" \
-            --notes "For Android testing, download **$stem-universal.apk**. The other APKs are architecture-specific alternatives. This development build connects to Play Test. Test VK metadata search with Termux stopped. Audio availability is separate from search." \
+            --notes "For Android testing, download **$stem-universal.apk**. The other APKs are architecture-specific alternatives. This development build connects to Play Test. Includes paginated music search, recovery from expired pages, and retry feedback for failed status updates." \
             "${files[@]}"
           gh release view "$tag" --json url,assets,isDraft,isPrerelease
+      - name: Publish this verified Play Test only
+        if: github.event.head_commit.message == 'Release internal Play Test APKs for 6d3ae99' && github.event.before == '6d3ae99c73f83d0cdb2f86445ef910784620b1ed'
+        run: |
+          set -euo pipefail
+          tag="play-test-$VERSION-$BUILD"
+          gh release view "$tag" --json assets,isDraft,isPrerelease,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .isPrerelease and .targetCommitish == $sha and (.assets | length == 4) and all(.assets[]; .size > 0 and .state == "uploaded")'
+          gh release edit "$tag" --draft=false --prerelease --latest=false
