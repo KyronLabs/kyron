@@ -419,7 +419,9 @@ class _MusicPickerState extends State<_MusicPicker> {
       });
     } catch (error) {
       if (!mounted || token.isCancelled) return;
-      if (append && error is DioException && error.response?.statusCode == 400) {
+      if (append &&
+          error is DioException &&
+          error.response?.statusCode == 400) {
         _term = null;
         _vkNextCursor = null;
         _discoverVk();
@@ -448,8 +450,12 @@ class _MusicPickerState extends State<_MusicPicker> {
   Future<void> _loadNextVkPage() async {
     final cursor = _vkNextCursor;
     final term = _term;
-    if (!mounted || !_vk || term == null || cursor == null ||
-        _vkLoadingMore || _vkMoreError) return;
+    if (!mounted ||
+        !_vk ||
+        term == null ||
+        cursor == null ||
+        _vkLoadingMore ||
+        _vkMoreError) return;
     final token = CancelToken();
     _request?.cancel();
     _request = token;
@@ -473,7 +479,9 @@ class _MusicPickerState extends State<_MusicPicker> {
         );
         final row = res.data;
         final song = row == null ? null : _serverSong(row);
-        if (song != null && song.provider == MusicProvider.vk && song.id == id) {
+        if (song != null &&
+            song.provider == MusicProvider.vk &&
+            song.id == id) {
           readyById[id] = row!;
         }
       } catch (_) {
@@ -687,15 +695,14 @@ class _MusicPickerState extends State<_MusicPicker> {
         final title = row['title'] as String;
         final artist = row['artist'] as String;
         final coverId = id ?? 100 + title.hashCode.abs() % 999999;
-        final cover = song ?? _ServerSong(coverId, title, artist, '', '', null,
-            provider: MusicProvider.vk);
+        final cover = song ??
+            _ServerSong(coverId, title, artist, '', '', null,
+                provider: MusicProvider.vk);
         final ready = song != null && song.provider == MusicProvider.vk;
         return ListTile(
           leading: _Sleeve(cover, 44),
           title: Text(title,
-              style: _titleStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+              style: _titleStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(ready ? '$artist · Playable' : artist,
               style: _artistStyle(context),
               maxLines: 1,
@@ -703,7 +710,8 @@ class _MusicPickerState extends State<_MusicPicker> {
           trailing: ready
               ? Row(mainAxisSize: MainAxisSize.min, children: [
                   if (song.timing != null)
-                    Text('LYRICS', style: Theme.of(context).textTheme.labelSmall),
+                    Text('LYRICS',
+                        style: Theme.of(context).textTheme.labelSmall),
                   VinylPreview(
                     clip: MusicClip(song.id, provider: song.provider),
                     resolved: song,

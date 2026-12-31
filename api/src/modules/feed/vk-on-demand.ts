@@ -180,9 +180,7 @@ export type DynamicVkPrepareState = 'ready' | 'pending' | 'unknown';
 // discovery returns it. This lookup lets an authenticated user ask for the
 // exact document to be prepared first, and lets the picker poll for readiness
 // without ever seeing the Telegram documentId.
-export function dynamicVkPrepareState(
-  id: string,
-): DynamicVkPrepareState {
+export function dynamicVkPrepareState(id: string): DynamicVkPrepareState {
   if (!onDemandVkEnabled()) return 'unknown';
   prune();
   const entry = Array.from(entries.values()).find(
