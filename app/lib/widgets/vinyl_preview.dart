@@ -254,6 +254,10 @@ class _MusicPickerState extends State<_MusicPicker> {
   final Set<int> _prepareFailed = {};
   Timer? _preparePoll;
   int _preparePolls = 0;
+  final _vkScroll = ScrollController();
+  List<({int page, List<Map> rows})> _vkPages = const [];
+  String? _vkListId, _vkNextCursor;
+  bool _vkLoadingMore = false, _vkMoreError = false;
 
   void _tab({bool vk = false, bool recent = false}) {
     if (_vk == vk && _recent == recent) return;
@@ -319,6 +323,7 @@ class _MusicPickerState extends State<_MusicPicker> {
   void initState() {
     super.initState();
     _search.addListener(_lookup);
+    _vkScroll.addListener(_maybeLoadMoreVk);
     _lookup();
     unawaited(_history());
   }
@@ -326,6 +331,7 @@ class _MusicPickerState extends State<_MusicPicker> {
   void _discoverVk() {
     final term = _search.text.trim();
     if (_term == term) return;
+    if (_vkScroll.hasClients) _vkScroll.jumpTo(0);
     _term = term;
     _delay?.cancel();
     _request?.cancel();
@@ -333,6 +339,11 @@ class _MusicPickerState extends State<_MusicPicker> {
     _request = token;
     setState(() {
       _matches = const [];
+      _vkPages = const [];
+      _vkListId = null;
+      _vkNextCursor = null;
+      _vkLoadingMore = false;
+      _vkMoreError = false;
       _unavailable = false;
       _busy = term.length >= 2 && term.length <= 80;
     });
@@ -343,29 +354,7 @@ class _MusicPickerState extends State<_MusicPicker> {
       if (!mounted || token.isCancelled) return;
       _nextSearch = DateTime.now().millisecondsSinceEpoch + 3300;
       try {
-        final scope = ProviderScope.containerOf(context, listen: false);
-        final dio = scope.read(apiClientProvider).dio;
-        final response = await dio.post<List<dynamic>>(
-          '/feed/music/vk/discover',
-          data: {'term': term},
-          cancelToken: token,
-        );
-        if (!mounted || token.isCancelled) return;
-        final rows = (response.data ?? []).whereType<Map>();
-        final ready = <Map>[];
-        final other = <Map>[];
-        for (final row in rows) {
-          if (row['title'] is! String || row['artist'] is! String) continue;
-          if (_serverSong(row)?.provider == MusicProvider.vk) {
-            ready.add(row);
-          } else {
-            other.add(row);
-          }
-        }
-        setState(() {
-          _matches = [...ready, ...other];
-          _busy = false;
-        });
+        await _fetchVkPage(term, token, append: false);
       } catch (_) {
         if (!mounted || token.isCancelled) return;
         setState(() {
@@ -376,39 +365,128 @@ class _MusicPickerState extends State<_MusicPicker> {
     });
   }
 
-  // Ask the API to prepare one search-only VK hit (prioritized queue), then
-  // poll readiness. Playback still requires the verified signed delivery.
-  Future<void> _refreshVkReady() async {
-    // Provider search returns only verified-ready rows, without the discover
-    // rate limit or 60s metadata cache. Promote any now-ready match to the
-    // top of the list; remaining rows stay search-only.
+  Future<void> _fetchVkPage(String term, CancelToken token,
+      {required bool append, String? cursor}) async {
     try {
-      final scope = ProviderScope.containerOf(context, listen: false);
-      final dio = scope.read(apiClientProvider).dio;
-      final term = _search.text.trim().toLowerCase();
-      final res = await dio.get<List<dynamic>>(
-        MusicProvider.vk.endpoint,
-        queryParameters: {'q': term},
+      final dio = ProviderScope.containerOf(context, listen: false)
+          .read(apiClientProvider)
+          .dio;
+      final response = await dio.post<Map<String, dynamic>>(
+        '/feed/music/vk/discover',
+        data: {'term': term, if (cursor != null) 'cursor': cursor},
+        cancelToken: token,
       );
-      if (!mounted) return;
-      final readyIds = <int>{
-        for (final row in (res.data ?? []).whereType<Map>())
-          if (row['id'] is int) row['id'] as int,
-      };
-      if (readyIds.isEmpty) return;
-      final ready = (res.data ?? [])
+      if (!mounted || token.isCancelled) return;
+      final data = response.data ?? const <String, dynamic>{};
+      final rows = (data['items'] is List ? data['items'] as List : const [])
           .whereType<Map>()
-          .where((r) => _serverSong(r)?.provider == MusicProvider.vk)
+          .where((row) => row['title'] is String && row['artist'] is String)
           .toList();
+      final page = data['page'] is int
+          ? data['page'] as int
+          : (append ? _vkPages.length + 1 : 1);
+      final listId = data['listId'] is String ? data['listId'] as String : null;
       setState(() {
-        final rest = _matches
-            .where((r) => r['id'] is! int || !readyIds.contains(r['id']))
-            .toList();
-        _matches = [...ready, ...rest];
+        if (!append) {
+          _vkPages = [(page: page, rows: rows)];
+          _vkListId = listId;
+        } else if (listId == _vkListId) {
+          _vkPages = [..._vkPages, (page: page, rows: rows)];
+        } else {
+          _vkLoadingMore = false;
+          _vkMoreError = true;
+          return;
+        }
+        _matches = [for (final group in _vkPages) ...group.rows];
+        _vkNextCursor =
+            data['nextCursor'] is String ? data['nextCursor'] as String : null;
+        _vkLoadingMore = false;
+        _vkMoreError = false;
+        _busy = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_vk || _vkNextCursor == null) return;
+        if (_matches.isEmpty) {
+          Timer(const Duration(milliseconds: 600),
+              () => unawaited(_loadNextVkPage()));
+        } else if (_vkScroll.hasClients) {
+          _maybeLoadMoreVk();
+        }
       });
     } catch (_) {
-      // Keep the search-only rows; the user can re-search.
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _busy = false;
+        _vkLoadingMore = false;
+        if (append) {
+          _vkMoreError = true;
+        } else {
+          _unavailable = true;
+        }
+      });
     }
+  }
+
+  void _maybeLoadMoreVk() {
+    if (!_vkScroll.hasClients) return;
+    final position = _vkScroll.position;
+    if (position.maxScrollExtent - position.pixels < 320) {
+      unawaited(_loadNextVkPage());
+    }
+  }
+
+  Future<void> _loadNextVkPage() async {
+    final cursor = _vkNextCursor;
+    final term = _term;
+    if (!mounted || !_vk || term == null || cursor == null ||
+        _vkLoadingMore || _vkMoreError) return;
+    final token = CancelToken();
+    _request?.cancel();
+    _request = token;
+    setState(() => _vkLoadingMore = true);
+    await _fetchVkPage(term, token, append: true, cursor: cursor);
+  }
+
+  // Ask the API to prepare one search-only VK hit (prioritized queue), then
+  // poll readiness. Playback still requires the verified signed delivery.
+  Future<void> _refreshVkReady(Iterable<int> ids) async {
+    // Resolve each selected ID directly; the original search phrase may not be
+    // a literal substring of the returned title/artist. Keep its page position.
+    final dio = ProviderScope.containerOf(context, listen: false)
+        .read(apiClientProvider)
+        .dio;
+    final readyById = <int, Map>{};
+    for (final id in ids) {
+      try {
+        final res = await dio.get<Map<String, dynamic>>(
+          '${MusicProvider.vk.endpoint}/$id',
+        );
+        final row = res.data;
+        final song = row == null ? null : _serverSong(row);
+        if (song != null && song.provider == MusicProvider.vk && song.id == id) {
+          readyById[id] = row!;
+        }
+      } catch (_) {
+        // Keep the search-only row if the signed ready record is not available.
+      }
+    }
+    if (!mounted || readyById.isEmpty) return;
+    setState(() {
+      _vkPages = [
+        for (final page in _vkPages)
+          (
+            page: page.page,
+            rows: [
+              for (final row in page.rows)
+                if (row['id'] is int && readyById.containsKey(row['id']))
+                  readyById[row['id']]!
+                else
+                  row,
+            ],
+          ),
+      ];
+      _matches = [for (final page in _vkPages) ...page.rows];
+    });
   }
 
   Future<void> _prepareVk(int id) async {
@@ -428,7 +506,7 @@ class _MusicPickerState extends State<_MusicPicker> {
       if (!mounted) return;
       if (state == 'ready') {
         _preparing.remove(id);
-        unawaited(_refreshVkReady());
+        unawaited(_refreshVkReady({id}));
       } else if (state == 'pending') {
         _schedulePreparePoll();
       } else {
@@ -474,7 +552,7 @@ class _MusicPickerState extends State<_MusicPicker> {
       final scope = ProviderScope.containerOf(context, listen: false);
       final dio = scope.read(apiClientProvider).dio;
       final ids = _preparing.toList();
-      var anyReady = false;
+      final readyIds = <int>{};
       for (final id in ids) {
         final res = await dio.post<Map<String, dynamic>>(
           '/feed/music/vk/prepare',
@@ -482,12 +560,12 @@ class _MusicPickerState extends State<_MusicPicker> {
         );
         if (res.data?['state'] == 'ready') {
           _preparing.remove(id);
-          anyReady = true;
+          readyIds.add(id);
         }
       }
       if (!mounted) return;
-      if (anyReady) {
-        unawaited(_refreshVkReady());
+      if (readyIds.isNotEmpty) {
+        unawaited(_refreshVkReady(readyIds));
       }
       if (_preparing.isEmpty) {
         _preparePoll?.cancel();
@@ -516,77 +594,119 @@ class _MusicPickerState extends State<_MusicPicker> {
     if (length < 2 || length > 80) {
       return const Center(child: Text('Enter 2–80 characters to search VK'));
     }
+    if (_matches.isEmpty && _vkNextCursor != null) {
+      if (_vkMoreError) {
+        return Center(
+          child: TextButton(
+            onPressed: () {
+              setState(() => _vkMoreError = false);
+              unawaited(_loadNextVkPage());
+            },
+            child: const Text('Could not load more VK results · Retry'),
+          ),
+        );
+      }
+      return Center(
+        child: _vkLoadingMore
+            ? const CircularProgressIndicator()
+            : const Text('Looking through the next VK list…'),
+      );
+    }
     if (_matches.isEmpty) {
       return const Center(child: Text('No VK songs found'));
     }
+    final entries = <({int? page, Map<dynamic, dynamic>? row})>[];
+    for (final page in _vkPages) {
+      entries.add((page: page.page, row: null));
+      for (final row in page.rows) {
+        entries.add((page: null, row: row));
+      }
+    }
+    final showFooter = _vkMoreError || _vkLoadingMore;
     return ListView.builder(
+      controller: _vkScroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: _matches.length,
+      itemCount: entries.length + (showFooter ? 1 : 0),
       itemBuilder: (context, index) {
-        final row = _matches[index];
-        final song = _serverSong(row);
-        if (song == null || song.provider != MusicProvider.vk) {
-          final id = row['pending'] == true && row['id'] is int
-              ? row['id'] as int
-              : null;
-          final preparing = id != null && _preparing.contains(id);
-          final failed = id != null && _prepareFailed.contains(id);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (index == 0 || _serverSong(_matches[index - 1]) != null)
-                const Padding(
-                  padding: EdgeInsets.all(SpacingTokens.space16),
-                  child: Text('More search results'),
-                ),
-              if (id == null)
-                ExpansionTile(
-                  key: ObjectKey(row),
-                  title: Text(row['title'] as String),
-                  subtitle: Text(row['artist'] as String),
-                  children: const [
-                    Padding(
-                      padding: EdgeInsets.all(SpacingTokens.space16),
-                      child: Text(
-                        'Search only. This recording has no playable audio '
-                        'in Kyron and cannot be added to a post.',
-                      ),
-                    ),
-                  ],
-                )
-              else
-                ListTile(
-                  enabled: !preparing,
-                  onTap: preparing ? null : () => unawaited(_prepareVk(id)),
-                  title: Text(row['title'] as String),
-                  subtitle: Text(row['artist'] as String),
-                  trailing: preparing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : TextButton(
-                          onPressed: () => unawaited(_prepareVk(id)),
-                          child: Text(failed ? 'Retry' : 'Prepare'),
-                        ),
-                ),
-            ],
+        if (index == entries.length) {
+          if (_vkMoreError) {
+            return TextButton(
+              onPressed: () {
+                setState(() => _vkMoreError = false);
+                unawaited(_loadNextVkPage());
+              },
+              child: const Text('Could not load more VK results · Retry'),
+            );
+          }
+          return const Padding(
+            padding: EdgeInsets.all(SpacingTokens.space16),
+            child: Center(child: CircularProgressIndicator()),
           );
         }
+        final entry = entries[index];
+        if (entry.page != null) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+                SpacingTokens.space16,
+                SpacingTokens.space16,
+                SpacingTokens.space16,
+                SpacingTokens.space8),
+            child: Text('VK list · page ${entry.page}',
+                style: Theme.of(context).textTheme.labelMedium),
+          );
+        }
+        final row = entry.row!;
+        final song = _serverSong(row);
+        final id = row['id'] is int ? row['id'] as int : null;
+        final preparing = id != null && _preparing.contains(id);
+        final failed = id != null && _prepareFailed.contains(id);
+        final title = row['title'] as String;
+        final artist = row['artist'] as String;
+        final coverId = id ?? 100 + title.hashCode.abs() % 999999;
+        final cover = song ?? _ServerSong(coverId, title, artist, '', '', null,
+            provider: MusicProvider.vk);
+        final ready = song != null && song.provider == MusicProvider.vk;
         return ListTile(
-          leading: _Sleeve(song, 44),
-          title: Text(song.title, style: _titleStyle),
-          subtitle: Text(song.artist, style: _artistStyle(context)),
-          trailing: VinylPreview(
-            clip: MusicClip(song.id, provider: song.provider),
-            resolved: song,
-            listenOnly: true,
-          ),
-          onTap: () {
-            unawaited(_history(song.identity));
-            Navigator.pop(context, song);
-          },
+          leading: _Sleeve(cover, 44),
+          title: Text(title,
+              style: _titleStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+          subtitle: Text(ready ? '$artist · Playable' : artist,
+              style: _artistStyle(context),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+          trailing: ready
+              ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (song!.timing != null)
+                    Text('LYRICS', style: Theme.of(context).textTheme.labelSmall),
+                  VinylPreview(
+                    clip: MusicClip(song!.id, provider: song!.provider),
+                    resolved: song!,
+                    listenOnly: true,
+                  ),
+                ])
+              : Text(
+                  preparing
+                      ? 'Preparing…'
+                      : failed
+                          ? 'Failed · Retry'
+                          : row['pending'] == true
+                              ? 'Pending · Tap to prepare'
+                              : 'Unavailable',
+                  maxLines: 2,
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+          onTap: ready
+              ? () {
+                  unawaited(_history(song!.identity));
+                  Navigator.pop(context, song!);
+                }
+              : id == null || preparing
+                  ? null
+                  : () => unawaited(_prepareVk(id)),
         );
       },
     );
@@ -636,6 +756,7 @@ class _MusicPickerState extends State<_MusicPicker> {
     _delay?.cancel();
     _request?.cancel();
     _preparePoll?.cancel();
+    _vkScroll.dispose();
     _search.dispose();
     super.dispose();
   }

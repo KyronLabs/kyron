@@ -57,8 +57,12 @@ export class FeedController {
 
   @Post('music/vk/discover')
   @Header('Cache-Control', 'private, no-store')
-  discoverVk(@Req() req: AuthRequest, @Body('term') term: unknown) {
-    return discovery.search(req.user.id, term);
+  discoverVk(
+    @Req() req: AuthRequest,
+    @Body('term') term: unknown,
+    @Body('cursor') cursor?: unknown,
+  ) {
+    return discovery.search(req.user.id, term, cursor);
   }
 
   // Prepare-request flow: a search-only hit has a stable VK id but no audio
@@ -68,7 +72,7 @@ export class FeedController {
   @Header('Cache-Control', 'private, no-store')
   prepareVk(@Body('id') id: unknown) {
     if (!remoteMusicEnabled()) throw new NotFoundException();
-    const key = typeof id === 'string' ? id.trim() : String(id ?? '');
+    const key = typeof id === 'string' ? id.trim() : '';
     if (!/^[1-9][0-9]{3,7}$/.test(key)) throw new NotFoundException();
     const result = requestVkPrepare(key);
     if (result.state === 'unknown') throw new NotFoundException();

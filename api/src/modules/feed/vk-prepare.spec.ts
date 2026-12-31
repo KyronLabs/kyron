@@ -35,9 +35,9 @@ describe('VK prepare-request flow', () => {
       id: query?.id,
       hits: [{ documentId: '987654321', title: 'Track', artist: 'Artist' }],
     });
-    const rows = await pendingSearch;
-    expect(rows[0]).toMatchObject({ provider: 'vk', pending: true });
-    const id = String(rows[0].id);
+    const page = await pendingSearch;
+    expect(page.items[0]).toMatchObject({ provider: 'vk', pending: true });
+    const id = String(page.items[0].id);
 
     // Not ready yet: prepare reports pending, posting/playback stay gated.
     expect(requestVkPrepare(id)).toEqual({ state: 'pending' });

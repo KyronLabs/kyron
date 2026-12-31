@@ -10,7 +10,7 @@ export function hostedSearchEnabled() {
     'TG_SEARCH_BOT_ID',
   ].every((k) => Boolean(process.env[k]));
 }
-export async function hostedSearch(term: string) {
+export async function hostedSearch(term: string, offset?: string) {
   if (busy || Date.now() < resume) throw new Error('Search busy');
   busy = true;
   try {
@@ -31,11 +31,15 @@ export async function hostedSearch(term: string) {
           err ? reject(new Error('Search unavailable')) : resolve(out),
       );
       proc.stdin?.on('error', () => {});
-      proc.stdin?.end(term);
+      proc.stdin?.end(JSON.stringify({ term, offset: offset ?? null }));
     });
-    const result = JSON.parse(output) as { hits?: unknown; wait?: number };
+    const result = JSON.parse(output) as {
+      hits?: unknown;
+      nextOffset?: unknown;
+      wait?: number;
+    };
     if (result.wait) resume = Date.now() + result.wait * 1000;
-    return result.hits;
+    return { hits: result.hits, nextOffset: result.nextOffset };
   } finally {
     busy = false;
   }

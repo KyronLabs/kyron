@@ -86,14 +86,28 @@ async def find_document(client, bot, grant):
     if getattr(bot, 'noforwards', False):
         return None
     query = grant['title'] + ' ' + grant['artist']
-    try:
-        results = await client.inline_query(bot, query) if bot.bot_inline_placeholder else []
-    except (errors.BotInlineDisabledError, errors.BotResponseTimeoutError, asyncio.TimeoutError):
-        results = []
-    for result in results:
-        doc = result.document
-        if doc and str(doc.id) == grant['documentId']:
-            return doc
+    if bot.bot_inline_placeholder:
+        # VK's inline bot exposes a small page at a time. Follow Telegram's
+        # opaque offsets, bounded to 100 pages, until this exact authorized
+        # document is found. Never substitute a similar title or another hit.
+        offset = None
+        visited_offsets = set()
+        for _ in range(100):
+            try:
+                results = await client.inline_query(bot, query, offset=offset)
+            except (errors.BotInlineDisabledError, errors.BotResponseTimeoutError,
+                    asyncio.TimeoutError):
+                break
+            for result in results:
+                doc = result.document
+                if doc and str(doc.id) == grant['documentId']:
+                    return doc
+            next_offset = getattr(results.results, 'next_offset', None)
+            if (not isinstance(next_offset, str) or not next_offset
+                    or next_offset in visited_offsets):
+                break
+            visited_offsets.add(next_offset)
+            offset = next_offset
     async for msg in client.iter_messages(bot, filter=InputMessagesFilterMusic,
                                           search=grant['title'], limit=30):
         if (msg.sender_id == bot.id and not msg.noforwards and msg.audio

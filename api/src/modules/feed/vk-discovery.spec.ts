@@ -25,11 +25,79 @@ describe('VK metadata discovery', () => {
       url: 'secret',
     };
     d.report({ id: query?.id, hits: [row, row, null] });
-    const expected = [{ title: 'Track', artist: 'Artist' }];
-    expect(await a).toEqual(expected);
-    expect(await b).toEqual(expected);
-    expect(await d.search('c', 'artist')).toEqual(expected);
+    const expected = {
+      page: 1,
+      nextCursor: null,
+      items: [{ title: 'Track', artist: 'Artist', status: 'unavailable' }],
+    };
+    expect(await a).toMatchObject(expected);
+    expect(await b).toMatchObject(expected);
+    const first = await d.search('c', 'artist');
+    expect(first).toMatchObject(expected);
+    expect(first.listId).toMatch(/^[0-9a-f-]{36}$/);
     await expect(d.search('c', 'artist')).rejects.toThrow();
+  });
+
+  it('retains list identity and order across opaque Telegram pages', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const d = new Discovery();
+    const firstRequest = d.search('reader', 'artist');
+    const { query: firstQuery } = await d.take();
+    d.report({
+      id: firstQuery?.id,
+      hits: [
+        { documentId: '1001', title: 'First', artist: 'Artist' },
+        { documentId: '1002', title: 'Second', artist: 'Artist' },
+      ],
+      nextOffset: 'telegram:opaque/page-two',
+    });
+    const first = await firstRequest;
+    expect(first.items.map((row) => row.title)).toEqual(['First', 'Second']);
+    expect(first.nextCursor).toMatch(/^[0-9a-f-]{36}$/);
+
+    const secondRequest = d.search('reader', 'artist', first.nextCursor);
+    const { query: secondQuery } = await d.take();
+    expect(secondQuery).toMatchObject({
+      term: 'artist',
+      offset: 'telegram:opaque/page-two',
+      listId: first.listId,
+      page: 2,
+    });
+    d.report({
+      id: secondQuery?.id,
+      hits: [
+        { documentId: '1002', title: 'Duplicate', artist: 'Artist' },
+        { documentId: '1003', title: 'Third', artist: 'Artist' },
+      ],
+      nextOffset: 'telegram:opaque/page-three',
+    });
+    const second = await secondRequest;
+    expect(second).toMatchObject({
+      listId: first.listId,
+      page: 2,
+      items: [{ title: 'Third', artist: 'Artist', status: 'unavailable' }],
+    });
+    expect(second.nextCursor).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(
+      d.search('reader', 'different', second.nextCursor),
+    ).rejects.toThrow();
+
+    const thirdRequest = d.search('reader', 'artist', second.nextCursor);
+    const { query: thirdQuery } = await d.take();
+    expect(thirdQuery?.offset).toBe('telegram:opaque/page-three');
+    d.report({
+      id: thirdQuery?.id,
+      hits: [{ documentId: '1004', title: 'Fourth', artist: 'Artist' }],
+      // A broken upstream cursor must terminate pagination instead of looping.
+      nextOffset: 'telegram:opaque/page-three',
+    });
+    const third = await thirdRequest;
+    expect(third).toMatchObject({
+      listId: first.listId,
+      page: 3,
+      nextCursor: null,
+      items: [{ title: 'Fourth', artist: 'Artist', status: 'unavailable' }],
+    });
   });
   it('expires requests when the worker is offline', async () => {
     jest.useFakeTimers();
@@ -56,18 +124,18 @@ describe('VK metadata discovery', () => {
       id: query?.id,
       hits: [{ documentId: '987654321', title: 'Track', artist: 'Artist' }],
     });
-    const rows = await result;
+    const response = await result;
     // Pending hits expose only the stable VK id (never the documentId) so the
     // picker can request preparation; they carry no playable fields.
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
+    expect(response.items).toHaveLength(1);
+    expect(response.items[0]).toMatchObject({
       title: 'Track',
       artist: 'Artist',
       provider: 'vk',
       pending: true,
     });
-    expect(typeof rows[0].id).toBe('number');
-    expect(rows[0]).not.toHaveProperty('documentId');
-    expect(rows[0]).not.toHaveProperty('url');
+    expect(typeof response.items[0].id).toBe('number');
+    expect(response.items[0]).not.toHaveProperty('documentId');
+    expect(response.items[0]).not.toHaveProperty('url');
   });
 });
