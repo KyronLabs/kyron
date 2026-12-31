@@ -57,12 +57,15 @@ export class FeedController {
 
   @Post('music/vk/discover')
   @Header('Cache-Control', 'private, no-store')
-  discoverVk(
+  async discoverVk(
     @Req() req: AuthRequest,
     @Body('term') term: unknown,
     @Body('cursor') cursor?: unknown,
+    @Body('paged') paged?: unknown,
   ) {
-    return discovery.search(req.user.id, term, cursor);
+    const result = await discovery.search(req.user.id, term, cursor);
+    // Older builds decode the first response as a bare JSON array.
+    return paged === true || cursor ? result : result.items;
   }
 
   // Prepare-request flow: a search-only hit has a stable VK id but no audio

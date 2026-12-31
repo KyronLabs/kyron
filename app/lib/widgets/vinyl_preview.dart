@@ -373,7 +373,11 @@ class _MusicPickerState extends State<_MusicPicker> {
           .dio;
       final response = await dio.post<Map<String, dynamic>>(
         '/feed/music/vk/discover',
-        data: {'term': term, if (cursor != null) 'cursor': cursor},
+        data: {
+          'term': term,
+          'paged': true,
+          if (cursor != null) 'cursor': cursor,
+        },
         cancelToken: token,
       );
       if (!mounted || token.isCancelled) return;
@@ -413,8 +417,14 @@ class _MusicPickerState extends State<_MusicPicker> {
           _maybeLoadMoreVk();
         }
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || token.isCancelled) return;
+      if (append && error is DioException && error.response?.statusCode == 400) {
+        _term = null;
+        _vkNextCursor = null;
+        _discoverVk();
+        return;
+      }
       setState(() {
         _busy = false;
         _vkLoadingMore = false;
@@ -470,8 +480,11 @@ class _MusicPickerState extends State<_MusicPicker> {
         // Keep the search-only row if the signed ready record is not available.
       }
     }
-    if (!mounted || readyById.isEmpty) return;
+    if (!mounted) return;
     setState(() {
+      _preparing.removeAll(ids);
+      _prepareFailed.addAll(ids.where((id) => !readyById.containsKey(id)));
+      _prepareFailed.removeAll(readyById.keys);
       _vkPages = [
         for (final page in _vkPages)
           (
@@ -505,8 +518,7 @@ class _MusicPickerState extends State<_MusicPicker> {
       final state = res.data?['state'];
       if (!mounted) return;
       if (state == 'ready') {
-        _preparing.remove(id);
-        unawaited(_refreshVkReady({id}));
+        await _refreshVkReady({id});
       } else if (state == 'pending') {
         _schedulePreparePoll();
       } else {
@@ -532,7 +544,19 @@ class _MusicPickerState extends State<_MusicPicker> {
     });
   }
 
+  bool _pollingVk = false;
+
   Future<void> _pollPrepare() async {
+    if (_pollingVk) return;
+    _pollingVk = true;
+    try {
+      await _checkVkRows();
+    } finally {
+      _pollingVk = false;
+    }
+  }
+
+  Future<void> _checkVkRows() async {
     if (!mounted || _preparing.isEmpty) {
       _preparePoll?.cancel();
       _preparePoll = null;
@@ -559,13 +583,13 @@ class _MusicPickerState extends State<_MusicPicker> {
           data: {'id': '$id'},
         );
         if (res.data?['state'] == 'ready') {
-          _preparing.remove(id);
           readyIds.add(id);
         }
       }
       if (!mounted) return;
       if (readyIds.isNotEmpty) {
-        unawaited(_refreshVkReady(readyIds));
+        await _refreshVkReady(readyIds);
+        if (!mounted) return;
       }
       if (_preparing.isEmpty) {
         _preparePoll?.cancel();
@@ -678,11 +702,11 @@ class _MusicPickerState extends State<_MusicPicker> {
               overflow: TextOverflow.ellipsis),
           trailing: ready
               ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (song!.timing != null)
+                  if (song.timing != null)
                     Text('LYRICS', style: Theme.of(context).textTheme.labelSmall),
                   VinylPreview(
-                    clip: MusicClip(song!.id, provider: song!.provider),
-                    resolved: song!,
+                    clip: MusicClip(song.id, provider: song.provider),
+                    resolved: song,
                     listenOnly: true,
                   ),
                 ])
@@ -701,8 +725,8 @@ class _MusicPickerState extends State<_MusicPicker> {
                 ),
           onTap: ready
               ? () {
-                  unawaited(_history(song!.identity));
-                  Navigator.pop(context, song!);
+                  unawaited(_history(song.identity));
+                  Navigator.pop(context, song);
                 }
               : id == null || preparing
                   ? null
