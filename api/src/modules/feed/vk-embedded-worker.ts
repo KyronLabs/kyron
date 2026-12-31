@@ -288,7 +288,9 @@ export class VkEmbeddedWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async prepare(job: VkJob): Promise<'prepared' | 'not_found' | 'failed'> {
+  private async prepare(
+    job: VkJob,
+  ): Promise<'prepared' | 'not_found' | 'failed'> {
     const reply = await new Promise<ChildResult | null>((resolve) => {
       const timer = setTimeout(() => {
         if (this.pending) {

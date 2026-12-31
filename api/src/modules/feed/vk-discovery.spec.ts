@@ -1,3 +1,5 @@
+import { FeedController } from './feed.controller';
+import { discovery } from './vk-discovery';
 import { Discovery } from './vk-discovery';
 import { resetDynamicVkForTests } from './vk-on-demand';
 describe('VK metadata discovery', () => {
@@ -138,4 +140,19 @@ describe('VK metadata discovery', () => {
     expect(response.items[0]).not.toHaveProperty('documentId');
     expect(response.items[0]).not.toHaveProperty('url');
   });
+});
+
+it('keeps legacy discovery arrays and opts new clients into pages', async () => {
+  const controller = new FeedController({} as never);
+  const req = { user: { id: 'viewer' } } as never;
+  const page = { items: [], page: 1, listId: 'test', nextCursor: null };
+  const search = jest.spyOn(discovery, 'search').mockResolvedValue(page);
+  try {
+    expect(await controller.discoverVk(req, 'test')).toEqual([]);
+    expect(await controller.discoverVk(req, 'test', undefined, true)).toEqual(
+      page,
+    );
+  } finally {
+    search.mockRestore();
+  }
 });

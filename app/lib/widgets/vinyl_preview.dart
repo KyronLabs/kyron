@@ -373,7 +373,11 @@ class _MusicPickerState extends State<_MusicPicker> {
           .dio;
       final response = await dio.post<Map<String, dynamic>>(
         '/feed/music/vk/discover',
-        data: {'term': term, if (cursor != null) 'cursor': cursor},
+        data: {
+          'term': term,
+          'paged': true,
+          if (cursor != null) 'cursor': cursor,
+        },
         cancelToken: token,
       );
       if (!mounted || token.isCancelled) return;
@@ -413,8 +417,16 @@ class _MusicPickerState extends State<_MusicPicker> {
           _maybeLoadMoreVk();
         }
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || token.isCancelled) return;
+      if (append &&
+          error is DioException &&
+          error.response?.statusCode == 400) {
+        _term = null;
+        _vkNextCursor = null;
+        _discoverVk();
+        return;
+      }
       setState(() {
         _busy = false;
         _vkLoadingMore = false;
@@ -438,8 +450,12 @@ class _MusicPickerState extends State<_MusicPicker> {
   Future<void> _loadNextVkPage() async {
     final cursor = _vkNextCursor;
     final term = _term;
-    if (!mounted || !_vk || term == null || cursor == null ||
-        _vkLoadingMore || _vkMoreError) return;
+    if (!mounted ||
+        !_vk ||
+        term == null ||
+        cursor == null ||
+        _vkLoadingMore ||
+        _vkMoreError) return;
     final token = CancelToken();
     _request?.cancel();
     _request = token;
@@ -463,15 +479,20 @@ class _MusicPickerState extends State<_MusicPicker> {
         );
         final row = res.data;
         final song = row == null ? null : _serverSong(row);
-        if (song != null && song.provider == MusicProvider.vk && song.id == id) {
+        if (song != null &&
+            song.provider == MusicProvider.vk &&
+            song.id == id) {
           readyById[id] = row!;
         }
       } catch (_) {
         // Keep the search-only row if the signed ready record is not available.
       }
     }
-    if (!mounted || readyById.isEmpty) return;
+    if (!mounted) return;
     setState(() {
+      _preparing.removeAll(ids);
+      _prepareFailed.addAll(ids.where((id) => !readyById.containsKey(id)));
+      _prepareFailed.removeAll(readyById.keys);
       _vkPages = [
         for (final page in _vkPages)
           (
@@ -505,8 +526,7 @@ class _MusicPickerState extends State<_MusicPicker> {
       final state = res.data?['state'];
       if (!mounted) return;
       if (state == 'ready') {
-        _preparing.remove(id);
-        unawaited(_refreshVkReady({id}));
+        await _refreshVkReady({id});
       } else if (state == 'pending') {
         _schedulePreparePoll();
       } else {
@@ -532,7 +552,19 @@ class _MusicPickerState extends State<_MusicPicker> {
     });
   }
 
+  bool _pollingVk = false;
+
   Future<void> _pollPrepare() async {
+    if (_pollingVk) return;
+    _pollingVk = true;
+    try {
+      await _checkVkRows();
+    } finally {
+      _pollingVk = false;
+    }
+  }
+
+  Future<void> _checkVkRows() async {
     if (!mounted || _preparing.isEmpty) {
       _preparePoll?.cancel();
       _preparePoll = null;
@@ -559,13 +591,13 @@ class _MusicPickerState extends State<_MusicPicker> {
           data: {'id': '$id'},
         );
         if (res.data?['state'] == 'ready') {
-          _preparing.remove(id);
           readyIds.add(id);
         }
       }
       if (!mounted) return;
       if (readyIds.isNotEmpty) {
-        unawaited(_refreshVkReady(readyIds));
+        await _refreshVkReady(readyIds);
+        if (!mounted) return;
       }
       if (_preparing.isEmpty) {
         _preparePoll?.cancel();
@@ -663,26 +695,26 @@ class _MusicPickerState extends State<_MusicPicker> {
         final title = row['title'] as String;
         final artist = row['artist'] as String;
         final coverId = id ?? 100 + title.hashCode.abs() % 999999;
-        final cover = song ?? _ServerSong(coverId, title, artist, '', '', null,
-            provider: MusicProvider.vk);
+        final cover = song ??
+            _ServerSong(coverId, title, artist, '', '', null,
+                provider: MusicProvider.vk);
         final ready = song != null && song.provider == MusicProvider.vk;
         return ListTile(
           leading: _Sleeve(cover, 44),
           title: Text(title,
-              style: _titleStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+              style: _titleStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(ready ? '$artist · Playable' : artist,
               style: _artistStyle(context),
               maxLines: 1,
               overflow: TextOverflow.ellipsis),
           trailing: ready
               ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (song!.timing != null)
-                    Text('LYRICS', style: Theme.of(context).textTheme.labelSmall),
+                  if (song.timing != null)
+                    Text('LYRICS',
+                        style: Theme.of(context).textTheme.labelSmall),
                   VinylPreview(
-                    clip: MusicClip(song!.id, provider: song!.provider),
-                    resolved: song!,
+                    clip: MusicClip(song.id, provider: song.provider),
+                    resolved: song,
                     listenOnly: true,
                   ),
                 ])
@@ -701,8 +733,8 @@ class _MusicPickerState extends State<_MusicPicker> {
                 ),
           onTap: ready
               ? () {
-                  unawaited(_history(song!.identity));
-                  Navigator.pop(context, song!);
+                  unawaited(_history(song.identity));
+                  Navigator.pop(context, song);
                 }
               : id == null || preparing
                   ? null
