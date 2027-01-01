@@ -27,8 +27,11 @@ export async function hostedSearch(term: string, offset?: string) {
         '/opt/vk/bin/python',
         ['-I', '/app/scripts/vk_search.py'],
         { env, timeout: 8500, maxBuffer: 131072, killSignal: 'SIGKILL' },
-        (err, out) =>
-          err ? reject(new Error('Search unavailable')) : resolve(out),
+        (err, out) => {
+          if (!err) return resolve(out);
+          console.warn('Metadata error', err.killed ? 'timeout' : 'exit');
+          reject(new Error('Search unavailable'));
+        },
       );
       proc.stdin?.on('error', () => {});
       proc.stdin?.end(JSON.stringify({ term, offset: offset ?? null }));
@@ -37,7 +40,10 @@ export async function hostedSearch(term: string, offset?: string) {
       hits?: unknown;
       nextOffset?: unknown;
       wait?: number;
+      failure?: string;
     };
+    if (result.failure && /^[A-Za-z]{1,64}$/.test(result.failure))
+      console.warn('Metadata lookup failed', result.failure);
     if (result.wait) resume = Date.now() + result.wait * 1000;
     return { hits: result.hits, nextOffset: result.nextOffset };
   } finally {

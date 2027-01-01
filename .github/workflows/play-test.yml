@@ -137,6 +137,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-numpy
           sh tool/prepare_music.sh
+      - name: Configure Android push notifications
+        working-directory: .
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          config = json.loads(os.environ.get('GOOGLE_SERVICES_JSON') or '{}')
+          clients = [c for c in config.get('client', [])
+                     if c['client_info']['android_client_info']['package_name'] == 'so.kyron.app']
+          if not clients or not clients[0]['client_info'].get('mobilesdk_app_id'):
+              raise SystemExit('Missing Firebase configuration for so.kyron.app')
+          pathlib.Path('app/android/app/google-services.json').write_text(json.dumps(config))
+          PY
+
       - name: Write the signing key
         working-directory: .
         env:
