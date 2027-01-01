@@ -1314,9 +1314,7 @@ class _VinylPreviewState extends State<VinylPreview>
       }
       final response = await api.dio.get<List<int>>(
           '/feed/music/${widget.song.id}/audio',
-          options: Options(
-              responseType: ResponseType.bytes,
-              receiveTimeout: const Duration(seconds: 25)),
+          options: Options(responseType: ResponseType.bytes),
           cancelToken: cancel);
       if (!mounted || owner != this || cancel.isCancelled) return;
       final data = response.data;

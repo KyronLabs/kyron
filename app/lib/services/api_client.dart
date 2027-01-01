@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5,9 +7,11 @@ import '../config/supabase_config.dart';
 import '../models/account_standing.dart';
 import 'app_log.dart';
 import 'api_routes.dart';
+import 'read_backoff.dart';
 
 class ApiClient {
   late final Dio dio;
+  final _reads = ReadBackoff();
 
   /// Told whenever the API refuses a request because this account is
   /// suspended or banned, wherever in the app it was made. Set once at the
@@ -55,6 +59,15 @@ class ApiClient {
       return handler.reject(DioException(
           requestOptions: options, error: 'Unapproved API destination'));
     }
+    if (options.method == 'GET' &&
+        options.path != '/health' &&
+        _reads.blocked(options.baseUrl)) {
+      return handler.reject(DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Connection interrupted. Try again shortly.',
+      ));
+    }
     // Read the token off the live session rather than a stored copy: the
     // Supabase SDK refreshes in the background, so whatever it holds now is
     // current and a cached value could already be stale.
@@ -68,6 +81,7 @@ class ApiClient {
   }
 
   void _onResponse(Response<dynamic> res, ResponseInterceptorHandler handler) {
+    _reads.reached(res.requestOptions.baseUrl);
     // Kept at info, and deliberately without any body: the log can be sent to
     // support, and a profile or a feed page is somebody's content.
     AppLog.instance.info(
@@ -83,6 +97,15 @@ class ApiClient {
     ErrorInterceptorHandler handler,
   ) async {
     final req = err.requestOptions;
+    if (CancelToken.isCancel(err)) return handler.next(err);
+    if (err.response != null) {
+      _reads.reached(req.baseUrl);
+    } else if (err.type == DioExceptionType.connectionError ||
+        err.type == DioExceptionType.connectionTimeout ||
+        err.error is SocketException ||
+        err.error is HandshakeException) {
+      _reads.failed(req.baseUrl);
+    }
 
     // Recorded so About > System log has something to show. It reported
     // "Nothing logged yet" no matter what went wrong, because the only things

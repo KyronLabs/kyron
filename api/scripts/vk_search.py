@@ -25,7 +25,7 @@ async def main():
         bot = await client.get_entity('vkmusic_bot')
         if not bot.bot or str(bot.id) != os.environ['TG_SEARCH_BOT_ID']:
             raise RuntimeError('Wrong bot')
-        response = await client.inline_query(bot, term, offset=offset)
+        response = await client.inline_query(bot, term, offset=offset or '')
         rows = []
         for hit in response:
             doc = hit.document
@@ -39,9 +39,11 @@ async def main():
                 rows.append(dict(documentId=str(doc.id), title=title[:150], artist=artist[:150]))
             if len(rows) == 25:
                 break
-        print(json.dumps(dict(hits=rows, nextOffset=response.results.next_offset)))
+        print(json.dumps(dict(hits=rows, nextOffset=response.next_offset)))
     except errors.FloodWaitError as wait:
         print(json.dumps(dict(wait=wait.seconds + 1)))
+    except Exception as exc:
+        print(json.dumps(dict(failure=type(exc).__name__)))
     finally:
         await client.disconnect()
 
